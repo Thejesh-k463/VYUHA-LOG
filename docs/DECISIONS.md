@@ -10376,3 +10376,93 @@ The owner flipped the draft to Latest at 2026-10-05 08:23:19 UTC, 25 minutes aft
 5. Build v4.8.1: row 28 is date-critical (7 Dec), then rows 29 and 30, then rows 27 and 24.
 
 **prose pass: 15 files (9 read + 6 grep-only) / 8 findings (all CONFIRMED and fixed; the rate key was confirmed by drift's schema read) / 43 tool calls** (doc-auditor on Opus; over the 40 cap by 3). The pass also listed 5 rate-key sightings outside its scope; 4 are fixed above and the margin one was correct.
+
+## 2026-12-09 — the owner answered the ambition report's 51 questions (A–F): v4.9.0 is the next release and carries all of it
+
+**Owner (verbatim):** "Let's start the questions right now". He chose this session over the hand-off's plan, in which a second account re-reviewed the report first. No commit landed between `cdb6a7c` and today, and no v2 report exists.
+
+**How the questions were asked:** in this session (AskUserQuestion, 13 groups of ≤ 4), in the report's own order and wording (`25-AMBITION-RESEARCH/VYUHA-AMBITION-REPORT.html`, `QUESTIONS`).
+- Each group's code claims were re-checked at HEAD before it was asked:
+  - `market-calendar.json` has no 2026-12-07 row and `coversThrough` 2026-12-31;
+  - `lib/live/heat.ts` sums only stopped rows;
+  - `options-seller-depth.ts:275` says "percentile";
+  - `sebi-reality.ts:18,106` gives 91.1 % plus the instruction sentence;
+  - `target-active-client.tsx:52-54,100`;
+  - `seed-core.ts:209` (₹9,500);
+  - `trade-calculator.tsx:656` (`text-loss`);
+  - the app-wide `table { font-mono }` with two opt-outs;
+  - the landing links: all calls-to-action are `wa.me`, there is no download;
+  - `CREATOR_KIT.md:33` vs `CREATOR_OUTREACH.md:6`;
+  - `corporate-actions.ts:7`.
+- C5/C6 rest on the 20 Nov screenshots and were not re-shot.
+- **A1 and A2 were already answered**, on 20 Nov: v4.8.0 was published and the docs fixed first.
+
+**A CHANGE OF PLAN that governs everything below:** the owner's answers to A3 and B3 put the work into **v4.9.0, not a v4.8.1**: "you download them and will build it in V 4.9.0"; "next release should be V4.9 and all of this will be built in it". STATE rows 28–30 move to v4.9.0.
+
+**Answers. Each line is CONFIRMED (the owner clicked it, or wrote it). (R) = the recommended option.**
+- **A3:** "you download them and will build it in V 4.9.0". A SESSION downloads NSE's SOP for the 15 Oct 2026 CAS circular, the 2027 NSE holiday list, the Muhurat 2026 circular and the lot-revision circulars, then builds the calendar in v4.9.0. Until v4.9.0 ships, closing-auction marks since 7 Dec 2026 are taken before the auction ends, and 2027 holidays count as trading days from 1 Jan. The owner accepted this by choosing v4.9.0.
+- **A4:** FIFO cost on TAX rows, in v4.9.0, with a design review and ONE builder; P&L keeps the weighted average (R). **Reopens DECISIONS:8500-8504.**
+- **A5:** unblank the s.197 rate (12.5 %) after T-1 ships (R). **Supersedes DECISIONS:8413.**
+- **A6:** correct the false options-turnover edition history; keep both labelled figures; take the formula to a CA (R).
+- **A7:** "Re-measure but will pinning disturb the future upgrades and i want modular coding because cluttered code and heavy code stops us to build features very fast and highly quality. I want clean and efficient code in all part of the VYUHA PRODUCT".
+  - Decision: re-measure the 0.69 % claim on a named file.
+  - Pin it as a CLAIM test (fixture → % deviation within the stated bound), never on engine internals. An engine change that moves the figure then fails ONE test, which names the copy to update in the same change. Rejected: pinning per-charge intermediate values, which would freeze the engine.
+  - **Standing directive (all VYUHA work): modular, clean, efficient code.**
+- **A8:** "—" plus "0 of N have a stop" plus an Add-stops action; "lower bound" when some rows lack stops (R).
+- **A9:** fix the wording: rank, not percentile (R).
+- **A10:** FY26 figures (87.7 %) with matched definitions; both verdict sentences descriptive (R).
+- **B1:** ONE batched question day with mock-ups, then scope frozen (R). This session is that day for the report's items.
+- **B2:** the ONE advanced bet = the CA packet (provenance cover sheet + "changed since" packet) (R).
+- **B3:** "Recommend option but next release should be V4.9 and all of this will be built in it". The Trade Ticket gets a design-first pass, shown in chat, and is built in **v4.9.0** (not v4.10).
+- **B4:** First read: gross/charges/net and the FY tax-head split stay free after the trial; only the behaviour sentence is Pro (R).
+- **B5:** keep seeding the ₹9,500 cap; findings in rupees; a "What VYUHA assumed for you" card (R).
+- **B6:** "no blank window" now; trace first, with an admin Defender recording allowed; then set a budget (R).
+- **B7:** "SENTINEL project of mine has the code you gather bhavcopy daily use and gather bhavcopy and if needed build a NSE DAILY BHAVCOPY scraper using sentinel bot code , both are my products no restrictions".
+  - Contract-keyed F&O marks are SCHEDULED for v4.9.0, sourced from SENTINEL's bhavcopy code. **Reopens DECISIONS:4281** (M1 deferred).
+  - The design must decide where the fetch runs and state it to the owner as a disclosure: the app's own opt-in job, or a build-time/owner-machine job.
+- **B8:** allow the Atlas breadth label on each trade. The owner chose this against the recommendation; the India VIX ruling (DECISIONS:8760) is unchanged.
+- **B9:** no streaks; a quarterly behaviour trend instead (R). PLATFORM D36 is not followed in VYUHA.
+- **B10:** "That was old decision leave it out, i want the best quality output so plan for that no ceiling required but follow better credit management system with precision planning for tasks with proper structural thinking and analysis so that errors are near to zero , no too and fro in work and only highest quality output is produced everytime".
+  - No credit ceiling.
+  - Precision planning per task, so that errors are near zero and there is no back-and-forth.
+- **C1:** static first paint + a neutral 180 ms settle on change; the count-up retired (R).
+- **C2:** First read replaces the Getting-started strip after the first import; the strip becomes a header pill (R).
+- **C3:** mono for numbers only, Inter for text cells (R).
+- **C4:** charges gold everywhere (R).
+- **C5:** search = sidebar + Ctrl K only (R).
+- **C6:** one 32 px trial-banner slot under the header on every Pro route (R).
+- **C7:** drawdown = a dashed running-peak line with the gap shaded (R).
+- **C8:** adopt the full motion rules (R).
+- **C9:** descriptive copy ("Daily loss stop crossed · day net ₹X"); open on today (R).
+- **D1:** the vyuha-ambition skill lives in the repo, `.claude/skills/vyuha-ambition/` (R).
+- **D2:** the design reviewer also reviews FEATURE designs (R).
+- **D3:** a KILL stays closed until its killing row changes (R).
+- **D4:** cloud-touching ideas come only as owner questions with the disclosure drafted (R).
+- **E1:** "Check the Microsoft Store route but will stay unsigned if the cost is too much". Reopens STATE §8.6 only as far as a Store-route check.
+- **E2:** a Host allow-list on the loopback server, v4.9.0 Wave 0, with a design review (R).
+- **E3:** no at-rest encryption now; verified snapshots first (R).
+- **E4:** a direct trial download on the landing page (R).
+- **E5:** "REMOVE the creator kit it is not valid anymore". **DONE in this commit:**
+  - `docs/owner/CREATOR_KIT.md` deleted;
+  - its entry removed from `tests/platform-copy.test.ts` SURFACES;
+  - `CREATOR_OUTREACH.md` untouched.
+- **E6:** the 7-day trial starts at the first import (R).
+- **E7:** a cookieless visit counter on the website only, stated in the privacy copy (R).
+- **E8:** a qualified legal read before the CA packet ships and before any broker or creator tie (R).
+- **E9:** "no account, no telemetry" stays absolute for two years (R).
+- **E10:** keep the dateless ₹14,999 / ₹75,000 anchors as ruled on 10 Nov (R).
+- **F1:** "1. write me detailed steps and items you want exactly and where to get them i will supply. (very detailed steps a small html page for it) 2. you can download over internet and verify the details and build either i am fine".
+  - A session first takes the OFFICIAL public specs: the ITR-3 JSON schema / utility and the AIS / TIS schema from the Income Tax portal.
+  - For each artefact only his account can produce, it writes a small HTML steps page. These are: a filed ITR-3, an AIS export, a contract note with physical settlement, and a broker ledger with a margin-penalty line.
+  - A parser is never built from an unverified file.
+- **F2:** blank total + the alternatives until ITR validation rule 164 is read (R).
+- **F3:** a Data Quality warning now for a buyback tender imported as a sale; an engine only with real tender statements (R). Reopens "buyback out of scope" (`corporate-actions.ts:7`).
+- **F4:** "Recommended option Sentinel bot project or Gamma unwind has correct NSE WEBSITE scraper check the details of scripts and code and then build properly". The question had no recommended option.
+  - Read as: fetch the F&O ban file through an opt-in job (off by default, daily history), built from the SENTINEL / GAMMA-UNWIND NSE scraper after reading their code.
+  - The design states this reading back to the owner.
+- **F5:** "I think it is small build so build a prefill JSON but plan the task that covers all the Aspects or factors of the Item and precisely build". **Reopens V330:298** ("Do not build: ITR e-filing"). The deliverable is a prefill JSON for the utility; the CA XLSX stays.
+- **F6:** tax surfaces stop at the heads (R).
+- **F7:** resident individual only.
+- **F8:** the randomised show/withhold trial later, opt-in (R).
+
+**Next:** the v4.9.0 plan, covering every answer above plus STATE rows 24, 27, 28, 29 and 30. It is made by the planner, with the design reviewer on the money / guard-gated designs. The A3 downloads and the F1 public specs come first: rows 28 and 29 are date-critical, because the 7 Dec CAS change is already live.

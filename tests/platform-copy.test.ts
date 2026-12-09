@@ -56,7 +56,6 @@ const SURFACES: { name: string; text: () => string }[] = [
   { name: "docs/client/INSTALLATION_GUIDE.md", text: () => read("docs/client/INSTALLATION_GUIDE.md") },
   { name: "docs/client/GETTING_STARTED_DECK.html", text: () => read("docs/client/GETTING_STARTED_DECK.html") },
   { name: "README.md (top + Get it)", text: readmeCurrent },
-  { name: "docs/owner/CREATOR_KIT.md", text: () => read("docs/owner/CREATOR_KIT.md") },
   ...(PLATFORM_IDS as string[]).map((platform) => ({
     name: `START_HERE.md (${platform})`,
     text: () => startHere({ version: "4.7.0", platform }),
