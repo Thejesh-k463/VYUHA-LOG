@@ -6,6 +6,7 @@ import { normalizeDate, todayIstIso } from "@/lib/domain/trading-day";
 import { OVERNIGHT_SHORT_NOTE, sideOf, statedSideOf } from "@/lib/domain/side";
 import { etfClass } from "@/lib/engine/etf-class";
 import { calendarCoverage } from "@/lib/domain/market-calendar";
+import { tdsThresholdFor } from "@/lib/analytics/dividend-tds";
 
 export type QualitySeverity = "critical" | "warning" | "info";
 
@@ -335,6 +336,44 @@ export interface QualityInputs {
    * Optional in the same way as the fields above.
    */
   duplicateBfLots?: { person: string; fy: string; head: string; accounts: string[] }[];
+  /**
+   * v4.9.0 W1 (routed from W0 B-TAX D4) — the selected scope's corporate-action
+   * `dividend_tds` ledger rows, each with the FY its writer bucketed it into
+   * (`fyOf(date, fyStartMonth, date)`), read by lib/queries/data-quality.ts.
+   * Optional in the same way as the fields above.
+   */
+  storedDividendTds?: StoredDividendTdsRow[];
+}
+
+/** One stored corporate-action dividend-TDS ledger row (see `storedDividendTds`). */
+export interface StoredDividendTdsRow {
+  id: number;
+  fy: string;
+  symbol: string | null;
+  note: string | null;
+}
+
+/** The ledger, where the posted dividend and TDS rows can be deleted. */
+export const STALE_TDS_HREF = "/cash";
+
+/** The threshold the WRITER stated in the row's note (lib/corporate-actions-apply.ts:
+ *  "… (FY 2025-26 aggregate crossed ₹5,000)"); before v4.9.0 D4 it was one flat figure. */
+const STATED_TDS_THRESHOLD = /aggregate crossed ₹([\d,]+)\)/;
+
+/**
+ * Corporate-action dividend-TDS rows whose note states a threshold other than
+ * `tdsThresholdFor(fy)` — posted before D4 made the threshold FY-dependent. The
+ * marker is DERIVED (the note's own figure against today's rule), so no year or
+ * rupee figure lives here; a row whose note states no threshold (hand-typed,
+ * imported) is never claimed.
+ */
+export function staleThresholdTdsRows(rows: readonly StoredDividendTdsRow[]): StoredDividendTdsRow[] {
+  return rows.filter((r) => {
+    const m = STATED_TDS_THRESHOLD.exec(r.note ?? "");
+    if (!m) return false;
+    const stated = Number(m[1]!.replace(/,/g, ""));
+    return Number.isFinite(stated) && stated !== tdsThresholdFor(r.fy);
+  });
 }
 
 export interface QualityReport {
@@ -1847,6 +1886,22 @@ export function assessDataQuality(i: QualityInputs): QualityReport {
       detail: `${d.fy} ${d.head} is recorded on ${d.accounts.join(" and ")}, which are taxed together as one person — so the tax pages seed BOTH. If that is one filed loss written twice, delete one lot; if they are genuinely two, leave them. Nothing is merged automatically.`,
       count: 1,
       href: "/reports/tax",
+    });
+  }
+
+  // v4.9.0 W1 (routed from W0 B-TAX D4) — dividend TDS stored under a threshold
+  // that is not its FY's. Listed, never rewritten: the remedy is the user's.
+  const staleTds = staleThresholdTdsRows(i.storedDividendTds ?? []);
+  if (staleTds.length > 0) {
+    const fys = [...new Set(staleTds.map((r) => r.fy))].sort();
+    const syms = [...new Set(staleTds.map((r) => r.symbol ?? "?"))].sort();
+    add({
+      code: "dividend_tds_threshold",
+      severity: "warning",
+      title: "Dividend TDS posted under an earlier threshold",
+      detail: `${staleTds.length} dividend TDS ${staleTds.length === 1 ? "entry was" : "entries were"} posted by a corporate action before Vyuha applied FY ${fys.join(", ")}'s threshold (${syms.slice(0, 6).join(", ")}${syms.length > 6 ? ", …" : ""}), so the TDS stated may be more than was deducted. Check each against your TDS statement (Form 26AS / AIS) and correct or delete the entry in Cash. Nothing is rewritten automatically, and re-applying the event is no remedy: an applied event cannot be applied twice, and a new one posts against today's open positions, not the holding on the ex-date.`,
+      count: staleTds.length,
+      href: STALE_TDS_HREF,
     });
   }
 

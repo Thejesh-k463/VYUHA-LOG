@@ -30,6 +30,14 @@
 //                        user already finished, nor mark one finished that they
 //                        never saw. Machine state, in SETTINGS_MACHINE_COLUMNS
 //                        for the restore half of the same rule.
+//   firstReadSeenAt (v4.9.0 W1, migration 0083) — the same machine state for
+//                        the dashboard's one-time First read card.
+//   foMarksEnabled / foBanEnabled / nseDataAckVersion / lastFoMarksDate /
+//   lastFoBanDate (v4.9.0 W2, migrations 0085/0086) — two NSE download switches
+//                        behind one disclosure ack, and their once-per-day job
+//                        stamps: consent + job bookkeeping, machine state in
+//                        SETTINGS_MACHINE_COLUMNS. Unlike autoMtmEnabled (a field below),
+//                        "back to my defaults" never switches a download on/off.
 //
 // Rate tables (charge/margin/risk) ARE part of the baseline: the user chose
 // those numbers, and "back to my defaults" should mean the rates they trust.

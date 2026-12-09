@@ -62,6 +62,10 @@ async function json(res: Response) {
 const post = (body: unknown) => new Request("http://x/api/edge-clinic/experiments", { method: "POST", body: JSON.stringify(body) });
 const patch = (body: unknown) => new Request("http://x/api/edge-clinic/experiments", { method: "PATCH", body: JSON.stringify(body) });
 
+// Measured locally 2026-12-10 (v4.9.0 W1, IN-08 T-A1): this hook took 3.1–3.2 s over three runs
+// (five temp-DB files in parallel, other builders on the machine) — openTempDb's migrate + seed
+// is the bulk, so it sits at the 3 s hook budget, not under it. 30 s is for the Windows CI
+// runner (> 15× slower on SQLite-file work, AGENTS.md Testing).
 beforeAll(async () => {
   t = await openTempDb("edge-clinic", { seed: true });
   q = await import("@/lib/queries/edge-clinic");

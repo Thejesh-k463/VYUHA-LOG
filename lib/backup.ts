@@ -42,8 +42,10 @@ const TABLE_MAP: Record<BackupTable, any> = {
   bf_loss_lots: schema.bfLossLots,
   weekly_reviews: schema.weeklyReviews,
   advance_tax_challans: schema.advanceTaxChallans,
+  ca_packets: schema.caPackets,
   import_batches: schema.importBatches,
   trades: schema.trades,
+  trade_tickets: schema.tradeTickets,
   classification_overrides: schema.classificationOverrides,
   mtm_prices: schema.mtmPrices,
   ipos: schema.ipos,
@@ -58,6 +60,9 @@ const TABLE_MAP: Record<BackupTable, any> = {
   instrument_indices: schema.instrumentIndices,
   mtf_margins: schema.mtfMargins,
   price_history: schema.priceHistory,
+  fo_contract_marks: schema.foContractMarks,
+  fo_ban_history: schema.foBanHistory,
+  fo_ban_days: schema.foBanDays,
   corporate_actions: schema.corporateActions,
   playbooks: schema.playbooks,
   margin_config: schema.marginConfig,
@@ -379,6 +384,10 @@ export function restoreDatabase(dump: unknown): { ok: boolean; message: string; 
       tx.delete(schema.atlasStaleness).run();
       tx.delete(schema.atlasMetric).run();
       tx.delete(schema.atlasDaily).run();
+      // v4.9.0 W2 (migration 0088) — the breadth history is the same kind of
+      // cache, bound to the replaced bars by `input_checksum`: dropped with the
+      // other three and rebuilt by the next Atlas refresh.
+      tx.delete(schema.atlasBreadthHistory).run();
       // v4.7.0 C2 — the Edge Clinic's cached reports are DERIVED from the book
       // that was just replaced (migration 0079; not in BACKUP_TABLES). A cached
       // row could never be served as fresh — its digest hashes the old input —

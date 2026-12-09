@@ -56,8 +56,12 @@ import {
  * click is therefore NOT a dismissal: a persistent panel that vanished when
  * the user clicked the page it is helping them read would be useless.
  *
- * The launcher is a PLAIN button, deliberately NOT a `PopoverTrigger`, and
- * that is load-bearing rather than a style choice. `PopoverTrigger` renders
+ * There is NO on-screen launcher since v4.9.0 C5 (owner, DECISIONS
+ * 2026-12-09: search = sidebar + Ctrl K only) — the panel opens on
+ * Ctrl+Shift+K or the `vyuha:search-panel` event. The floating bottom-right
+ * button is gone; what follows is why it was never a `PopoverTrigger`, and
+ * why one must not be added back. That is load-bearing rather than a style
+ * choice. `PopoverTrigger` renders
  * itself inside a `PopperPrimitive.Anchor` until Radix's `hasCustomAnchor`
  * flips true — which happens in an effect, i.e. AFTER the first commit. So on
  * that first commit the trigger registers itself as the popper's anchor (its
@@ -116,12 +120,14 @@ export function SearchPanel({ accountId = 0 }: { accountId?: number }) {
   const stored = parsePanelState(useStoredValue(PANEL_STATE_KEY));
 
   const inputRef = React.useRef<HTMLInputElement>(null);
-  /** The launcher, so closing the panel can put focus BACK on it. There is no
-   *  PopoverTrigger here (see the header note), and Radix restores focus to
-   *  `triggerRef` — which is null — so focus fell to <body>: a keyboard user
-   *  who closed the panel landed at the top of the document with no way back
-   *  except Tab from the start of the page. */
-  const launcherRef = React.useRef<HTMLButtonElement>(null);
+  /** Whatever held focus when the panel opened, so closing it can put focus
+   *  BACK there. There is no PopoverTrigger here (see the header note), and
+   *  Radix restores focus to `triggerRef` — which is null — so focus fell to
+   *  <body>: a keyboard user who closed the panel landed at the top of the
+   *  document with no way back except Tab from the start of the page. With no
+   *  launcher either (C5), the element the chord was pressed from is the
+   *  place the user's attention already is. */
+  const returnFocusRef = React.useRef<HTMLElement | null>(null);
   const panelId = React.useId();
   const [query, setQuery] = React.useState("");
   const [active, setActive] = React.useState(0);
@@ -257,21 +263,6 @@ export function SearchPanel({ accountId = 0 }: { accountId?: number }) {
 
   return (
     <>
-      {/* Plain button, NOT a PopoverTrigger — see the header note: a second
-          anchor is what pinned this panel to 0,0. */}
-      <button
-        ref={launcherRef}
-        type="button"
-        aria-label="Search assistant (Ctrl+Shift+K)"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen(!stored.open)}
-        className="fixed bottom-4 right-4 z-40 inline-flex size-10 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-[var(--shadow-overlay)] transition-colors hover:border-primary/40 hover:text-foreground print:hidden"
-      >
-        <Search className="size-4" />
-      </button>
-
       <Popover open={open} onOpenChange={setOpen} modal={false}>
         {/* The anchor IS the position. Radix places the content against this
             1×1 fixed point, so dragging the panel is a matter of moving one
@@ -294,16 +285,22 @@ export function SearchPanel({ accountId = 0 }: { accountId?: number }) {
           onInteractOutside={(e) => e.preventDefault()}
           onOpenAutoFocus={(e) => {
             // Focus the input, not the panel shell — the user opened a search box.
+            // Radix fires this BEFORE moving focus, so activeElement is still
+            // where the chord was pressed: remember it for the close.
             e.preventDefault();
+            const prev = document.activeElement;
+            returnFocusRef.current = prev instanceof HTMLElement && prev !== document.body ? prev : null;
             inputRef.current?.focus();
           }}
           onCloseAutoFocus={(e) => {
             // Radix restores focus to its trigger; this popover HAS no trigger
             // (a second anchor is what pinned the panel to 0,0), so its
-            // triggerRef is null and focus fell to <body>. Put it back on the
-            // launcher, which is where the user's attention already is.
+            // triggerRef is null and focus fell to <body>. Put it back where it
+            // was when the panel opened, if that element is still on the page.
             e.preventDefault();
-            launcherRef.current?.focus();
+            const back = returnFocusRef.current;
+            returnFocusRef.current = null;
+            if (back?.isConnected) back.focus();
           }}
           id={panelId}
           className="flex flex-col overflow-hidden p-0 print:hidden"

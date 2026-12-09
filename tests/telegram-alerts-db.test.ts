@@ -249,6 +249,26 @@ describe("the receipt IS the claim — claim before dial, release on failure", (
     expect(await job.runTelegramAlerts(at(TODAY, "10:43"), deps(feed, up.send))).toMatchObject({ sent: 1, failed: null });
     expect(receipts()).toHaveLength(1);
   });
+
+  // v4.9.0 W1 IN-08 T-B3: the FIRST failed send stops the run (telegram-alerts.ts `break`) — the
+  // rest are never dialled and never claimed, so the next run sends all three. Mutation proof NOT
+  // run (the job is outside this builder's files): a `continue` there would dial 3 and hold none.
+  it("the first failed send stops the run: nothing after it is dialled or claimed, the next run sends them all", async () => {
+    openLong("ZZALPHA");
+    openLong("ZZBETA");
+    openLong("ZZGAMMA");
+    const feed = fakeFeed({ [NSE("ZZALPHA")]: 1228.4, [NSE("ZZBETA")]: 1228.4, [NSE("ZZGAMMA")]: 1228.4 });
+    const down = recorder(() => "Telegram was unreachable (offline, blocked, or timed out).");
+    const out = await job.runTelegramAlerts(NOW, deps(feed, down.send));
+    expect(out).toMatchObject({ sent: 0, failed: { reason: "Telegram was unreachable (offline, blocked, or timed out)." } });
+    expect(down.sent).toHaveLength(1);
+    expect(receipts()).toEqual([]);
+
+    const up = recorder();
+    expect(await job.runTelegramAlerts(at(TODAY, "10:43"), deps(feed, up.send))).toMatchObject({ sent: 3, failed: null });
+    expect(up.sent).toHaveLength(3);
+    expect(receipts()).toHaveLength(3);
+  });
 });
 
 /* ──────────────────────────── cap and summary ──────────────────────────── */

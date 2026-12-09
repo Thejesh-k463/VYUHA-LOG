@@ -51,8 +51,18 @@ export const BACKUP_TABLES = [
   "bf_loss_lots",
   "weekly_reviews",
   "advance_tax_challans",
+  // v4.9.0 W2 (migration 0087): the record of each CA packet handed over, per
+  // tax person — hashes only, no figures. Travels so "changed since the packet
+  // you gave your CA" survives a move to a new machine (a restore recomputes
+  // the current hashes; it never restores a figure). Per-key rationale, no bump.
+  "ca_packets",
   "import_batches",
   "trades",
+  // v4.9.0 W2 (migration 0084): the user's own trade tickets — plans written
+  // before a fill — so they TRAVEL, on the per-key rationale above (no bump).
+  // After `trades` by convention: `matched_trade_id` names a trade id, and
+  // there is no foreign key (0084's header).
+  "trade_tickets",
   "classification_overrides",
   "mtm_prices",
   "ipos",
@@ -70,6 +80,12 @@ export const BACKUP_TABLES = [
   "instrument_indices",
   "mtf_margins",
   "price_history",
+  // v4.9.0 W2 (migrations 0085/0086): NSE F&O market data, beside price_history
+  // and for its reason — rows fetched or uploaded on a past day may not be
+  // downloadable again. No account_id. Per-key rationale, no bump.
+  "fo_contract_marks",
+  "fo_ban_history",
+  "fo_ban_days",
   "corporate_actions",
   "playbooks",
   "margin_config",
@@ -122,6 +138,9 @@ export const SETTINGS_MACHINE_COLUMNS = [
   // someone else's backup must not hide the wizard from a new install, and
   // restoring your own must not re-show it on a machine that finished it.
   "onboardingCompletedAt",
+  // The dashboard First read acknowledgement (v4.9.0 W1, migration 0083) — the
+  // same rule as onboardingCompletedAt: whether THIS install's user has seen it.
+  "firstReadSeenAt",
   // Bhavcopy history backfill (v4.0, migration 0066) — the same two machine
   // kinds already listed above, applied to one feature. The ack is CONSENT and
   // gets `openalgoAckVersion`'s exact treatment: blanked to null on dump, and
@@ -165,6 +184,18 @@ export const SETTINGS_MACHINE_COLUMNS = [
   "telegramAlertFrom",
   "telegramAlertTo",
   "lastTelegramAlertSummaryDate",
+  // NSE F&O data (v4.9.0 W2, migrations 0085/0086, review W2-B "Consent"). The
+  // two switches and the disclosure ack are CONSENT (openalgoEnabled /
+  // telegramAckVersion's kind): a restored file can neither switch a download
+  // from NSE on here nor inherit someone's acceptance of the disclosure. The
+  // two stamps are JOB BOOKKEEPING like lastAutoPullDate: a restored "fetched
+  // today" would suppress today's fetch on this machine. Unlike autoMtmEnabled
+  // (the recorded leak in tests/backup-format.test.ts), neither switch travels.
+  "foMarksEnabled",
+  "nseDataAckVersion",
+  "lastFoMarksDate",
+  "foBanEnabled",
+  "lastFoBanDate",
 ] as const;
 
 /**
@@ -187,6 +218,10 @@ export const SETTINGS_MACHINE_BLANKS: Readonly<Record<string, unknown>> = {
   telegramSendTime: "15:50",
   // v4.7.0 C5 (migration 0080): the alerts toggle is NOT NULL — a gate, so off.
   telegramAlertsEnabled: false,
+  // v4.9.0 W2 (migrations 0085/0086): the two NSE F&O switches are NOT NULL
+  // gates, so they blank to off.
+  foMarksEnabled: false,
+  foBanEnabled: false,
 };
 
 /** The value a redacted machine column carries in a dump / after a restore. */

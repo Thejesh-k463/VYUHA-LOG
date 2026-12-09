@@ -86,6 +86,12 @@ describe("validateBackup", () => {
     //   last_telegram_sent_date. Carried in a file, a receipt from the donor's
     //   machine (or from your own, later the same IST day) would silence today's
     //   alert here; they carry no account_id and nothing the user typed.
+    //   atlas_breadth_history — the v4.9.0 W2 breadth CACHE (migration 0088):
+    //   per-session breadth inputs recomputed from `price_history` by the Atlas
+    //   refresh and bound to those bars by `input_checksum`, exactly the
+    //   atlas_* three's kind. Nothing the user typed lives here, and a restore
+    //   deletes it inside its transaction (lib/backup.ts) so breadth for bars
+    //   the journal no longer has is never read as data.
     const EXCLUDED: string[] = [
       "data_fixes",
       "atlas_daily",
@@ -94,6 +100,7 @@ describe("validateBackup", () => {
       "angelone_instrument_tokens",
       "clinic_cache",
       "telegram_alerts_sent",
+      "atlas_breadth_history",
     ];
 
     const expected = allTables.filter((n) => !EXCLUDED.includes(n)).sort();
@@ -107,7 +114,7 @@ describe("validateBackup", () => {
     // "exactly one persisted mark per position per day" guard (migration 0067,
     // whose header names this list by name); without it here, a restore hands
     // the desk a stamp for today and persist-mark.ts refuses today's mark.
-    for (const col of ["lastTelegramSentDate", "lastAutoPullDate", "lastLiveMarkDate", "lastTelegramAlertSummaryDate"]) {
+    for (const col of ["lastTelegramSentDate", "lastAutoPullDate", "lastLiveMarkDate", "lastTelegramAlertSummaryDate", "lastFoMarksDate", "lastFoBanDate"]) {
       expect(SETTINGS_MACHINE_COLUMNS as readonly string[], col).toContain(col);
     }
     // …and every one of them is a real settings column, not a typo that would

@@ -53,7 +53,7 @@ import { BROKER_PULL_DISCLOSURES, pullAckCurrent, type BrokerPullDisclosureId } 
  * │ fyId / nuvamaUserId / ucc    │ C route.ts:618-685,744; :412 (ucc upper)     │ C broker-identity.ts:181-192                 │ id string            │ S5a-d   │
  * │ ranged (gap line)            │ C card PULL_GAP_RANGED :370 (vs route GET    │ C card pullGapLines :589                     │ boolean              │ S7      │
  * │                              │   catchUpFrom :550, lastPullAt stamp :1609)  │                                              │                      │         │
- * │ unverified (GET)             │ ORCH route.ts:537 ← UNVERIFIED_PULL_BROKERS  │ NO CONSUMER in the card (badge keys on tab)  │ boolean              │ D-C6-1  │
+ * │ unverified (GET)             │ ORCH route.ts:537 ← UNVERIFIED_PULL_BROKERS  │ C card pullUnverified (conn?.unverified)     │ boolean              │ D-C6-1  │
  * │ needsConsent.version         │ C route.ts:218                               │ NO CONSUMER (card re-reads GET instead)      │ number               │ S2c     │
  * └──────────────────────────────┴──────────────────────────────────────────────┴──────────────────────────────────────────────┴──────────────────────┴─────────┘
  *
@@ -65,11 +65,12 @@ import { BROKER_PULL_DISCLOSURES, pullAckCurrent, type BrokerPullDisclosureId } 
  *     tests/kotakneo-api.test.ts. S1e runs the accepted host through the route.
  *   - Fyers `/trade-history` (owner Q1: not built) — no producer exists.
  *
- * RECORDED SEAM DEFECTS (it.fails — each turns green when fixed; flip it in the fixing commit):
- *   D-C6-1 — GET's `unverified` (route.ts:537) has no consumer: the card badges every C6 tab whatever
- *            UNVERIFIED_PULL_BROKERS says (broker-connect.tsx:1348), so verifying a broker cannot un-badge it.
- *   D-C6-2 — a currency future (USDINR) is REFUSED from Kotak (pull-symbols.ts:175-179) but named and priced
- *            as an equity `future` from Nuvama (CDS, pull-symbols.ts:245) and Fyers (segment 12, fyers.ts:268).
+ * SEAM DEFECTS FOUND BY THIS PASS — both FIXED in the wave C6 commit (6648178), which already ran
+ * them as plain `it` (no `it.fails` left); the cases under "recorded seam defects" are their pins:
+ *   D-C6-1 — GET's `unverified` (route.ts:537) HAD no consumer: the card badged every C6 tab whatever
+ *            UNVERIFIED_PULL_BROKERS said; the card now reads it (`pullUnverified`, `conn?.unverified`).
+ *   D-C6-2 — a currency future (USDINR) was REFUSED from Kotak but named and priced as an equity `future`
+ *            from Nuvama (CDS) and Fyers (segment 12); all three now refuse it (`fyersUnpricedRow` et al.).
  * Also recorded, NOT a defect (design P10/R7, pinned by S5e): when the NEWER of two connections for one
  * Fyers client logs in first, neither pull refuses; Data Quality's duplicate-connection list is the catch.
  */

@@ -187,3 +187,12 @@ describe("restoring a snapshot", { timeout: 30_000 }, () => {
     expect(r.ok).toBe(false);
   });
 });
+
+describe("/backup mounts the rolling snapshots card (v4.9.0 W1 B-FOLLOW)", () => {
+  it("imports SnapshotCard, renders it before the Deleted items card, and stays force-dynamic", () => {
+    const p = fs.readFileSync(path.join(process.cwd(), "app", "backup", "page.tsx"), "utf8");
+    expect(p).toContain('import { SnapshotCard } from "@/components/system/snapshot-card"');
+    expect(p).toMatch(/<SnapshotCard \/>[\s\S]*<Card id="deleted-items">/);
+    expect(p).toContain('export const dynamic = "force-dynamic"');
+  });
+});

@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { BackupPanel } from "@/components/system/backup-panel";
 import { DeletedItemsPanel, DeletedItemsBadge } from "@/components/system/deleted-items-panel";
+import { SnapshotCard } from "@/components/system/snapshot-card";
 import { dbCounts } from "@/lib/backup";
 import { listTrashSnapshots } from "@/lib/trash";
 import { BACKUP_TABLES } from "@/lib/backup-format";
@@ -67,6 +68,10 @@ export default function BackupPage() {
             </div>
           </CardContent>
         </Card>
+
+        {/* v4.9.0 FE-14: the rolling on-device snapshots (daily / monthly /
+            pre-restore). A client card that fetches /api/snapshots itself. */}
+        <SnapshotCard />
 
         {/* Deleted items. Sits here rather than on the Trades screen because
             this is the page people reach for when something is missing. */}

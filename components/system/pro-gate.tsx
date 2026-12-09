@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { PricingTable } from "@/components/system/pricing-table";
 import { getEntitlement } from "@/lib/queries/license";
 import { BuyDialog } from "@/components/system/buy-dialog";
-import { PRO_FEATURES, SKU_LABELS, TRIAL_DAYS } from "@/lib/license";
+import { PRO_FEATURES, SKU_LABELS, TRIAL_DAYS, trialLine } from "@/lib/license";
+import { PageHeader } from "@/components/layout/page-header";
 
 /**
  * Monetization v2 — the single gate every Pro screen sits behind. Server
@@ -23,8 +24,51 @@ import { PRO_FEATURES, SKU_LABELS, TRIAL_DAYS } from "@/lib/license";
  * dashboard, playbooks, settings, backup — is NEVER gated. Analytics are the
  * product; the user's own data is not.
  */
-export function ProGate({ children }: { children: React.ReactNode }) {
+export function ProGate({
+  children,
+  header,
+}: {
+  children: React.ReactNode;
+  /**
+   * v4.9.0 W1 B-FIRST (B-FOLLOW item 4): when a page hands ProGate its header,
+   * ProGate renders that PageHeader itself and puts the trial band in the
+   * header's ONE banner slot (sticky, under the bar) instead of above the body.
+   * Without it, nothing changes — every existing call site renders as before.
+   */
+  header?: Omit<React.ComponentProps<typeof PageHeader>, "banner">;
+}) {
   const ent = getEntitlement();
+  if (header) {
+    const band = trialBandFor(ent);
+    return (
+      <>
+        <PageHeader {...header} banner={band} />
+        {band ? children : <GateBody ent={ent}>{children}</GateBody>}
+      </>
+    );
+  }
+  return <GateBody ent={ent}>{children}</GateBody>;
+}
+
+type GateEntitlement = ReturnType<typeof getEntitlement>;
+
+/** The trial band, when the entitlement is in the trial branch below; else null. */
+function trialBandFor(ent: GateEntitlement): React.ReactNode {
+  if (ent.revocationWarning || ent.state === "licensed" || !ent.pro) return null;
+  return (
+    <TrialBanner
+      daysLeft={ent.trialDaysLeft}
+      line={trialLine(ent)}
+      expiredKeyNote={
+        ent.state === "expired-key" && ent.payload
+          ? `Your ${SKU_LABELS[ent.payload.sku] ?? ent.payload.sku} key expired ${ent.payload.expires}.`
+          : null
+      }
+    />
+  );
+}
+
+function GateBody({ ent, children }: { ent: GateEntitlement; children: React.ReactNode }) {
 
   // A licence inside its revocation GRACE window (v2.99.91). Nothing is taken
   // away yet — this is the warning that makes the countdown visible on every
@@ -87,14 +131,7 @@ export function ProGate({ children }: { children: React.ReactNode }) {
     // countdown, in the ONE shared 32 px band (v4.9.0 C6).
     return (
       <>
-        <TrialBanner
-          daysLeft={ent.trialDaysLeft}
-          expiredKeyNote={
-            ent.state === "expired-key" && ent.payload
-              ? `Your ${SKU_LABELS[ent.payload.sku] ?? ent.payload.sku} key expired ${ent.payload.expires}.`
-              : null
-          }
-        />
+        {trialBandFor(ent)}
         {children}
       </>
     );

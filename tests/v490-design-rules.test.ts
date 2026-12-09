@@ -49,11 +49,10 @@ describe("C4 charges are gold everywhere", () => {
 });
 
 describe("C5 search = sidebar + Ctrl K only", () => {
-  it("the page-header search button renders nothing (the export stays for its one caller)", () => {
+  it("the page-header search button is gone (export deleted with its last caller) and the palette names the panel's chord", () => {
     const src = strip(read("components/system/command-palette.tsx"));
-    const btn = src.slice(src.indexOf("export function PaletteSearchButton"));
-    expect(btn).toMatch(/return null;/);
-    expect(btn).not.toMatch(/<button/);
+    expect(src).not.toMatch(/PaletteSearchButton/);
+    expect(src).toMatch(/Open search assistant \(Ctrl\+Shift\+K\)[\s\S]{0,200}event: "vyuha:search-panel"/);
   });
 });
 

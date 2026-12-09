@@ -6,6 +6,7 @@ import { encryptSecret, readSecret } from "@/lib/vault";
 import { recordAudit } from "@/lib/audit";
 import { toIst } from "@/lib/domain/trading-day";
 import { previewParsedFile, commitParsedFile, supersededFromWarnings, supersededPhrase } from "@/lib/import/commit";
+import { afterCommit } from "@/lib/import/after-commit";
 import { angelOneLogin, fetchAngelTradeBook, normalizeAngelTrades, toParsedFile as angelToParsedFile } from "@/lib/import/api/angelone";
 import {
   catchUpAfter,
@@ -363,6 +364,7 @@ async function realPullOne(conn: ConnRow, today: string): Promise<AutoPullEntry>
     // P11: with it, in one transaction, the clear of every page-cap span this
     // pull's untruncated walk read in full.
     keepUnfetchedAndStamp([], owner, stamp, readWindow);
+    afterCommit({ accountId: conn.accountId, source: "auto-pull", added: res.added, closedWhole: res.autoClose?.closedWhole });
     // "+N trades" is what the commit ADDED — the manual pull's "N added" — not
     // the preview's non-duplicate rows, which also count a row the pull repeats
     // and the commit then skips (F-L1-7). R43: a row that replaced today's

@@ -11,12 +11,13 @@ import {
 
 /** v4.6.0 W4, row 9.5 — the dashboard's getting-started strip, the pure half. */
 
-const NONE: GettingStartedFacts = { accounts: 0, trades: 0, planSet: false, stopRecorded: false, backupTaken: false };
-const ALL: GettingStartedFacts = { accounts: 1, trades: 3, planSet: true, stopRecorded: true, backupTaken: true };
+const NONE: GettingStartedFacts = { accounts: 0, trades: 0, planSet: false, stopRecorded: false, reviewed: false, backupTaken: false };
+const ALL: GettingStartedFacts = { accounts: 1, trades: 3, planSet: true, stopRecorded: true, reviewed: true, backupTaken: true };
 
 describe("GETTING_STARTED_STEPS", () => {
-  it("five steps in order, unique ids, each linking to a real screen path", () => {
-    expect(GETTING_STARTED_STEPS.map((s) => s.id)).toEqual(["account", "trades", "plan", "stop", "backup"]);
+  it("six steps in order (v4.9.0 B-2 added review), unique ids, each linking to a real screen path", () => {
+    expect(GETTING_STARTED_STEPS.map((s) => s.id)).toEqual(["account", "trades", "plan", "stop", "review", "backup"]);
+    expect(GETTING_STARTED_STEPS.find((s) => s.id === "review")).toMatchObject({ title: "One trade reviewed", href: "/review" });
     for (const s of GETTING_STARTED_STEPS) {
       expect(s.href).toMatch(/^\/[a-z-]*$/);
       expect(s.title.length).toBeGreaterThan(3);
@@ -35,7 +36,7 @@ describe("deriveGettingStarted", () => {
 
   it("everything done", () => {
     const v = deriveGettingStarted(ALL);
-    expect(v.doneCount).toBe(5);
+    expect(v.doneCount).toBe(6);
     expect(v.allDone).toBe(true);
   });
 
@@ -44,6 +45,7 @@ describe("deriveGettingStarted", () => {
     ["trades", { trades: 1 }],
     ["plan", { planSet: true }],
     ["stop", { stopRecorded: true }],
+    ["review", { reviewed: true }],
     ["backup", { backupTaken: true }],
   ] as const)("%s is ticked by its own fact and by nothing else", (id, fact) => {
     const v = deriveGettingStarted({ ...NONE, ...fact });
@@ -51,9 +53,9 @@ describe("deriveGettingStarted", () => {
     expect(v.doneCount).toBe(1);
   });
 
-  it("four of five is not all done — the strip stays", () => {
+  it("five of six is not all done — the strip stays", () => {
     const v = deriveGettingStarted({ ...ALL, backupTaken: false });
-    expect(v.doneCount).toBe(4);
+    expect(v.doneCount).toBe(5);
     expect(v.allDone).toBe(false);
     expect(v.steps.find((s) => s.id === "backup")?.done).toBe(false);
   });

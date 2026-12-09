@@ -52,6 +52,22 @@ describe("getGettingStartedFacts — scoped by the selected account", () => {
     expect(q.getGettingStartedFacts()).toMatchObject({ accounts: 2, trades: 3, stopRecorded: true });
   });
 
+  it("v4.9.0 B-2: 'one trade reviewed' is reviewed_at NOT NULL, read in the selected account only", () => {
+    const { trades } = t.schema;
+    const id = t.db.insert(trades).values(tradeRow({ accountId: B })).returning({ id: trades.id }).get().id;
+    select(A);
+    expect(q.getGettingStartedFacts().reviewed).toBe(false);
+    select(B);
+    expect(q.getGettingStartedFacts().reviewed).toBe(false);
+    t.db.update(trades).set({ reviewedAt: "2026-12-10 09:00:00" }).where(eq(trades.id, id)).run();
+    expect(q.getGettingStartedFacts().reviewed).toBe(true);
+    select(A);
+    expect(q.getGettingStartedFacts().reviewed, "account B's review never ticks account A").toBe(false);
+    select(0);
+    expect(q.getGettingStartedFacts().reviewed).toBe(true);
+    t.db.delete(trades).where(eq(trades.id, id)).run();
+  });
+
   it("a stop is sl_planned NOT NULL — a trailing stop alone does not count", () => {
     const { trades } = t.schema;
     const id = t.db.insert(trades).values(tradeRow({ accountId: A, trailingSl: 90 })).returning({ id: trades.id }).get().id;

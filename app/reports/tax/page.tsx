@@ -5,8 +5,8 @@ import { ExportButtons } from "@/components/ui/export-button";
 import { ItrExportButtons } from "@/components/reports/itr-export";
 import { getSettings } from "@/lib/queries/settings";
 import { getDividendLedgerEntries } from "@/lib/queries/ledger";
-import { getTaxBase, countItrRows } from "@/lib/queries/tax-itr";
-import { taxByFy, currentFy as deriveCurrentFy } from "@/lib/analytics/tax";
+import { getTaxBase, countItrRows, getFySummaries } from "@/lib/queries/tax-itr";
+import { currentFy as deriveCurrentFy } from "@/lib/analytics/tax";
 import { monthlyByHead, MONTHLY_HEAD_CAVEAT } from "@/lib/analytics/monthly";
 import {
   aggregateTradesByFy,
@@ -104,7 +104,7 @@ export default async function TaxReportPage({
   // Undated closed trades bucket under TODAY'S FY — passed explicitly so this
   // page and the analytics module can never disagree on the fallback year.
   const currentFy = deriveCurrentFy(fyStartMonth);
-  const rows = taxByFy([...taxRows, ...ipoTaxRows], fyStartMonth, currentFy);
+  const rows = getFySummaries(person);
   const pnl = (v: number) => (v > 0 ? "text-profit" : v < 0 ? "text-loss" : "text-muted-foreground");
 
   // v4.6.0 W7 (D3) — eligibility through the DATE (`isGrandfatherEligible`),

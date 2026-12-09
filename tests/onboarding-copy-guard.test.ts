@@ -80,42 +80,40 @@ describe("step 1 — capital is optional, and the copy says what blank MEANS", (
   });
 });
 
-describe("step 3 — one sentence, and NOT a second copy of the consent UI", () => {
-  it("is a single sentence", () => {
-    const enders = ONBOARDING_COPY.step3.sentence.match(/[.!?](\s|$)/g) ?? [];
-    expect(enders.length, ONBOARDING_COPY.step3.sentence).toBe(1);
-  });
-
-  it("points at Settings instead of restating the disclosure", () => {
-    // The disclosure and its ack version are enforced server-side
-    // (lib/domain/telegram-disclosure.ts + lib/telegram/digest-gate.ts). A
-    // second copy here would drift from the version actually on file, which is
-    // the openalgo-disclosure rule: risk copy written twice drifts.
-    expect(ONBOARDING_COPY.step3.sentence).toMatch(/Settings/);
+describe("v4.9.0 W1 B-5 — no Telegram step in the wizard", () => {
+  it("the wizard carries no Telegram copy and no consent UI (Settings' card is its home)", () => {
+    expect(JSON.stringify(ONBOARDING_COPY)).not.toMatch(/telegram/i);
     expect(WIZARD_SRC).not.toMatch(/telegram-disclosure/);
     expect(WIZARD_SRC).not.toMatch(/ackVersion|AckVersion/);
     expect(WIZARD_SRC).not.toMatch(/telegramEnabled/);
+    expect(WIZARD_SRC).not.toMatch(/onboarding-goto-settings/);
   });
 
-  it("does not claim the digest is on, or that anything has been sent", () => {
-    expect(ONBOARDING_COPY.step3.sentence).toMatch(/off until you turn it on/i);
+  it("says how many steps there are, and it matches the step machine", () => {
+    expect(ONBOARDING_COPY.dialogDescription).toMatch(/^Three short steps\./);
   });
 });
 
-describe("step 4 — the Review Desk and the trial", () => {
+describe("step 3 — done; the stop and the review are the pill's (B-3); the Review Desk and the trial", () => {
   it("derives the trial length from TRIAL_DAYS instead of hard-coding a number", () => {
     expect(WIZARD_SRC).toMatch(/TRIAL_DAYS/);
     expect(WIZARD_SRC).not.toMatch(/7-day/);
-    expect(ONBOARDING_COPY.step4.reviewDesk(7)).toMatch(/7-day/);
+    expect(ONBOARDING_COPY.step3.reviewDesk(7)).toMatch(/7-day/);
   });
 
   it("names the Review Desk and the trial that includes it", () => {
-    expect(ONBOARDING_COPY.step4.reviewDesk(7)).toMatch(/Review Desk/);
-    expect(ONBOARDING_COPY.step4.reviewDesk(7)).toMatch(/trial includes it/);
+    expect(ONBOARDING_COPY.step3.reviewDesk(7)).toMatch(/Review Desk/);
+    expect(ONBOARDING_COPY.step3.reviewDesk(7)).toMatch(/trial includes it/);
+  });
+
+  it("points at the pill for the stop and the first review", () => {
+    expect(ONBOARDING_COPY.step3.pill).toMatch(/Getting started pill/);
+    expect(ONBOARDING_COPY.step3.pill).toMatch(/stop/);
+    expect(ONBOARDING_COPY.step3.pill).toMatch(/review/);
   });
 
   it("keeps invariant 7 in view: the journal itself is never gated", () => {
-    expect(ONBOARDING_COPY.step4.body).toMatch(/never gated/);
+    expect(ONBOARDING_COPY.step3.body).toMatch(/never gated/);
   });
 });
 

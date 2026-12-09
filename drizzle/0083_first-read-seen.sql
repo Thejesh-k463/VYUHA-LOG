@@ -1,0 +1,18 @@
+-- v4.9.0 W1 B-FIRST (UX-04) — the dashboard's "First read" card is shown ONCE.
+--
+-- One nullable timestamp on the single settings row: NULL = the First read
+-- (your realised P&L by tax head, read live from the same query /reports/tax
+-- uses) has not been acknowledged; "Got it" sets it through the route handler
+-- app/api/onboarding/route.ts, after which the dashboard shows the getting-
+-- started pill instead. The card STORES NO FIGURE — it reads live every render.
+--
+-- NULL BACKFILL, deliberately (unlike 0057's onboarding backfill): an upgrading
+-- journal sees the First read once too — it is new in v4.9.0 and describes the
+-- book the user already has. Rejected: localStorage (the server render would
+-- flip after hydration and the card would flash).
+--
+-- MACHINE STATE, exactly like onboarding_completed_at (0057) and
+-- trial_started_at (0024): absent from BASELINE_SETTINGS_FIELDS, present in
+-- SETTINGS_MACHINE_COLUMNS — a restored backup neither re-shows the card to the
+-- person who dismissed it here nor hides it because the backup's author did.
+ALTER TABLE `settings` ADD `first_read_seen_at` text;

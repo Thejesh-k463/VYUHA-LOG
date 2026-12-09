@@ -70,6 +70,8 @@ const ACTIONS: Command[] = [
   { label: "New playbook", group: "Actions", href: "/playbooks?add=1", keywords: "new setup rules", action: true },
   // v4.6.0 W4: opens the shortcuts sheet (components/help/shortcuts-sheet.tsx) in place.
   { label: "Keyboard shortcuts", group: "Actions", href: "/help", keywords: "keys hotkeys keyboard shortcuts", event: SHORTCUTS_EVENT },
+  // v4.9.0 C5 follow-up: the floating launcher is gone, so the palette names the chord and opens the panel.
+  { label: "Open search assistant (Ctrl+Shift+K)", group: "Actions", href: "/help", keywords: "search assistant ask find question", event: "vyuha:search-panel" },
 ];
 
 /**
@@ -454,13 +456,3 @@ export function CommandPalette({ workspace = "both", accountId = 0 }: { workspac
   );
 }
 
-/**
- * The page-header search button — RETIRED by v4.9.0 C5 (owner, DECISIONS
- * 2026-12-09): search lives in the sidebar's "Jump to…" and Ctrl K, and
- * nowhere else; three affordances on every route was two too many. The export
- * stays (rendering nothing) so `components/layout/page-header.tsx`, outside this
- * wave's file set, needs no edit until the session removes its call site.
- */
-export function PaletteSearchButton(): null {
-  return null;
-}

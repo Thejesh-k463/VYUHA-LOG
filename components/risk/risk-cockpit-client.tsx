@@ -433,7 +433,7 @@ function Tile({
     <div
       className={`rounded-xl border bg-background/30 p-4 ${highlight ? "border-warning/50" : "border-border"} ${
         clickable
-          ? "cursor-pointer transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-primary/45 hover:shadow-[0_0_26px_-8px_color-mix(in_oklab,var(--color-primary)_55%,transparent)]"
+          ? "cursor-pointer transition-[box-shadow,border-color] duration-200 hover:border-primary/45 hover:shadow-[0_0_26px_-8px_color-mix(in_oklab,var(--color-primary)_55%,transparent)]"
           : ""
       }`}
       {...(clickable

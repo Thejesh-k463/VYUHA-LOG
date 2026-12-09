@@ -19,7 +19,7 @@ import { useSectionArrange, useSectionOrder } from "./section-stack";
 
 /**
  * The PageHeader half of Rearrange mode — a client island in the header's
- * `actions` slot, the way BackButton and PaletteSearchButton already are.
+ * `actions` slot, the way BackButton already is.
  *
  * - **Rearrange** enters the mode (grips, dashed outlines); **Done** leaves it.
  *   The order persists on every move, not on Done, so nothing is lost mid-way.

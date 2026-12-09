@@ -241,18 +241,36 @@ describe("panel contracts (source)", () => {
     expect(src, "the positioned PopoverAnchor must be this popover's ONLY anchor").not.toMatch(/<PopoverTrigger/);
     expect(src, "and it is not even imported").toContain('import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";');
     expect(src, "the anchor is what positions the panel").toContain("<PopoverAnchor asChild>");
-    expect(src, "the launcher toggles the stored envelope directly").toMatch(/aria-label="Search assistant \(Ctrl\+Shift\+K\)"/);
   });
 
-  it("returns focus to the LAUNCHER on close — with no trigger, Radix drops it on <body>", () => {
+  // v4.9.0 C5 (owner, DECISIONS 2026-12-09): search = the sidebar's "Jump to…"
+  // + Ctrl K only. Replaces the v3.9 pin on the floating launcher's aria-label.
+  it("C5: no floating launcher — the panel opens on the chord / event only", () => {
+    expect(src, "the bottom-right launcher button is gone").not.toMatch(/aria-label="Search assistant \(Ctrl\+Shift\+K\)"/);
+    expect(src).not.toMatch(/fixed bottom-4 right-4/);
+    expect(src).not.toMatch(/launcherRef/);
+    expect(src, "the chord still toggles it").toContain("isPanelToggleChord(e)");
+    expect(src, "and the open event still opens it").toContain('window.addEventListener("vyuha:search-panel", onOpenEvent)');
+  });
+
+  it("C5: the page header carries no search button", () => {
+    const header = read("components/layout/page-header.tsx");
+    expect(header).not.toMatch(/PaletteSearchButton/);
+  });
+
+  it("returns focus to where it WAS on close — with no trigger, Radix drops it on <body>", () => {
     // `PopoverContent` restores focus to `triggerRef`, and this popover has no
     // PopoverTrigger by design (see the test above). triggerRef is null, so
     // closing the panel left focus on <body>: a keyboard user was returned to
-    // the top of the document with no way back to the launcher.
+    // the top of the document. Since C5 there is no launcher to go back to,
+    // so the element focused at open time is remembered and restored.
     expect(src, "close must not leave focus on <body>").toContain("onCloseAutoFocus");
-    expect(src).toMatch(/onCloseAutoFocus=\{\(e\) => \{[\s\S]{0,600}launcherRef\.current\?\.focus\(\)/);
-    expect(src, "the launcher needs a ref to be focusable").toContain("ref={launcherRef}");
-    expect(src, "and it must name the panel it controls").toContain("aria-controls={panelId}");
+    expect(src, "open remembers the focused element").toMatch(
+      /onOpenAutoFocus=\{\(e\) => \{[\s\S]{0,600}returnFocusRef\.current = prev instanceof HTMLElement/,
+    );
+    expect(src, "close puts focus back, if that element is still on the page").toMatch(
+      /onCloseAutoFocus=\{\(e\) => \{[\s\S]{0,600}if \(back\?\.isConnected\) back\.focus\(\)/,
+    );
     expect(src).toContain("id={panelId}");
   });
 
@@ -263,9 +281,9 @@ describe("panel contracts (source)", () => {
     expect(src).toContain('role="group"');
   });
 
-  it("never reaches paper — the panel and its launcher are print:hidden", () => {
-    const printable = src.match(/print:hidden/g) ?? [];
-    expect(printable.length, "launcher AND PopoverContent").toBeGreaterThanOrEqual(2);
+  it("never reaches paper — the panel is print:hidden", () => {
+    // Was ">= 2: launcher AND PopoverContent"; the launcher is gone (C5).
+    expect(src).toMatch(/className="flex flex-col overflow-hidden p-0 print:hidden"/);
   });
 
   it("the chord and the frame come from the pure module, not a second copy here", () => {

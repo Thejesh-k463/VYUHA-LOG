@@ -394,30 +394,12 @@ export const PULL_GAP_RANGED: Readonly<Partial<Record<BrokerId, boolean>>> = {
 };
 
 /**
- * v4.7.0 C6 — the C6 brokers' own save rule, beside `saveDisabled`
- * (components/import/broker-connect-gate.ts names only the five older brokers;
- * the three take its default branch there, which checks the key alone). A
- * first save needs every field; a re-save may leave fields empty (the server
- * keeps the stored ones). Either needs the consent sheet accepted when it is
- * showing — the checkbox is a courtesy, the server's 409 is the control.
+ * v4.7.0 C6 — the C6 brokers' own save rule. Since v4.9.0 W1 (SE-09) it lives
+ * in the tabled gate (components/import/broker-connect-gate.ts), which applies
+ * it inside `saveDisabled` when handed `pull`; re-exported here under the same
+ * name for the tests that import it from the card.
  */
-export function pullSaveBlocked(s: {
-  active: string;
-  hasSavedRow: boolean;
-  consentShowing: boolean;
-  consentAccepted: boolean;
-  apiSecret: string;
-  mobileNumber: string;
-  ucc: string;
-  mpin: string;
-  totpSecret: string;
-}): boolean {
-  if (!isPullBrokerId(s.active)) return false;
-  if (s.consentShowing && !s.consentAccepted) return true;
-  if (s.hasSavedRow) return false;
-  if (s.active === "kotakneo") return !s.mobileNumber.trim() || !s.ucc.trim() || !s.mpin.trim() || !s.totpSecret.trim();
-  return !s.apiSecret.trim();
-}
+export { pullSaveBlocked } from "@/components/import/broker-connect-gate";
 
 /** Which box a pull's login paste fills, by broker (Zerodha's request_token,
  *  Fyers' auth_code, Nuvama's request id) — the route reads it by this name. */
@@ -1922,8 +1904,8 @@ export function BrokerConnect({ writeAccounts = [] }: { writeAccounts?: WriteAcc
               pickMissing ||
               saveDisabled({
                 busy: busy != null,
-                // The C6 brokers take the gate's default branch (key rule only,
-                // needsToken false); their own fields + consent are pullSaveBlocked.
+                // The C6 brokers' own fields + consent ride `pull`; the gate
+                // applies pullSaveBlocked to them itself (v4.9.0 W1 SE-09).
                 active: active as GateBroker,
                 apiKey,
                 hasSavedRow: saveTargetConn != null,
@@ -1937,17 +1919,7 @@ export function BrokerConnect({ writeAccounts = [] }: { writeAccounts?: WriteAcc
                 host,
                 underlyingBroker,
                 needsToken: spec.needsToken,
-              }) ||
-              pullSaveBlocked({
-                active,
-                hasSavedRow: saveTargetConn != null,
-                consentShowing,
-                consentAccepted: pullConsent,
-                apiSecret,
-                mobileNumber,
-                ucc,
-                mpin: pin,
-                totpSecret,
+                pull: { consentShowing, consentAccepted: pullConsent, mobileNumber, ucc },
               })
             }
           >

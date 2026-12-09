@@ -63,7 +63,10 @@ test.describe("floating search panel", () => {
     await gotoHydrated(page, "/trades");
 
     // ── Open ────────────────────────────────────────────────────────────────
-    await launcherOf(page).click();
+    // v4.9.0 C5: no floating launcher any more — search is the sidebar + Ctrl K,
+    // and this panel opens on its own chord. Pressed ONCE: the chord toggles.
+    await expect(launcherOf(page)).toHaveCount(0);
+    await page.keyboard.press("Control+Shift+K");
     await expect(panelOf(page)).toBeVisible();
 
     // ── Search — the same engine as the palette, so the same grouped rows ───

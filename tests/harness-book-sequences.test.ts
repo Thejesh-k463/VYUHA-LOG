@@ -776,6 +776,11 @@ describe("the sequences the v4.3.0 re-checks were written about", () => {
 // a purge → un-purge brings back exactly one copy. The ops are VARIANTS in
 // tests/helpers/book-ops.ts (`seedClinicCell`, `startExperimentInA|B`).
 
+// The 60 s timeouts on this block's and the C6 block's `it`s (IN-08 T-A1): measured locally
+// 2026-12-10, seven DB test files in parallel with other builders on the machine — C2 489–924 ms,
+// C6 133–948 ms per `it` (the slowest: "a native Fyers pull → Trash → the same pull again →
+// restore"). Several sit over the 300 ms `it` budget (each runs several ops plus two invariant
+// sweeps on its own template copy); 60 s is for the Windows CI runner (> 15× slower, AGENTS.md).
 describe("v4.7.0 C2 — Edge Clinic experiments across the book's operations", () => {
   const experiments = () => t.db.select().from(t.schema.clinicExperiments).all();
   /** The experiment on CLINIC_CELL in account A, as the Clinic reads it there. */

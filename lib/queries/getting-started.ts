@@ -37,8 +37,15 @@ export function getGettingStartedFacts(): GettingStartedServerFacts {
     .where(and(tradeScope, isNotNull(trades.slPlanned)))
     .limit(1)
     .get();
+  // v4.9.0 W1 B-2: "one trade reviewed" — the same scoped read as the stop.
+  const reviewed = db
+    .select({ id: trades.id })
+    .from(trades)
+    .where(and(tradeScope, isNotNull(trades.reviewedAt)))
+    .limit(1)
+    .get();
   const inScope = db.select({ id: accounts.id }).from(accounts).where(accountScope).limit(1).get();
   const flagged = getAccountsWithoutPlan().some((a) => accountId <= 0 || a.id === accountId);
 
-  return { accounts: accountCount, trades: tradeCount, planSet: inScope != null && !flagged, stopRecorded: stop != null };
+  return { accounts: accountCount, trades: tradeCount, planSet: inScope != null && !flagged, stopRecorded: stop != null, reviewed: reviewed != null };
 }

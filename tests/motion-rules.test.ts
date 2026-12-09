@@ -103,6 +103,30 @@ describe("C8 every `infinite` animation is allow-listed", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("no hover LIFT anywhere — a pointer resting on a card is not a change of state (no allow-list)", () => {
+    // B-DESIGN left three: the lens Net P&L tile, the risk-cockpit KPI tile and
+    // the primary Button. The lens tile also wore focus-visible:outline-none,
+    // which hid the global :focus-visible ring on a role="button" div.
+    const offenders: string[] = [];
+    for (const file of SOURCES) {
+      const rel = relative(ROOT, file).replace(/\\/g, "/");
+      readFileSync(file, "utf8")
+        .split(/\r?\n/)
+        .forEach((line, i) => {
+          if (/hover:-translate-y-/.test(line)) offenders.push(`${rel}:${i + 1}`);
+        });
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("the lens Net P&L tile (a role=button div) keeps the global :focus-visible outline", () => {
+    const lens = readFileSync(join(ROOT, "components/lenses/lenses-client.tsx"), "utf8");
+    const title = 'title="Net P&L — click for the breakdown"';
+    expect(lens.indexOf(title), "the tile moved — re-anchor this pin").toBeGreaterThan(-1);
+    const tile = lens.slice(lens.indexOf(title), lens.indexOf(title) + 200);
+    expect(tile).not.toMatch(/focus-visible:outline-none/);
+  });
+
   it("the sidebar market dot is static and not painted in the profit hue (a market state is not P&L)", () => {
     const sidebar = readFileSync(join(ROOT, "components/layout/sidebar.tsx"), "utf8");
     expect(sidebar).not.toMatch(/pulse-dot/);

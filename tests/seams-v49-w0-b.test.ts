@@ -53,6 +53,10 @@ function insert(over: Record<string, unknown>): number {
   return row.id;
 }
 
+// Measured locally 2026-12-10 (v4.9.0 W1, IN-08): this hook took 3.8–4.1 s over three runs (five
+// temp-DB files in parallel, other builders on the machine) — migrate + seed + the dynamic imports
+// (the desk loader and /risk page graphs are the bulk); over the 3 s hook budget for that reason.
+// 30 s is for the Windows CI runner (> 15× slower on SQLite-file work, AGENTS.md Testing).
 beforeAll(async () => {
   t = await openTempDb("seams-v49-w0-b", { seed: true });
   ids.STG = insert({

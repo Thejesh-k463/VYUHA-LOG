@@ -1,6 +1,7 @@
 // GETTING STARTED (PURE — no React, no DB; invariant 2). v4.6.0 W4, row 9.5.
 //
-// Five first steps shown as a strip on the dashboard, each derived from data
+// Six first steps (v4.9.0 W1 B-2 added "review"), shown as the strip on an empty
+// dashboard and as the header pill once trades exist, each derived from data
 // the app already holds — no schema change, no new table:
 //
 //   account   an account exists                      (accounts, global)
@@ -8,6 +9,8 @@
 //   plan      no account in scope is flagged by getAccountsWithoutPlan()
 //             (Data Quality's list — the default plan is stored as NULL)
 //   stop      a trade in the book records its stop   (trades.sl_planned, scoped)
+//   review    a trade in the book has been reviewed   (trades.reviewed_at, scoped;
+//             the link opens the Review Desk, whose queue lists the unreviewed)
 //   backup    a backup was downloaded ON THIS MACHINE (a localStorage marker —
 //             the database records no backup anywhere, so this is the one step
 //             the strip can only know about for this browser profile)
@@ -15,7 +18,7 @@
 // The server half of the facts comes from lib/queries/getting-started.ts; the
 // backup half is read on the client. `deriveGettingStarted` only combines them.
 
-export type GettingStartedId = "account" | "trades" | "plan" | "stop" | "backup";
+export type GettingStartedId = "account" | "trades" | "plan" | "stop" | "review" | "backup";
 
 export interface GettingStartedStep {
   id: GettingStartedId;
@@ -34,6 +37,7 @@ export const GETTING_STARTED_STEPS: readonly GettingStartedStep[] = [
     href: "/settings",
   },
   { id: "stop", title: "A stop recorded", hint: "A trade with its planned stop gives R, risk at stop and heat.", href: "/trades" },
+  { id: "review", title: "One trade reviewed", hint: "The Review Desk lists closed trades not yet reviewed, newest first.", href: "/review" },
   { id: "backup", title: "Backup taken", hint: "A complete backup downloaded on this machine.", href: "/backup" },
 ];
 
@@ -43,6 +47,8 @@ export interface GettingStartedServerFacts {
   trades: number;
   planSet: boolean;
   stopRecorded: boolean;
+  /** A trade in scope carries `reviewed_at` (v4.9.0 W1 B-2). */
+  reviewed: boolean;
 }
 
 export interface GettingStartedFacts extends GettingStartedServerFacts {
@@ -62,6 +68,7 @@ export function deriveGettingStarted(facts: GettingStartedFacts): GettingStarted
     trades: facts.trades > 0,
     plan: facts.planSet,
     stop: facts.stopRecorded,
+    review: facts.reviewed,
     backup: facts.backupTaken,
   };
   const steps = GETTING_STARTED_STEPS.map((s) => ({ ...s, done: done[s.id] }));

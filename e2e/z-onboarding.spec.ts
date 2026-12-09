@@ -74,14 +74,13 @@ test("reset → walk all four steps → complete, resuming across a navigation",
   await gotoHydrated(page, "/");
   await expect(page.getByTestId("onboarding-step-2")).toBeVisible();
 
+  // v4.9.0 W1 B-3/B-5: three steps — no Telegram step; step 3 is "done" and
+  // names the pill that carries the stop and the first review.
   await page.getByTestId("onboarding-next").click();
   await expect(page.getByTestId("onboarding-step-3")).toBeVisible();
-  // One sentence and a link out — the consent UI is NOT duplicated here.
-  await expect(page.getByTestId("onboarding-goto-settings")).toBeVisible();
-  await expect(page.getByTestId("onboarding-wizard")).not.toContainText(/disclosure you accept|I accept/i);
-
-  await page.getByTestId("onboarding-next").click();
-  await expect(page.getByTestId("onboarding-step-4")).toBeVisible();
+  await expect(page.getByTestId("onboarding-wizard")).toContainText("Getting started pill");
+  await expect(page.getByTestId("onboarding-wizard")).not.toContainText(/Telegram/i);
+  await expect(page.getByTestId("onboarding-step-4")).toHaveCount(0);
 
   const completed = page.waitForResponse((r) => r.url().includes("/api/onboarding") && r.request().method() === "POST");
   await page.getByTestId("onboarding-next").click();

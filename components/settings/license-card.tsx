@@ -11,7 +11,7 @@ import { Copy, KeyRound, Sparkles } from "lucide-react";
 import { PricingTable } from "@/components/system/pricing-table";
 import { BuyDialog } from "@/components/system/buy-dialog";
 import type { LicenseStatus } from "@/lib/queries/license";
-import { SKU_LABELS, type Entitlement } from "@/lib/license";
+import { SKU_LABELS, trialLine, type Entitlement } from "@/lib/license";
 
 export function LicenseCard({ status, entitlement }: { status: LicenseStatus; entitlement?: Entitlement }) {
   const router = useRouter();
@@ -46,7 +46,7 @@ export function LicenseCard({ status, entitlement }: { status: LicenseStatus; en
         {status.licensed ? (
           <Badge variant="profit">Licensed</Badge>
         ) : entitlement?.state === "trial" ? (
-          <Badge variant="warning">Pro trial — {entitlement.trialDaysLeft}d left</Badge>
+          <Badge variant="warning">{entitlement.trialPending ? "Pro trial — not started" : `Pro trial — ${entitlement.trialDaysLeft}d left`}</Badge>
         ) : entitlement?.state === "expired-key" ? (
           <Badge variant="warning">Key expired</Badge>
         ) : (
@@ -92,8 +92,10 @@ export function LicenseCard({ status, entitlement }: { status: LicenseStatus; en
               <p className="flex items-start gap-1.5 rounded-md border border-accent/30 bg-accent/5 p-2 text-xs">
                 <Sparkles className="mt-0.5 size-3.5 shrink-0 text-accent" />
                 <span>
-                  Every Pro screen is unlocked for {entitlement.trialDaysLeft} more day{entitlement.trialDaysLeft === 1 ? "" : "s"} while you
-                  evaluate. Your journal itself is free forever — only advanced analytics need a key after the trial.{" "}
+                  {entitlement.trialPending
+                    ? `${trialLine(entitlement)} Every Pro screen is unlocked until then.`
+                    : `Every Pro screen is unlocked for ${entitlement.trialDaysLeft} more day${entitlement.trialDaysLeft === 1 ? "" : "s"} while you evaluate.`}{" "}
+                  Your journal itself is free forever — only advanced analytics need a key after the trial.{" "}
                   <BuyDialog trigger={<button type="button" className="text-accent underline-offset-2 hover:underline">Get Vyuha Pro</button>} />
                 </span>
               </p>

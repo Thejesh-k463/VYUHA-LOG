@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { trades, ipos as iposTable } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { commitManualTrade, applyOverride, closePosition, updateManualTrade, type UpdateTradeFields } from "@/lib/import/commit";
+import { afterCommit } from "@/lib/import/after-commit";
 import { deleteTradesByIds, deleteImportBatch } from "@/lib/queries/delete";
 import { SEGMENTS, EXCHANGES, SEGMENT_BUCKET, BROKERS, type Segment } from "@/lib/domain/constants";
 import { classify } from "@/lib/engine/classify";
@@ -298,6 +299,8 @@ export async function createManualTrade(
     // Present only when the form was submitted from the "All accounts" view.
     num(formData.get("accountId")) || null);
     if (res.duplicate) return { ok: false, message: "A matching trade already exists (duplicate)." };
+    // E6 (v4.9.0 W1): a manual entry counts as the first import for the trial.
+    afterCommit({ accountId: num(formData.get("accountId")) || null, source: "manual", added: res.id != null ? 1 : 0 });
     revalidatePath("/trades");
     revalidatePath("/risk");
     revalidatePath("/equity");

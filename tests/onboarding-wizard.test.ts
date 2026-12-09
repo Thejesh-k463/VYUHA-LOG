@@ -49,8 +49,12 @@ describe("stored progress envelope", () => {
 
   it("round-trips a real step", () => {
     expect(parseStoredStep(serializeStep(2))).toBe(2);
-    expect(parseStoredStep(serializeStep(4))).toBe(4);
+    expect(parseStoredStep(serializeStep(3))).toBe(3);
     expect(JSON.parse(serializeStep(3))).toEqual({ v: 1, step: 3 });
+  });
+
+  it("v4.9.0 B-5: a step 4 stored by an older (four-step) build resumes at step 1", () => {
+    expect(parseStoredStep('{"v":1,"step":4}')).toBe(FIRST_STEP);
   });
 
   it("DISCARDS a future version rather than reading a step out of it", () => {
@@ -91,13 +95,15 @@ describe("step machine", () => {
     expect(prevStep(FIRST_STEP)).toBe(FIRST_STEP);
     expect(nextStep(1)).toBe(2);
     expect(prevStep(3)).toBe(2);
+    expect(nextStep(2)).toBe(3);
     expect(clampStep(2.4)).toBe(2);
   });
 
   it("knows where Finish belongs", () => {
     expect(isLastStep(LAST_STEP)).toBe(true);
-    expect([1, 2, 3].some(isLastStep)).toBe(false);
-    expect(LAST_STEP).toBe(4);
+    expect([1, 2].some(isLastStep)).toBe(false);
+    // v4.9.0 W1 B-3/B-5: account, trades in, done — the Telegram step removed.
+    expect(LAST_STEP).toBe(3);
   });
 });
 

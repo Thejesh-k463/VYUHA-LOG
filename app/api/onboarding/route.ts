@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { settings } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { recordAudit } from "@/lib/audit";
+import { markFirstReadSeen } from "@/lib/queries/first-read";
 
 export const runtime = "nodejs";
 
@@ -30,6 +31,8 @@ export const runtime = "nodejs";
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("complete") }),
   z.object({ action: z.literal("reset") }),
+  // v4.9.0 W1 B-FIRST (UX-04, migration 0083): the dashboard First read's "Got it".
+  z.object({ action: z.literal("first-read-seen") }),
 ]);
 
 // The wizard shows over the dashboard, and Settings carries the button that
@@ -40,6 +43,15 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const p = schema.safeParse(body);
   if (!p.success) return NextResponse.json({ ok: false, message: p.error.issues[0]?.message ?? "Bad request" }, { status: 400 });
+
+  // The First read is acknowledged once and never travels (SETTINGS_MACHINE_COLUMNS);
+  // a second "Got it" keeps the first time (markFirstReadSeen).
+  if (p.data.action === "first-read-seen") {
+    const firstReadSeenAt = markFirstReadSeen(new Date());
+    if (firstReadSeenAt == null) return NextResponse.json({ ok: false, message: "No settings row." }, { status: 400 });
+    revalidatePath("/");
+    return NextResponse.json({ ok: true, message: "First read dismissed.", firstReadSeenAt });
+  }
 
   const s = db.select().from(settings).limit(1).get();
   if (!s) return NextResponse.json({ ok: false, message: "No settings row." }, { status: 400 });

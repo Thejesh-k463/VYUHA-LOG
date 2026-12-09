@@ -7,7 +7,8 @@ import { TelegramRunner } from "@/components/system/telegram-runner";
 import { AutoPullRunner } from "@/components/system/auto-pull-runner";
 import { BreachBanner } from "@/components/risk/breach-banner";
 import { ReviewOpenCard } from "@/components/review/review-open-card";
-import { GettingStartedStrip } from "@/components/dashboard/getting-started-strip";
+import { GettingStartedStrip, GettingStartedPill, FirstReadCard } from "@/components/dashboard/getting-started-strip";
+import { getFirstRead, firstReadSeen } from "@/lib/queries/first-read";
 import { getGettingStartedFacts } from "@/lib/queries/getting-started";
 import { SectionArrangeProvider } from "@/components/layout/section-stack";
 import { RearrangeControls } from "@/components/layout/rearrange-controls";
@@ -112,6 +113,15 @@ export default function DashboardPage({ searchParams }: { searchParams?: Promise
   // nag stay pinned above them — a warning that can be dragged below the fold
   // is a warning that was not given. No Rearrange on an empty book: the
   // first-run branch renders no cards to move.
+  // v4.9.0 W1 B-FIRST (W1-REVISE (d)) — ONE of three: the getting-started
+  // strip while the selected book holds no trade; the First read (realised
+  // P&L by tax head, read live, shown once) once it does; then a header pill.
+  // A book with trades but nothing realised yet goes straight to the pill.
+  const facts = getGettingStartedFacts();
+  const firstRead = facts.trades > 0 && !firstReadSeen() ? getFirstRead() : null;
+  const pick: "strip" | "first-read" | "pill" =
+    facts.trades === 0 ? "strip" : firstRead && firstRead.kind !== "none" ? "first-read" : "pill";
+
   return (
     <SectionArrangeProvider page="dashboard">
       <PageHeader
@@ -119,6 +129,7 @@ export default function DashboardPage({ searchParams }: { searchParams?: Promise
         description="Combined cockpit — P&L, risk and edge across both buckets."
         actions={
           <div className="flex items-center gap-2">
+            {pick === "pill" && <GettingStartedPill facts={facts} />}
             {goalBadge && <Badge variant="secondary">{goalBadge}</Badge>}
             <Badge variant="secondary">Total ₹{(total / 100000).toFixed(1)}L</Badge>
             <Badge variant="secondary">{dash.length} trades</Badge>
@@ -137,9 +148,10 @@ export default function DashboardPage({ searchParams }: { searchParams?: Promise
             same read, not a second one that could disagree. */}
         <BreachBanner breaches={scanBreachesForSelectedAccount()} accountId={getSelectedAccountId()} />
         <ReviewOpenCard />
-        {/* v4.6.0 W4 (row 9.5): five first steps, above the movable sections
+        {/* v4.6.0 W4 (row 9.5; six steps since v4.9.0 B-2): the first steps, above the movable sections
             and below every warning. Facts are read here, scoped (invariant 8). */}
-        <GettingStartedStrip facts={getGettingStartedFacts()} />
+        {pick === "strip" && <GettingStartedStrip facts={facts} />}
+        {pick === "first-read" && firstRead && firstRead.kind !== "none" && <FirstReadCard view={firstRead} />}
         <DashboardFigures
           searchParams={searchParams}
           workspace={asWorkspace(settings?.workspace)}

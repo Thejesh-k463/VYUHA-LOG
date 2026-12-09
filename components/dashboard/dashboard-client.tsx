@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { markDashboardHydrated } from "@/components/system/onboarding-wizard";
 import { serializeTradesQuery } from "@/lib/domain/trades-query";
 import { brokersWithNativeParser } from "@/lib/import/registry-meta";
 import { EquityCurve, SegmentBars } from "./charts";
@@ -56,6 +57,12 @@ export function DashboardClient({
   workspace?: Workspace;
 }) {
   const router = useRouter();
+  // v4.9.0 W1 B-FIRST: tell the first-run wizard (root layout) that the page
+  // boundary has hydrated, so its modal's aria-hidden can no longer land on
+  // server HTML React has yet to hydrate (components/system/onboarding-wizard.tsx).
+  React.useEffect(() => {
+    markDashboardHydrated();
+  }, []);
   // The filters live in the URL, so the server can apply them. Workspace mode
   // still seeds the bucket (an absent `bucket` param IS `defaultBucket`), it
   // does not enforce it: "Both buckets" is `bucket=all`, and the control reads

@@ -72,6 +72,7 @@ import { openAlgoGate } from "@/lib/domain/openalgo-disclosure";
 import type { Broker } from "@/lib/domain/constants";
 import { looksLikeTotpSecret } from "@/lib/totp";
 import { previewParsedFile, commitParsedFile } from "@/lib/import/commit";
+import { afterCommit } from "@/lib/import/after-commit";
 import { AccountRequiredError, getWriteAccountId } from "@/lib/queries/accounts";
 import { istWallClockIso, todayIstIso } from "@/lib/domain/trading-day";
 import { listBrokerConnections } from "@/lib/queries/broker-connections";
@@ -386,12 +387,17 @@ const packAuth: Record<string, (body: Record<string, unknown>, stored?: Record<s
       tokenOptional: true,
     };
   },
-  zerodha: (body) => {
+  zerodha: (body, stored) => {
     // Zerodha's extra is OPTIONAL: the api_secret enables the official daily
     // session exchange (request_token paste); absent, raw token paste remains.
     const apiSecret = str(body.apiSecret);
     if (!apiSecret) return { ok: true, authPlain: null };
-    return { ok: true, authPlain: JSON.stringify({ apiSecret }), tokenOptional: true };
+    // v4.9.0 W1 SE-09: a re-save that KEEPS the stored key keeps the Kite user
+    // id the first exchange stamped — dropping it let the next exchange for a
+    // different Zerodha user re-stamp instead of refusing (409). A newly typed
+    // key is a deliberate rebinding, so the stamp is not carried to it.
+    const kiteUserId = str(body.apiKey) ? "" : str(stored?.kiteUserId);
+    return { ok: true, authPlain: JSON.stringify(kiteUserId ? { apiSecret, kiteUserId } : { apiSecret }), tokenOptional: true };
   },
   // v4.7.0 wave C6. These three PATCH the stored blob through `mergeAuth`
   // (review R5) instead of replacing it: a field left empty keeps the stored
@@ -945,7 +951,16 @@ export async function POST(req: Request) {
         }),
       );
     } else if (packAuth[broker]) {
-      const packed = packAuth[broker](body as Record<string, unknown>);
+      // The stored blob, so a re-save can keep what the save itself cannot
+      // re-derive (Zerodha's stamped kiteUserId, SE-09). Unreadable → none kept.
+      const storedRead = readAuthBlob(
+        db
+          .select({ authJson: brokerConnections.authJson })
+          .from(brokerConnections)
+          .where(and(eq(brokerConnections.accountId, accountId), eq(brokerConnections.broker, broker)))
+          .get()?.authJson,
+      );
+      const packed = packAuth[broker](body as Record<string, unknown>, storedRead.state === "ok" ? storedRead.value : null);
       if (!packed.ok) return NextResponse.json({ ok: false, message: packed.message }, { status: 400 });
       authPlain = packed.authPlain;
       tokenOptional = Boolean(packed.tokenOptional && authPlain);
@@ -1732,6 +1747,7 @@ export async function POST(req: Request) {
         // this pull's untruncated walk read in full (`conn` is this account's
         // row for this broker, so its id is the row the old update named).
         keepUnfetchedAndStamp([], { connId: conn.id, accountId, source: "import" }, stamp, readWindow);
+        afterCommit({ accountId, source: "broker-pull", added: result.added, closedWhole: result.autoClose?.closedWhole });
         revalidatePath("/trades");
         revalidatePath("/");
         return NextResponse.json({ ok: true, mode, result, warnings });

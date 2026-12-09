@@ -17,6 +17,7 @@ import { RiskEditor } from "@/components/settings/risk-editor";
 import { ChargeEditor } from "@/components/settings/charge-editor";
 import { CapitalCard } from "@/components/settings/capital-card";
 import { LicenseCard } from "@/components/settings/license-card";
+import { AssumptionsCard } from "@/components/settings/assumptions-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { db } from "@/lib/db";
 import { chargeConfig, riskConfig } from "@/lib/db/schema";
@@ -83,6 +84,7 @@ export default function SettingsPage() {
         actions={<RearrangeControls page="settings" />}
       />
       <SettingsFormProvider current={settings}>
+        <AssumptionsCard />
         <SectionStack page="settings" className="space-y-6 p-6">
           <Section id="settings-capital-golive"><CapitalGoLiveCard /></Section>
           <Section id="settings-capital-management"><CapitalCard summary={capital} /></Section>

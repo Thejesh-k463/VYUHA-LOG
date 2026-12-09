@@ -186,6 +186,15 @@ export function fyersUnpricedRow(segment: number | string | null | undefined, sy
 
 const FYERS_EXCHANGE_PREFIX = /^(?:NSE|BSE|MCX|NFO|BFO|CDS|BCD):/;
 const EQUITY_SERIES = /-(EQ|BE|BZ|SM|ST)$/;
+/**
+ * v4.9.0 W1 (SE-09, STATE §0.4 item 22) — a BSE equity's GROUP suffix
+ * (`BSE:RELIANCE-A`), stripped ONLY behind a `BSE:` prefix and ONLY here: real
+ * tickers end in `-B` (`KLBRENG-B` on NSE, PARMCOS-B on BSE — the X1 review's
+ * PROBE-K), so the shared key grammar (`stripSeriesSuffix`) must never learn it.
+ * Exactly the three groups the residual names; BSE's other groups (X, XT, M,
+ * MT, Z, …) are NOT stripped until a real Fyers BSE fill shows their form.
+ */
+const BSE_GROUP = /-(A|B|T)$/;
 
 /**
  * A Fyers API `symbol` (`NSE:SBIN-EQ`, `NSE:CDSL26SEP1400CE`,
@@ -201,9 +210,10 @@ const EQUITY_SERIES = /-(EQ|BE|BZ|SM|ST)$/;
  */
 export function fyersTradingsymbol(symbol: string): { tradingsymbol: string; series: string | null } | null {
   let s = String(symbol ?? "").trim().toUpperCase();
+  const bse = s.startsWith("BSE:");
   if (FYERS_EXCHANGE_PREFIX.test(s)) s = s.replace(FYERS_EXCHANGE_PREFIX, "");
   if (!s || !/^[A-Z0-9&][A-Z0-9&_.-]*$/.test(s)) return null;
-  const series = EQUITY_SERIES.exec(s);
+  const series = EQUITY_SERIES.exec(s) ?? (bse ? BSE_GROUP.exec(s) : null);
   if (series) {
     const bare = s.slice(0, -series[0].length);
     return bare ? { tradingsymbol: bare, series: series[1]! } : null;

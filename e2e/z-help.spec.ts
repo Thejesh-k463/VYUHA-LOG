@@ -96,16 +96,27 @@ test.describe("Help Desk (W4)", () => {
   });
 });
 
-test.describe("getting-started strip (W4, row 9.5)", () => {
-  test("shows 'of 5'; Dismiss hides it and the dismissal survives a reload", async ({ page }) => {
+test.describe("getting-started pill (W4 row 9.5; v4.9.0 W1 B-FIRST)", () => {
+  // v4.9.0 W1: once the book holds trades the strip gives way to the First read
+  // (shown ONCE — the e2e database is shared, so an earlier spec may already
+  // have pressed "Got it") and then to the header pill, "of 6" since B-2 added
+  // "One trade reviewed". Assert the pill, never the card's absence.
+  test("First read (if still owed) -> pill 'of 6'; its dismiss hides it and survives a reload", async ({ page }) => {
     await ensureTrades(page);
     await gotoHydrated(page, "/");
-    const strip = page.getByTestId("getting-started-strip");
-    await expect(strip).toContainText("of 5");
-    await strip.getByRole("button", { name: "Dismiss" }).click();
-    await expect(strip).toBeHidden();
+    await expect(page.getByTestId("getting-started-strip")).toHaveCount(0);
+    const firstRead = page.getByTestId("first-read");
+    if (await firstRead.count()) {
+      const seen = page.waitForResponse((r) => r.url().includes("/api/onboarding") && r.request().method() === "POST");
+      await firstRead.getByRole("button", { name: "Got it" }).click();
+      await seen;
+    }
+    const pill = page.getByTestId("getting-started-pill");
+    await expect(pill).toContainText("of 6");
+    await pill.getByRole("button", { name: "Dismiss getting started" }).click();
+    await expect(pill).toBeHidden();
     await page.reload();
     await gotoHydrated(page, "/");
-    await expect.poll(() => page.getByTestId("getting-started-strip").count()).toBe(0);
+    await expect.poll(() => page.getByTestId("getting-started-pill").count()).toBe(0);
   });
 });

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { buildContext, detectParser, rankParsers } from "@/lib/import/detect";
 import { previewParsedFile, commitParsedFile } from "@/lib/import/commit";
+import { afterCommit } from "@/lib/import/after-commit";
 import { AccountRequiredError, getWriteAccountId } from "@/lib/queries/accounts";
 import { db } from "@/lib/db";
 import { currencyRefusalsOf, currencyUnderlyings, refuseCurrencyRows, strandedCurrencyNotes } from "@/lib/import/parsers/zerodha";
@@ -200,6 +201,7 @@ export async function POST(req: Request) {
   if (mode === "commit") {
     try {
       const result = commitParsedFile(parsed, file.name, productOverrides, accountId, writeOptions);
+      afterCommit({ accountId: accountId ?? null, source: "file-import", added: result.added, closedWhole: result.autoClose?.closedWhole });
       revalidatePath("/trades");
       revalidatePath("/");
       return NextResponse.json({

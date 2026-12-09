@@ -52,8 +52,10 @@ const NOT_OURS = /aria-hidden/;
  * W5): a "two children with the same key, `1`" warning surfaced in the W5 run
  * with no page attribution, and neither of the two new surfaces was walked.
  * The fresh e2e database is a day-1 trial, so `/atlas` renders the Pro panel.
+ * `/import` since v4.9.0 W1 (SE-09, STATE §0.4 item 22): the broker-connect card
+ * and its eight tabs render there, and no audited surface reached it.
  */
-const PAGES = ["/live", "/trades", "/strategies", "/", "/reports/tax", "/atlas", "/settings"];
+const PAGES = ["/live", "/trades", "/strategies", "/", "/reports/tax", "/atlas", "/settings", "/import"];
 
 interface Captured {
   page: string;
@@ -78,8 +80,10 @@ function listen(page: Page, where: () => string): void {
 }
 
 test("the audited surfaces render without React's key or render-phase-update warnings", async ({ page }) => {
-  // 90 s is the config's per-test budget and seven dev-mode route compiles fit
-  // inside it only just; this walks them one at a time and asserts once.
+  // 90 s is the config's per-test budget (tripled by test.slow()) and eight
+  // dev-mode route compiles must fit inside it; this walks them one at a time
+  // and asserts once. UNMEASURED with /import added (v4.9.0 W1): the session's
+  // Playwright run is the first to time it.
   test.slow();
 
   let current = PAGES[0];

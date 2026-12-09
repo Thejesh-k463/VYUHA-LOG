@@ -938,8 +938,10 @@ export const settings = sqliteTable("settings", {
   // for the same restore reasons as auto_mtm's pair.
   autoPullEnabled: integer("auto_pull_enabled", { mode: "boolean" }).notNull().default(false),
   lastAutoPullDate: text("last_auto_pull_date"),
-  // Monetization v2 — offline full-Pro trial (TRIAL_DAYS), stamped on first run
-  // (backfilled to migration time for existing installs). See lib/license.ts.
+  // Monetization v2 — offline full-Pro trial (TRIAL_DAYS). Since v4.9.0 W1
+  // (UX-03) stamped ONCE at the first import or manual entry
+  // (startTrialIfUnset, lib/queries/license.ts), never on a read; NULL = a
+  // pending trial. Migration 0024 backfilled existing installs. See lib/license.ts.
   trialStartedAt: text("trial_started_at"),
   // Latest date this install has ever observed. Entitlement checks reason about
   // max(system clock, this) so winding the clock back cannot renew a trial or
@@ -960,6 +962,11 @@ export const settings = sqliteTable("settings", {
   // here nor hides it because the backup's author finished it there. The
   // migration backfilled it wherever trades already exist.
   onboardingCompletedAt: text("onboarding_completed_at"),
+  // v4.9.0 W1 (UX-04, migration 0083): when the dashboard's First read card was
+  // acknowledged ("Got it"). NULL = not yet — shown once, upgraders included.
+  // MACHINE STATE like onboardingCompletedAt: SETTINGS_MACHINE_COLUMNS, never
+  // in the baseline. The card stores no figure; this is the only thing kept.
+  firstReadSeenAt: text("first_read_seen_at"),
   // Bhavcopy history backfill (v4.0, migration 0066) — the explicit
   // acknowledgement (an ISO timestamp: WHEN the person on THIS machine agreed
   // to up to 252 archive downloads) and the persisted run state (a versioned
@@ -1025,6 +1032,18 @@ export const settings = sqliteTable("settings", {
   // so it travels in a backup and sits in BASELINE_SETTINGS_FIELDS.
   riskFreeRatePpm: integer("risk_free_rate_ppm").notNull().default(70_000),
   riskFreeAsOf: text("risk_free_as_of"),
+  // NSE F&O data (v4.9.0 W2, migrations 0085/0086, review W2-B "Consent") — two
+  // opt-in switches, OFF by default, behind ONE disclosure (lib/domain/
+  // nse-data-disclosure.ts; the accepted version is an integer like
+  // telegramAckVersion, NULL = never accepted), and one once-per-day stamp per
+  // job. ALL FIVE are MACHINE STATE (SETTINGS_MACHINE_COLUMNS; never in the
+  // baseline): a consent is a statement a person made on a machine, and a
+  // restored "last fetched" stamp would suppress today's run here.
+  foMarksEnabled: integer("fo_marks_enabled", { mode: "boolean" }).notNull().default(false),
+  nseDataAckVersion: integer("nse_data_ack_version"),
+  lastFoMarksDate: text("last_fo_marks_date"),
+  foBanEnabled: integer("fo_ban_enabled", { mode: "boolean" }).notNull().default(false),
+  lastFoBanDate: text("last_fo_ban_date"),
   selectedAccountId: integer("selected_account_id").notNull().default(0), // 0 = all accounts
   updatedAt: text("updated_at").notNull().default(now),
 });
@@ -1622,10 +1641,171 @@ export const telegramAlertsSent = sqliteTable(
   (t) => [uniqueIndex("telegram_alerts_sent_uq").on(t.tradeId, t.symbol, t.kind, t.istDate)],
 );
 
+// ---------------------------------------------------------------------------
+// trade_tickets — v4.9.0 W2 (FE-01, migration 0084): a plan written down BEFORE
+// the fill. Account-owned (account_id NOT NULL, no default — getWriteAccountId,
+// invariant 9). Immutable after the write except the link, the grade, the thesis
+// and the cancel stamp. `riskAmount` is MONEY (paise at rest, NULL unless a ₹
+// budget was typed — NULL is not 0); every level is REAL (invariant 1). A trade
+// is linked by at most one ticket (partial UNIQUE). The verdict is derived at
+// read time, never stored. No foreign key (the migration header says why).
+// ---------------------------------------------------------------------------
+export const tradeTickets = sqliteTable(
+  "trade_tickets",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    accountId: integer("account_id").notNull(),
+    createdAt: text("created_at").notNull().default(now),
+    symbol: text("symbol").notNull(),
+    isin: text("isin"),
+    segment: text("segment").notNull(),
+    exchange: text("exchange"),
+    side: text("side").$type<"long" | "short">().notNull(),
+    contractExpiry: text("contract_expiry"),
+    strike: real("strike"),
+    optionType: text("option_type"),
+    plannedEntry: real("planned_entry"),
+    plannedSl: real("planned_sl"),
+    plannedTarget: real("planned_target"),
+    plannedQty: real("planned_qty"),
+    decisionPrice: real("decision_price"),
+    decisionPriceAt: text("decision_price_at"),
+    riskAmount: moneyPaise("risk_amount_paise"),
+    validThrough: text("valid_through").notNull(),
+    thesis: text("thesis"),
+    matchedTradeId: integer("matched_trade_id"),
+    matchSource: text("match_source").$type<"auto" | "manual">(),
+    autoMatchOff: integer("auto_match_off", { mode: "boolean" }).notNull().default(false),
+    matchedAt: text("matched_at"),
+    grade: text("grade"),
+    gradeNote: text("grade_note"),
+    gradedAt: text("graded_at"),
+    cancelledAt: text("cancelled_at"),
+    updatedAt: text("updated_at").notNull().default(now),
+  },
+  (t) => [
+    index("trade_tickets_account_created_idx").on(t.accountId, t.createdAt),
+    uniqueIndex("trade_tickets_matched_trade_uq").on(t.matchedTradeId).where(sql`${t.matchedTradeId} IS NOT NULL`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// fo_contract_marks — v4.9.0 W2 (FE-02, migration 0085): NSE's F&O bhavcopy,
+// one row per contract per trading day. MARKET DATA: no account_id / trade_id.
+// `strikePaise` is an INTEGER key (NULL for a future); prices are REAL levels.
+// The unique key folds the NULLs of a future (coalesce) — SQLite treats NULLs as
+// distinct, so the plain key let one future insert twice (0085's header).
+// ---------------------------------------------------------------------------
+export const foContractMarks = sqliteTable(
+  "fo_contract_marks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    tradDt: text("trad_dt").notNull(),
+    tckrSymb: text("tckr_symb").notNull(),
+    instr: text("instr").$type<"STO" | "IDO" | "STF" | "IDF">().notNull(),
+    xpryDt: text("xpry_dt").notNull(),
+    actlXpryDt: text("actl_xpry_dt").notNull(),
+    strikePaise: integer("strike_paise"),
+    optnTp: text("optn_tp").$type<"CE" | "PE">(),
+    clsPric: real("cls_pric"),
+    sttlmPric: real("sttlm_pric"),
+    opnPric: real("opn_pric"),
+    prvsClsgPric: real("prvs_clsg_pric"),
+    ttlTradgVol: integer("ttl_tradg_vol"),
+    newBrdLotQty: integer("new_brd_lot_qty"),
+    sourceSha256: text("source_sha256").notNull(),
+    createdAt: text("created_at").notNull().default(now),
+  },
+  (t) => [
+    uniqueIndex("fo_contract_marks_uq").on(
+      t.tradDt,
+      t.tckrSymb,
+      t.instr,
+      t.actlXpryDt,
+      sql`coalesce(${t.strikePaise}, -1)`,
+      sql`coalesce(${t.optnTp}, '')`,
+    ),
+    index("fo_contract_marks_symbol_expiry_idx").on(t.tckrSymb, t.actlXpryDt),
+    index("fo_contract_marks_trad_dt_idx").on(t.tradDt),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// fo_ban_history / fo_ban_days — v4.9.0 W2 (FE-03, migration 0086). A day with
+// a fo_ban_days row was read and validated ('listed' | 'nil' = stated empty); a
+// day with NO row is UNKNOWN, never "not banned". MARKET DATA, no account_id.
+// ---------------------------------------------------------------------------
+export const foBanHistory = sqliteTable(
+  "fo_ban_history",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    tradeDate: text("trade_date").notNull(),
+    symbol: text("symbol").notNull(),
+    sourceSha256: text("source_sha256").notNull(),
+    fetchedAt: text("fetched_at").notNull().default(now),
+  },
+  (t) => [uniqueIndex("fo_ban_history_uq").on(t.tradeDate, t.symbol)],
+);
+
+export const foBanDays = sqliteTable("fo_ban_days", {
+  tradeDate: text("trade_date").primaryKey(),
+  status: text("status").$type<"listed" | "nil">().notNull(),
+  sourceSha256: text("source_sha256").notNull(),
+  fetchedAt: text("fetched_at").notNull().default(now),
+});
+
+// ---------------------------------------------------------------------------
+// ca_packets — v4.9.0 W2 (TX-14, migration 0087): one generated CA packet per
+// TAX PERSON and FY, HASHES ONLY (no money column, no figure). NO account_id —
+// the person (lib/queries/tax-scope.ts) owns it; `accountIdsJson` is the account
+// set it covered. Named in prose in tests/account-isolation.test.ts.
+// ---------------------------------------------------------------------------
+export const caPackets = sqliteTable(
+  "ca_packets",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    personKey: text("person_key").notNull(),
+    personLabel: text("person_label").notNull(),
+    accountIdsJson: text("account_ids_json").notNull(),
+    fy: text("fy").notNull(),
+    generatedAt: text("generated_at").notNull().default(now),
+    appVersion: text("app_version"),
+    layoutVersion: integer("layout_version"),
+    cellsSha256: text("cells_sha256").notNull(),
+    sheetHashesJson: text("sheet_hashes_json").notNull(),
+    rowHashesJson: text("row_hashes_json").notNull(),
+    auditHighWaterId: integer("audit_high_water_id"),
+  },
+  (t) => [index("ca_packets_person_fy_idx").on(t.personKey, t.fy)],
+);
+
+// ---------------------------------------------------------------------------
+// atlas_breadth_history — DERIVED (v4.9.0 W2, FE-04, migration 0088): breadth
+// inputs per session, bound to the bars by `inputChecksum`; ppm integers, NULL =
+// not computable. The regime label is re-derived at read time, never stored.
+// No account_id; never backed up (rebuilt from price_history).
+// ---------------------------------------------------------------------------
+export const atlasBreadthHistory = sqliteTable("atlas_breadth_history", {
+  asOf: text("as_of").primaryKey(),
+  aboveSma50Ppm: integer("above_sma50_ppm"),
+  netHighLow: integer("net_high_low"),
+  coveragePpm: integer("coverage_ppm"),
+  specVersion: text("spec_version").notNull(),
+  inputChecksum: text("input_checksum").notNull(),
+  generatedAt: text("generated_at").notNull().default(now),
+});
+
 // Type exports
 export type Trade = typeof trades.$inferSelect;
 export type ClinicExperimentRow = typeof clinicExperiments.$inferSelect;
 export type ClinicCacheRow = typeof clinicCache.$inferSelect;
+export type TradeTicketRow = typeof tradeTickets.$inferSelect;
+export type NewTradeTicketRow = typeof tradeTickets.$inferInsert;
+export type FoContractMarkRow = typeof foContractMarks.$inferSelect;
+export type FoBanHistoryRow = typeof foBanHistory.$inferSelect;
+export type FoBanDayRow = typeof foBanDays.$inferSelect;
+export type CaPacketRow = typeof caPackets.$inferSelect;
+export type AtlasBreadthHistoryRow = typeof atlasBreadthHistory.$inferSelect;
 export type Playbook = typeof playbooks.$inferSelect;
 export type NewTrade = typeof trades.$inferInsert;
 export type ChargeConfigRow = typeof chargeConfig.$inferSelect;

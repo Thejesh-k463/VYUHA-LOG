@@ -18,9 +18,13 @@ export const ONBOARDING_STEP_KEY = "vyuha-onboarding-step";
 export const ONBOARDING_STEP_VERSION = 1;
 
 export const FIRST_STEP = 1;
-export const LAST_STEP = 4;
+// v4.9.0 W1 B-3/B-5: THREE steps — the account, getting trades in, done. The
+// Telegram step is gone (B-5: Settings' Telegram card is its home), and the
+// stop and the first review live in the dashboard's getting-started pill (B-3).
+// A stored step 4 from an older build is out of range and resumes at step 1.
+export const LAST_STEP = 3;
 
-export type OnboardingStep = 1 | 2 | 3 | 4;
+export type OnboardingStep = 1 | 2 | 3;
 
 export interface StoredStepEnvelope {
   v: number;
@@ -291,7 +295,7 @@ export function dismissalSurvives(seenShow: boolean, show: boolean, dismissed: b
 
 export const ONBOARDING_COPY = {
   dialogTitle: "Set up Vyuha",
-  dialogDescription: "Four short steps. Everything here is editable later in Settings.",
+  dialogDescription: "Three short steps. Everything here is editable later in Settings.",
   stepLabel: (step: number, total: number) => `Step ${step} of ${total}`,
 
   skip: "Skip for now",
@@ -335,20 +339,13 @@ export const ONBOARDING_COPY = {
     manualHint: "The Trades page carries an “Add trade” button that opens the manual form.",
   },
 
+  // v4.9.0 W1 B-5: the Telegram step is removed — Settings' Telegram card holds
+  // the disclosure and the setup. B-3: the stop and the first review are the
+  // dashboard pill's steps, named on the last screen.
   step3: {
-    title: "Telegram end-of-day digest (optional)",
-    // ONE sentence, and it deliberately does not restate the disclosure: the
-    // consent text and its ack version are enforced server-side
-    // (lib/domain/telegram-disclosure.ts, lib/telegram/digest-gate.ts), and a
-    // second copy here would drift out of sync with the version on file.
-    sentence:
-      "Vyuha can send one end-of-day summary of this book to a Telegram bot you own — it is off until you turn it on in Settings, where the full disclosure and the setup live.",
-    settingsLink: "Open Settings",
-  },
-
-  step4: {
     title: "That is everything",
     body: "Your book stays on this machine, and the journal itself is never gated.",
+    pill: "A recorded stop and a first review are the next two steps — the Getting started pill on the dashboard lists them.",
     reviewDesk: (trialDays: number) =>
       `Once trades are closed, the Review Desk is where you score them against your own plan — your ${trialDays}-day Pro trial includes it.`,
   },

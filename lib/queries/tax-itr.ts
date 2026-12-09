@@ -7,7 +7,8 @@ import { getRealisedRows } from "./realised-rows";
 // well, and the two copies drifted into reading the link differently.
 import { getIposComputed, ipoIdsCountedThroughTrades } from "./ipos";
 import { resolveTaxScope } from "./tax-scope";
-import { fyDateOf, type TaxTrade } from "@/lib/analytics/tax";
+import { fyDateOf, taxByFy, currentFy as deriveCurrentFy, type TaxTrade, type FySummary } from "@/lib/analytics/tax";
+import { getSettings } from "./settings";
 import { sectionOn } from "@/lib/analytics/statute";
 import {
   classifyGain,
@@ -163,6 +164,19 @@ export const getTaxBase = cache((personParam?: string | null) => {
 export function getItrPageInputs(personParam?: string | null) {
   const b = getTaxBase(personParam);
   return itrPageInputs(b.realisedTrades, b.ipoTaxRows);
+}
+
+/**
+ * v4.9.0 W1 B-FIRST (UX-04) — the per-FY head summaries /reports/tax prints,
+ * extracted so the dashboard's First read reads THE SAME figures to the paisa:
+ * the tax base (person scope, the FIFO realised rows, exited IPOs folded in),
+ * `taxByFy` over `[...taxRows, ...ipoTaxRows]` with the settings' FY start and
+ * today's FY as the undated fallback. Never recompute a head anywhere else.
+ */
+export function getFySummaries(personParam?: string | null): FySummary[] {
+  const { taxRows, ipoTaxRows } = getTaxBase(personParam);
+  const fyStartMonth = getSettings()?.fyStartMonth ?? 4;
+  return taxByFy([...taxRows, ...ipoTaxRows], fyStartMonth, deriveCurrentFy(fyStartMonth));
 }
 
 /** How many rows the ITR export will contain — the page's disabled state. */

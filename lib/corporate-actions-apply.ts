@@ -7,7 +7,6 @@ import { splitBonusMultiplier, adjustForSplitOrBonus, dividendIncome } from "@/l
 import { computeEventTds, tdsThresholdFor } from "@/lib/analytics/dividend-tds";
 import { getAliasMap } from "@/lib/queries/aliases";
 import { resolveTicker } from "@/lib/analytics/aliases";
-import { getSettings } from "@/lib/queries/settings";
 import { toPaise } from "@/lib/money";
 import { recordAudit } from "@/lib/audit";
 import { fyOf } from "@/lib/domain/trading-day";
@@ -149,15 +148,18 @@ export function applyCorporateAction(id: number): ApplyResult {
   // shareholder crosses the FY's threshold (`tdsThresholdFor`: ₹5,000 to FY 2024-25,
   // ₹10,000 from FY 2025-26 — v4.9.0 D4). Seed the running total from any
   // dividend already posted for this symbol this FY (earlier corporate actions).
-  const fyStartMonth = getSettings()?.fyStartMonth ?? 4;
-  const fy = fyOf(action.exDate, fyStartMonth, action.exDate);
+  // v4.9.0 W1 seam S2: s.194's year is the April-March financial year by statute — never the user's
+  // display FY setting (fyStartMonth) — and the running total belongs to ONE shareholder, so it is kept
+  // per account (the row's own account, invariant 8), never summed across books.
+  const fy = fyOf(action.exDate, 4, action.exDate);
   const priorDividends = db
     .select()
     .from(ledgerEntries)
     .where(eq(ledgerEntries.symbol, action.symbol))
     .all()
-    .filter((e) => e.type === "dividend" && fyOf(e.date, fyStartMonth, e.date) === fy);
-  let cumulative = priorDividends.reduce((s, e) => s + e.amountPaise, 0) / 100;
+    .filter((e) => e.type === "dividend" && fyOf(e.date, 4, e.date) === fy);
+  const cumulativeByAccount = new Map<number, number>();
+  for (const e of priorDividends) cumulativeByAccount.set(e.accountId, (cumulativeByAccount.get(e.accountId) ?? 0) + e.amountPaise / 100);
 
   let posted = 0;
   let tdsPosted = 0;
@@ -177,6 +179,7 @@ export function applyCorporateAction(id: number): ApplyResult {
           note: `${t.symbol} dividend @ ₹${perShare}/share × ${qty} qty`,
           refTradeId: t.id,
           source: "corporate_action",
+          accountId: t.accountId,
         })
         .returning({ id: ledgerEntries.id })
         .get();
@@ -189,8 +192,9 @@ export function applyCorporateAction(id: number): ApplyResult {
       });
       posted++;
 
+      const cumulative = cumulativeByAccount.get(t.accountId) ?? 0;
       const { tds } = computeEventTds(fy, cumulative, income);
-      cumulative += income;
+      cumulativeByAccount.set(t.accountId, cumulative + income);
       if (tds > 0) {
         const tdsIns = tx
           .insert(ledgerEntries)
@@ -203,6 +207,7 @@ export function applyCorporateAction(id: number): ApplyResult {
             note: `${t.symbol} TDS @10% on dividend (FY ${fy} aggregate crossed ₹${tdsThresholdFor(fy).toLocaleString("en-IN")})`,
             refTradeId: t.id,
             source: "corporate_action",
+            accountId: t.accountId,
           })
           .returning({ id: ledgerEntries.id })
           .get();

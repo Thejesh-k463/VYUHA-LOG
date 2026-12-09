@@ -56,6 +56,36 @@ import {
   serializeStep,
 } from "@/lib/domain/onboarding";
 
+// ── v4.9.0 W1 B-FIRST: open only AFTER the dashboard has hydrated ───────────
+//
+// The hydration mismatch on a fresh journal (wizard open, W0-ADDENDUM): this
+// wizard lives in the ROOT LAYOUT, which hydrates before the page's Suspense
+// boundary (app/loading.tsx). `<Dialog open>` on the first client render ran
+// Radix's `hideOthers` in an effect, which set `aria-hidden` on every sibling
+// up to <body> — including the dashboard header and sections whose server HTML
+// had not hydrated yet — and React then reported the attribute it did not
+// render. So the dialog now opens only once the DASHBOARD says it has mounted:
+// DashboardClient calls `markDashboardHydrated()` in its mount effect, which
+// runs after its whole boundary (header included) has committed. A module
+// store read through useSyncExternalStore (server snapshot false), so there is
+// no setState in an effect anywhere (AGENTS.md).
+let dashboardHydrated = false;
+const hydrationListeners = new Set<() => void>();
+export function markDashboardHydrated(): void {
+  if (dashboardHydrated) return;
+  dashboardHydrated = true;
+  for (const l of hydrationListeners) l();
+}
+function subscribeDashboardHydrated(l: () => void): () => void {
+  hydrationListeners.add(l);
+  return () => {
+    hydrationListeners.delete(l);
+  };
+}
+function useDashboardHydrated(): boolean {
+  return React.useSyncExternalStore(subscribeDashboardHydrated, () => dashboardHydrated, () => false);
+}
+
 export interface OnboardingWizardProps {
   /** The install has never finished a first run (`settings.onboarding_completed_at` is NULL). */
   show: boolean;
@@ -100,7 +130,8 @@ export function OnboardingWizard({ show, accountId, accountName, equityCapital, 
   const fields = accountFormFields(draft, owner, server);
   const setField = (patch: Partial<AccountFormFields>) => setDraft({ owner, ...fields, ...patch });
 
-  const open = show && !closed && pathname === "/";
+  const hydrated = useDashboardHydrated();
+  const open = hydrated && show && !closed && pathname === "/";
   const goto = (n: number) => writeStored(ONBOARDING_STEP_KEY, serializeStep(n));
 
   /** Write step 1 only when something actually changed — see planAccountStep. */
@@ -257,28 +288,14 @@ export function OnboardingWizard({ show, accountId, accountName, equityCapital, 
             </div>
           )}
 
+          {/* v4.9.0 W1 B-5: no Telegram step (Settings' card is its home);
+              B-3: the stop and the review are the pill's steps. */}
           {step === 3 && (
             <div className="space-y-3">
               <h3 className="text-sm font-semibold">{C.step3.title}</h3>
-              {/* ONE sentence, and no second copy of the disclosure: the
-                  consent text and its ack version are enforced server-side,
-                  and a duplicate here would drift from the version on file. */}
-              <p className="text-xs text-muted-foreground">{C.step3.sentence}</p>
-              <Link
-                href="/settings"
-                className="inline-flex text-xs text-accent underline underline-offset-2"
-                data-testid="onboarding-goto-settings"
-              >
-                {C.step3.settingsLink}
-              </Link>
-            </div>
-          )}
-
-          {step === 4 && (
-            <div className="space-y-3">
-              <h3 className="text-sm font-semibold">{C.step4.title}</h3>
-              <p className="text-xs text-muted-foreground">{C.step4.body}</p>
-              <p className="text-xs text-muted-foreground">{C.step4.reviewDesk(TRIAL_DAYS)}</p>
+              <p className="text-xs text-muted-foreground">{C.step3.body}</p>
+              <p className="text-xs text-muted-foreground">{C.step3.pill}</p>
+              <p className="text-xs text-muted-foreground">{C.step3.reviewDesk(TRIAL_DAYS)}</p>
             </div>
           )}
         </div>

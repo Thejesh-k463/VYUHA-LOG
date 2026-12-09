@@ -8,7 +8,47 @@
  * pinned without rendering the whole form.
  */
 
-export type GateBroker = "zerodha" | "dhan" | "angelone" | "upstox" | "openalgo";
+export type GateBroker = "zerodha" | "dhan" | "angelone" | "upstox" | "openalgo" | PullGateBroker;
+
+/** The v4.7.0 C6 pull brokers (the card's `PULL_BROKERS`). */
+export type PullGateBroker = "fyers" | "kotakneo" | "nuvama";
+const PULL_GATE_BROKERS: readonly string[] = ["fyers", "kotakneo", "nuvama"] satisfies readonly PullGateBroker[];
+
+/** The C6 brokers' own boxes and their consent sheet. */
+export interface PullGateFields {
+  /** The broker's disclosure sheet is showing (no current ack stored). */
+  consentShowing: boolean;
+  consentAccepted: boolean;
+  /** Kotak Neo's mobile number and UCC. */
+  mobileNumber: string;
+  ucc: string;
+}
+
+/**
+ * v4.9.0 W1 SE-09 (STATE §0.4 item 22) — the C6 brokers' save rule, IN the
+ * tabled gate (it used to live only in the card's `pullSaveBlocked`, so the
+ * gate's default branch passed Kotak / Fyers / Nuvama on the key alone). A first
+ * save needs every field; a re-save may leave them empty (the server keeps the
+ * stored ones). Either needs the consent sheet accepted while it is showing —
+ * the checkbox is a courtesy, the route's 409 is the control.
+ */
+export function pullSaveBlocked(s: {
+  active: string;
+  hasSavedRow: boolean;
+  consentShowing: boolean;
+  consentAccepted: boolean;
+  apiSecret: string;
+  mobileNumber: string;
+  ucc: string;
+  mpin: string;
+  totpSecret: string;
+}): boolean {
+  if (!PULL_GATE_BROKERS.includes(s.active)) return false;
+  if (s.consentShowing && !s.consentAccepted) return true;
+  if (s.hasSavedRow) return false;
+  if (s.active === "kotakneo") return !s.mobileNumber.trim() || !s.ucc.trim() || !s.mpin.trim() || !s.totpSecret.trim();
+  return !s.apiSecret.trim();
+}
 
 export interface SaveGateState {
   /** A request is in flight (`busy != null` in the component). */
@@ -38,6 +78,12 @@ export interface SaveGateState {
   underlyingBroker: string;
   /** The generic branch (Upstox and any future broker): spec.needsToken. */
   needsToken: boolean;
+  /**
+   * The C6 brokers' boxes + consent (v4.9.0 W1 SE-09). Optional only so a
+   * caller that does not pass them yet keeps today's key-only answer for the
+   * three; passed, `saveDisabled` applies `pullSaveBlocked` itself.
+   */
+  pull?: PullGateFields;
 }
 
 /**
@@ -60,6 +106,13 @@ export function saveDisabled(s: SaveGateState): boolean {
     case "zerodha":
       // Either the day's token or the API secret must be there.
       return !s.token && !s.apiSecret;
+    case "fyers":
+    case "kotakneo":
+    case "nuvama":
+      // No token box: the key rule above plus the C6 fields + consent.
+      return s.pull
+        ? pullSaveBlocked({ ...s.pull, active: s.active, hasSavedRow: s.hasSavedRow, apiSecret: s.apiSecret, mpin: s.pin, totpSecret: s.totpSecret })
+        : false;
     default:
       // Upstox: the Analytics token in the key field is the whole credential.
       return s.needsToken ? !s.token : false;

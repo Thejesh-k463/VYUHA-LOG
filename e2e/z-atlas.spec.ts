@@ -13,8 +13,10 @@ import { E2E_DB_PATH, gotoHydrated } from "./helpers";
  * editor echoing the route's 400 inline.
  *
  * ENTITLEMENT. The e2e database is recreated by `e2e/prepare-db.ts` on every
- * run, so `trial_started_at` is NULL and `getEntitlement()` stamps a day-1
- * TRIAL on first read — `pro: true`. Nothing here backdates it (that is
+ * run, so `trial_started_at` starts NULL — a PENDING trial, `pro: true` (v4.9.0
+ * W1: the trial starts at the first import; once the run's book holds trades,
+ * `getEntitlement()`'s backstop stamps a day-1 TRIAL, still `pro: true`).
+ * Nothing here backdates it (that is
  * `z-live-desk.spec.ts`'s job for the FREE fork); the first test asserts the
  * PANEL rendered, so a locked preview fails loudly instead of skipping.
  *

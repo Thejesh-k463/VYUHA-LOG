@@ -1,8 +1,8 @@
 import "server-only";
 import { cache } from "react";
 import { db } from "@/lib/db";
-import { settings } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { settings, trades, ipos } from "@/lib/db/schema";
+import { and, eq, isNull } from "drizzle-orm";
 import { getMachineId } from "@/lib/machine-id.server";
 import { readSecret, sweepPlaintextSecrets } from "@/lib/vault";
 import { loadRevocationList } from "@/lib/revocation";
@@ -66,12 +66,46 @@ export function getLicenseStatus(): LicenseStatus {
 }
 
 /**
+ * v4.9.0 W1 (UX-03, owner E6): START the Pro trial — once, ever. Called by the
+ * after-commit seam (lib/import/after-commit.ts) when the first trade lands and
+ * by the backstop in `getEntitlement`. The write is GUARDED in SQL
+ * (`WHERE trial_started_at IS NULL`), so a second import, a racing pair of
+ * commits or a backstop after the seam all keep the FIRST value — "never
+ * twice". Returns the stored stamp (the existing one when already set).
+ */
+export function startTrialIfUnset(now: Date = new Date()): string | null {
+  const row = db.select({ id: settings.id }).from(settings).get();
+  if (!row) return null;
+  // No early return on a read: the SQL guard alone decides, so it is the one
+  // thing that keeps the first stamp (tests/trial-start-db.test.ts racing pair).
+  db.update(settings)
+    .set({ trialStartedAt: now.toISOString() })
+    .where(and(eq(settings.id, row.id), isNull(settings.trialStartedAt)))
+    .run();
+  return db.select({ t: settings.trialStartedAt }).from(settings).where(eq(settings.id, row.id)).get()?.t ?? null;
+}
+
+/**
+ * Whether ANY trade or IPO row exists, in ANY account — the trial backstop's
+ * question. A DELIBERATE install-wide read (not invariant 8's account scope):
+ * the trial belongs to the INSTALL, not to the selected book, so a first trade
+ * in account #2 starts it exactly as one in account #1 does. Existence only —
+ * it returns no row and no figure.
+ */
+function anyBookRowExists(): boolean {
+  if (db.select({ id: trades.id }).from(trades).limit(1).get()) return true;
+  return db.select({ id: ipos.id }).from(ipos).limit(1).get() != null;
+}
+
+/**
  * Monetization v2 — the app's one entitlement answer (licensed / trial /
- * expired-key / unlicensed). Lazily stamps the trial (TRIAL_DAYS) on the true first
- * read of a fresh install: the bundled template DB deliberately ships with
- * trial_started_at = NULL (seed runs after migrations, so migration 0024's
- * backfill only touches EXISTING installs), which means the clock starts when
- * the USER first opens the app, not when the installer was built.
+ * expired-key / unlicensed). Since v4.9.0 W1 a READ NEVER STARTS THE TRIAL on
+ * its own (it used to stamp on the first read of a fresh install): a NULL
+ * stamp evaluates as a PENDING trial (full Pro, `trialPending`). The one
+ * exception is the BACKSTOP below — a NULL stamp on a book that already holds
+ * trades (a backup restored onto a fresh machine, a Trash restore, a seed:
+ * paths that create rows without the after-commit seam) is stamped now, so a
+ * populated journal can never sit on a pending trial forever.
  * cache(): one evaluation per request no matter how many gates render.
  */
 export const getEntitlement = cache((): Entitlement & { enforcement: typeof LICENSE_ENFORCEMENT } => {
@@ -84,11 +118,8 @@ export const getEntitlement = cache((): Entitlement & { enforcement: typeof LICE
     .get();
 
   let trialStartedAt = row?.trialStartedAt ?? null;
-  if (row && trialStartedAt == null) {
-    trialStartedAt = new Date().toISOString();
-    // Guarded write — a concurrent request racing the stamp keeps the first value.
-    db.update(settings).set({ trialStartedAt }).where(eq(settings.id, row.id)).run();
-    trialStartedAt = db.select({ t: settings.trialStartedAt }).from(settings).where(eq(settings.id, row.id)).get()?.t ?? trialStartedAt;
+  if (row && trialStartedAt == null && anyBookRowExists()) {
+    trialStartedAt = startTrialIfUnset();
   }
 
   // Advance the clock high-water mark. Only ever forwards: a system clock behind
@@ -153,6 +184,8 @@ export const getEntitlement = cache((): Entitlement & { enforcement: typeof LICE
       // Pro locks; the journal does not. Invariant 7 holds under revocation
       // too — a withdrawn licence must never lock someone out of their own
       // record, only out of the analytics they stopped paying for.
+      // v4.9.0 W1: deliberately NOT given the pending-trial rule — a revoked
+      // key never unlocks Pro, whatever the trial stamp says.
       const days = trialDaysLeft(trialStartedAt, effectiveToday(now, mark));
       revocation = { state: "expired-key", pro: false, trialDaysLeft: days, reason: state.message };
     } else if (state.status === "warning") {

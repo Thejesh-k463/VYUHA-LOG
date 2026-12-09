@@ -178,6 +178,9 @@ let free: LiveDeskData;
 // 162 positions ≈ 4–5 s (the seam files that load the same desk record 5–6 s). Above the 3 s
 // hook budget because the desk loader's import graph is the bulk of it; 120 s is for the
 // Windows CI runner (> 15× slower on SQLite-file work, AGENTS.md).
+// Re-measured 2026-12-10 (v4.9.0 W1, IN-08): 4.1–4.5 s over three runs, five temp-DB files in
+// parallel with other builders on the machine (edge-clinic-db's hook took 3.1–3.2 s in the same
+// runs). Still over the 3 s hook budget; recorded, not reduced.
 beforeAll(async () => {
   t = await openTempDb("positions-window", { seed: true });
   live = await import("@/components/live/load-desk");

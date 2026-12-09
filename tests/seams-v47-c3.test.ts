@@ -24,6 +24,10 @@ async function journal(): Promise<JournalKellyResponse> {
   return (await res.json()) as JournalKellyResponse;
 }
 
+// Measured locally 2026-12-10 (v4.9.0 W1, IN-08 T-A1): this hook took 3.5–3.6 s over three runs
+// (five temp-DB files in parallel, other builders on the machine) — migrate + seed + the route's
+// first-call warm-up; over the 3 s hook budget by that warm-up, kept here so no `it` pays it.
+// 30 s is for the Windows CI runner (> 15× slower on SQLite-file work, AGENTS.md Testing).
 beforeAll(async () => {
   t = await openTempDb("seams-v47-c3", { seed: true });
   route = await import("@/app/api/sizing/journal-kelly/route");

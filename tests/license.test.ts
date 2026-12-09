@@ -78,7 +78,7 @@ describe("verifyLicenseKey", () => {
 // ---------------------------------------------------------------------------
 // Monetization v2 — entitlement layer (expiry + trial)
 // ---------------------------------------------------------------------------
-import { evaluateEntitlement, isKeyExpired, trialDaysLeft, TRIAL_DAYS, effectiveToday, clockMovedBackwards } from "@/lib/license";
+import { evaluateEntitlement, isKeyExpired, trialDaysLeft, trialLine, TRIAL_DAYS, effectiveToday, clockMovedBackwards } from "@/lib/license";
 
 function issueWithExpiry(email: string, expires: string): string {
   const payload = Buffer.from(JSON.stringify({ email, sku: "app", issued: "2026-01-01", expires }), "utf8");
@@ -145,6 +145,27 @@ describe("evaluateEntitlement", () => {
     const trialOver = evaluateEntitlement(key, freshTrial, T("2026-09-01"), PUB_PEM);
     expect(trialOver.state).toBe("expired-key");
     expect(trialOver.pro).toBe(false);
+  });
+
+  it("v4.9.0 UX-03: a NULL stamp is a PENDING trial — full Pro, every day left, in every fallback branch", () => {
+    const none = evaluateEntitlement(null, null, T("2026-07-05"), PUB_PEM);
+    expect(none).toMatchObject({ state: "trial", pro: true, trialDaysLeft: TRIAL_DAYS, trialPending: true });
+    expect(trialLine(none)).toBe(`Your ${TRIAL_DAYS}-day Pro trial starts at your first import.`);
+    const bad = evaluateEntitlement("VYUHA-garbage.key", null, T("2026-07-05"), PUB_PEM);
+    expect(bad).toMatchObject({ state: "trial", pro: true, trialPending: true });
+    expect(bad.reason).toBeTruthy();
+    const expiredKey = evaluateEntitlement(issueWithExpiry("annual@x.com", "2026-06-30"), null, T("2026-07-05"), PUB_PEM);
+    expect(expiredKey).toMatchObject({ state: "expired-key", pro: true, trialPending: true });
+    // A started trial is never pending; trialDaysLeft(null) keeps its pinned 0.
+    expect(evaluateEntitlement(null, freshTrial, T("2026-07-05"), PUB_PEM).trialPending).toBeUndefined();
+    expect(trialDaysLeft(null)).toBe(0);
+  });
+
+  it("trialLine: one sentence per state", () => {
+    expect(trialLine({ state: "trial", pro: true, trialDaysLeft: 3 })).toBe("Pro trial — 3 days left.");
+    expect(trialLine({ state: "trial", pro: true, trialDaysLeft: 1 })).toBe("Pro trial — 1 day left.");
+    expect(trialLine({ state: "licensed", pro: true, trialDaysLeft: 0 })).toBeNull();
+    expect(trialLine({ state: "unlicensed", pro: false, trialDaysLeft: 0 })).toBeNull();
   });
 
   it("invalid/tampered key falls back to trial state with the failure reason", () => {

@@ -28,11 +28,12 @@ it is gone — including from us, because we never had it.
 
 Ticking the uninstaller's "Delete the application data" checkbox erases that folder, so
 before it can, a non-update uninstall first writes an unencrypted copy of the journal to
-`Documents\Vyuha-backup-<date>` (your licence key is inside it in encrypted form, and the copy
-also carries `vault.key`, the key that unlocks it — which works only for the same Windows user
-on the same PC. To restore after a reinstall, close the app and copy BOTH `vyuha.sqlite` and
-`vault.key` back; keep your purchase message anyway, in case you move to another machine)
-— still on your own machine, but a Documents
+`Documents\Vyuha-backup-<date>` (your licence key and any saved broker credentials are inside it
+in encrypted form, and the copy also carries `vault.key`, the key that unlocks them — which works
+only for the same Windows user on the same PC. To restore after a reinstall, close the app and
+copy BOTH `vyuha.sqlite` — with any `vyuha.sqlite-wal` / `vyuha.sqlite-shm` beside it — and
+`vault.key` back; keep your purchase message anyway, in case you move to another machine).
+That copy is still on your own machine, but a Documents
 folder redirected to OneDrive (or any other sync client) will sync that copy along with
 everything else, so move or delete it if you would rather it did not.
 

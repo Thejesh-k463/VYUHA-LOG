@@ -347,8 +347,10 @@ export async function readOracleView(t: TempDb, accountId: number): Promise<Orac
   const c = capital.getCapitalSummary();
   const base = taxItr.getTaxBase();
   const itr = taxItr.getItrExportRows();
-  // Exactly the call /reports/tax makes (app/reports/tax/page.tsx:112) — on
-  // `taxRows`, which carries the resolved assetClass, not the raw page rows.
+  // The composition /reports/tax reads, re-stated from its parts: since v4.9.0
+  // W1 the page calls `getFySummaries` (lib/queries/tax-itr.ts), which is this
+  // `taxByFy` over `taxRows` (the resolved assetClass, not the raw page rows)
+  // plus the exited IPOs — tests/seams-v49-first.test.ts pins the two equal.
   const fyRows = tax.taxByFy([...base.taxRows, ...base.ipoTaxRows], settings.getSettings()?.fyStartMonth ?? 4);
   // Exactly the call /trades makes for its KPI strip (app/trades/page.tsx, v4.6.0 W6).
   const kpi = trades.getTradeStatsSql();

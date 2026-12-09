@@ -872,3 +872,51 @@ describe("FE-14 snapshot restore op: dumpFrom (v4.9.0 W3 B-SNAP)", () => {
     clearTrades();
   });
 });
+
+describe("v4.9.0 W2.0 tables (migrations 0084-0088) in a backup", () => {
+  it("trade_tickets, ca_packets and the three NSE F&O tables round-trip; risk_amount stays rupees (inv 1)", () => {
+    for (const tbl of [t.schema.tradeTickets, t.schema.caPackets, t.schema.foContractMarks, t.schema.foBanHistory, t.schema.foBanDays]) t.db.delete(tbl).run();
+    t.db.insert(t.schema.tradeTickets).values({ accountId: 1, symbol: "INFY", segment: "eq_delivery", side: "long", validThrough: "2026-12-10", plannedEntry: 1501.35, riskAmount: 2500.55, matchedTradeId: 42, matchSource: "auto" }).run();
+    t.db.insert(t.schema.caPackets).values({ personKey: "p:1", personLabel: "Primary", accountIdsJson: "[1]", fy: "2025-26", cellsSha256: "a".repeat(64), sheetHashesJson: "{}", rowHashesJson: "{}" }).run();
+    t.db.insert(t.schema.foContractMarks).values({ tradDt: "2026-12-09", tckrSymb: "NIFTY", instr: "IDF", xpryDt: "2026-12-30", actlXpryDt: "2026-12-30", sttlmPric: 25930.51, sourceSha256: "h" }).run();
+    t.db.insert(t.schema.foBanHistory).values({ tradeDate: "2026-12-10", symbol: "RBLBANK", sourceSha256: "h" }).run();
+    t.db.insert(t.schema.foBanDays).values({ tradeDate: "2026-12-10", status: "listed", sourceSha256: "h" }).run();
+
+    const dump = backup.dumpDatabase(false);
+    for (const k of ["trade_tickets", "ca_packets", "fo_contract_marks", "fo_ban_history", "fo_ban_days"]) expect(dump.tables[k], k).toHaveLength(1);
+    for (const tbl of [t.schema.tradeTickets, t.schema.caPackets, t.schema.foContractMarks, t.schema.foBanHistory, t.schema.foBanDays]) t.db.delete(tbl).run();
+
+    expect(backup.restoreDatabase(dump).ok).toBe(true);
+    const tk = t.db.select().from(t.schema.tradeTickets).all();
+    expect(tk.map((r) => [r.symbol, r.riskAmount, r.plannedEntry, r.matchedTradeId])).toEqual([["INFY", 2500.55, 1501.35, 42]]);
+    expect(t.db.select().from(t.schema.caPackets).all().map((r) => r.personKey)).toEqual(["p:1"]);
+    expect(t.db.select().from(t.schema.foContractMarks).all().map((r) => [r.tckrSymb, r.sttlmPric, r.strikePaise])).toEqual([["NIFTY", 25930.51, null]]);
+    expect(t.db.select().from(t.schema.foBanHistory).all().map((r) => r.symbol)).toEqual(["RBLBANK"]);
+    expect(t.db.select().from(t.schema.foBanDays).all().map((r) => r.status)).toEqual(["listed"]);
+    for (const tbl of [t.schema.tradeTickets, t.schema.caPackets, t.schema.foContractMarks, t.schema.foBanHistory, t.schema.foBanDays]) t.db.delete(tbl).run();
+  });
+
+  it("atlas_breadth_history is a derived cache: never in the dump, dropped by a restore", () => {
+    t.sqlite.prepare("INSERT INTO atlas_breadth_history (as_of, above_sma50_ppm, net_high_low, coverage_ppm, spec_version, input_checksum) VALUES (?,?,?,?,?,?)")
+      .run("2099-01-01", 550_000, 12, 990_000, "1.0.0", "deadbeef");
+    const dump = backup.dumpDatabase(false);
+    expect(dump.tables.atlas_breadth_history).toBeUndefined();
+    expect(backup.restoreDatabase(dump).ok).toBe(true);
+    const n = (t.sqlite.prepare("SELECT COUNT(*) AS n FROM atlas_breadth_history").get() as { n: number }).n;
+    expect(n, "atlas_breadth_history still holds breadth for bars this database no longer has").toBe(0);
+  });
+
+  it("the NSE F&O consent / stamps neither travel in a dump nor restore from a forged envelope", () => {
+    t.db.update(t.schema.settings).set({ foMarksEnabled: false, foBanEnabled: false, nseDataAckVersion: null, lastFoMarksDate: null, lastFoBanDate: null }).run();
+    const dump = backup.dumpDatabase(false);
+    const s0 = (dump.tables.settings as Record<string, unknown>[])[0];
+    s0.foMarksEnabled = true;
+    s0.foBanEnabled = true;
+    s0.nseDataAckVersion = 1;
+    s0.lastFoMarksDate = "2099-01-01";
+    s0.lastFoBanDate = "2099-01-01";
+    expect(backup.restoreDatabase(dump).ok).toBe(true);
+    const s = t.db.select().from(t.schema.settings).all()[0];
+    expect([s.foMarksEnabled, s.foBanEnabled, s.nseDataAckVersion, s.lastFoMarksDate, s.lastFoBanDate]).toEqual([false, false, null, null, null]);
+  });
+});

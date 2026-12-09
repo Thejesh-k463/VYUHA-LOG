@@ -424,6 +424,11 @@ describe("account-scoped table registry", () => {
     // check (it never resolves the selection) and in
     // tests/telegram-alerts-db.test.ts by a two-account book that alerts on both.
     //
+    // v4.9.0 W1 B-FIRST — an EXISTENCE read across accounts, for the trial (owner E6):
+    //   lib/queries/license.ts  anyBookRowExists (getEntitlement's backstop)
+    // The trial belongs to the INSTALL: a NULL trial_started_at with any trade or IPO row in ANY account is
+    // stamped once (startTrialIfUnset). It returns no row and no figure.
+    //
     // v4.5.0 wave TP — THE ONE DELIBERATE WIDENING OF INVARIANT 8, named here
     // in prose because `accounts` carries no `account_id` of its own and the
     // file below would demand of it a resolver rule it deliberately generalises:
@@ -451,6 +456,15 @@ describe("account-scoped table registry", () => {
     //     never over-merge): two blank accounts are NEVER pooled.
     // `accountScopeWhere(column)` with NO person list is the legacy rule,
     // unchanged, which is why every reader below still reads as it always did.
+    //
+    // v4.9.0 W2.0 (migration 0087) — `ca_packets`, beside tax-scope and for its
+    // reason: a CA packet belongs to a TAX PERSON, so the table carries NO
+    // account_id (and so no OWNERS row — the introspection above never sees it).
+    // It stores `person_key` plus the account set it covered (`account_ids_json`);
+    // its list read (B-TAX, lib/queries/ca-packet.ts) starts from
+    // resolveTaxScope() — person_key == scope.personKey OR account_ids_json ∩
+    // scope.accountIds — and a differing set reads "scope changed". Hashes only:
+    // no money column, no figure.
     // v4.6.0 W4 — the getting-started strip's facts (trade count, a stop recorded) are a scoped READ.
     trades: ["lib/queries/trades.ts", "lib/queries/delete.ts", "lib/queries/staged.ts", "lib/queries/account-delete.ts", "lib/queries/getting-started.ts"],
     import_batches: ["lib/queries/trades.ts", "lib/queries/delete.ts", "lib/queries/account-delete.ts"],
@@ -535,6 +549,15 @@ describe("account-scoped table registry", () => {
     // nothing themselves. account-delete.ts moves / snapshots / deletes them.
     // (`clinic_cache` has NO account_id — it is keyed by scope, `acct:<id>`.)
     clinic_experiments: ["lib/queries/edge-clinic.ts", "lib/queries/account-delete.ts"],
+    // v4.9.0 W2.0 (migration 0084) — the user's trade tickets. SCHEMA LANDS FIRST
+    // with NO reader or writer anywhere in lib/ or app/ (the v3.7 wave-1 shape), so
+    // the list is EMPTY on purpose: listing account-delete.ts now would claim a
+    // boundary it does not yet enforce, and the query module does not exist (the
+    // "owner file is gone" check below would fail on it). B-TICKET, which writes
+    // the first reader, replaces this entry with EXACTLY:
+    //   trade_tickets: ["lib/queries/trade-tickets.ts", "lib/queries/account-delete.ts"],
+    // plus any route that writes the table itself (MUST_BE_DECLARED's rule).
+    trade_tickets: [],
   };
 
   it("every table carrying account_id has a declared owner", () => {

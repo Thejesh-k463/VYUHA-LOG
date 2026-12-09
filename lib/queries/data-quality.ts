@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { db, attachmentsDir } from "@/lib/db";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
-import { accounts as accountsTable, bfLossLots, instruments, ipos, mtmPrices, tradeAttachments, tradeLegs, trades } from "@/lib/db/schema";
+import { accounts as accountsTable, bfLossLots, instruments, ipos, ledgerEntries, mtmPrices, tradeAttachments, tradeLegs, trades } from "@/lib/db/schema";
 import { trashedTradeIds } from "@/lib/trash";
 import {
   assessDataQuality,
@@ -17,6 +17,7 @@ import {
   type IpoRecordFacts,
   type StaleOpenPair,
   type StaleSaleRow,
+  type StoredDividendTdsRow,
 } from "@/lib/analytics/data-quality";
 import { getSelectedAccountId } from "./accounts";
 import { brokerPlanOptions } from "./broker-plan";
@@ -24,7 +25,7 @@ import { getTrades } from "./trades";
 import { collectIdChunks } from "./delete";
 import { taxPersonKey } from "@/lib/domain/tax-person";
 import { BROKER_LABELS } from "@/lib/domain/constants";
-import { todayIstIso } from "@/lib/domain/trading-day";
+import { fyOf, todayIstIso } from "@/lib/domain/trading-day";
 import { ladderMismatch } from "@/lib/analytics/realised-rows";
 import { getStagedViews, toDomainLegs } from "./staged";
 
@@ -212,6 +213,30 @@ export function getUnlinkedExitedIpoRecords(): IpoRecordFacts[] {
   return rows.map((r) => (r.holdingRef == null ? r : { ...r, holdingInTrash: inTrash.has(r.holdingRef) }));
 }
 
+/**
+ * v4.9.0 W1 (routed from W0 B-TAX D4) — the corporate-action dividend-TDS rows of
+ * the SELECTED scope (invariant 8: `accountId > 0 ? filter : all`), each bucketed
+ * into the FY exactly as its writer did (`fyOf(date, fyStartMonth, date)`,
+ * lib/corporate-actions-apply.ts) so the stated threshold is judged against the
+ * FY the row was posted under.
+ */
+export function getStoredDividendTds(): StoredDividendTdsRow[] {
+  const accountId = getSelectedAccountId();
+  // The writer buckets TDS by the April-March year (s.194), never the display FY setting.
+  const fyStartMonth = 4;
+  const where = and(
+    eq(ledgerEntries.type, "dividend_tds"),
+    eq(ledgerEntries.source, "corporate_action"),
+    accountId > 0 ? eq(ledgerEntries.accountId, accountId) : undefined,
+  );
+  return db
+    .select({ id: ledgerEntries.id, date: ledgerEntries.date, symbol: ledgerEntries.symbol, note: ledgerEntries.note })
+    .from(ledgerEntries)
+    .where(where)
+    .all()
+    .map((r) => ({ id: r.id, fy: fyOf(r.date, fyStartMonth, r.date), symbol: r.symbol, note: r.note }));
+}
+
 export function getDataQualityReport(now = new Date()) {
   const all = getTrades();
   const marks = db.select().from(mtmPrices).all();
@@ -279,7 +304,7 @@ export function getDataQualityReport(now = new Date()) {
   const duplicateBfLots = [...lotGroups.values()]
     .filter((g) => g.accounts.size > 1)
     .map((g) => ({ person: g.person, fy: g.fy, head: g.head, accounts: [...g.accounts].sort((a, b) => a - b).map((id) => nameOf.get(id) ?? `#${id}`) }));
-  const report = assessDataQuality({ today: todayIstIso(), trades: all, markedTradeIds, knownSymbols, ipoLinkedTradeIds, staleMtmCount, missingAttachmentFiles, unlinkedIpoRecords: getUnlinkedExitedIpoRecords(), accountsWithoutPlan, duplicateBfLots });
+  const report = assessDataQuality({ today: todayIstIso(), trades: all, markedTradeIds, knownSymbols, ipoLinkedTradeIds, staleMtmCount, missingAttachmentFiles, unlinkedIpoRecords: getUnlinkedExitedIpoRecords(), accountsWithoutPlan, duplicateBfLots, storedDividendTds: getStoredDividendTds() });
   // v4.6.0 fix wave (MO-4) — STAGED rows whose legs do not state their parent
   // (invariant 5), judged by the ONE predicate `ladderMismatch` (the L-36 guard
   // purchaseRows splits on, plus the sale side). A Paytm or Groww book imported

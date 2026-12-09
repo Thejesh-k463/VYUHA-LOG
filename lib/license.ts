@@ -160,8 +160,16 @@ export const SKU_LABELS: Record<string, string> = {
  * added drift before the decision. Every user-visible mention derives from
  * this constant, so it is the only place to change it.
  *
+ * STARTS AT THE FIRST IMPORT since v4.9.0 W1 (UX-03, owner E6): the stamp is
+ * written once, by `startTrialIfUnset` in lib/queries/license.ts, when the
+ * first trade lands (file import, broker pull, auto-pull or a manual entry),
+ * never on a read and never twice. Until then the install is PENDING — full
+ * Pro, `trialPending: true`, the full TRIAL_DAYS shown — so a user who has
+ * not imported yet loses no trial day. A v4.8.0 journal keeps the stamp it
+ * already has.
+ *
  * Note for anyone changing it again: the countdown is
- * `TRIAL_DAYS − elapsed-since-first-run`, so SHORTENING it moves existing
+ * `TRIAL_DAYS − elapsed-since-first-import`, so SHORTENING it moves existing
  * installs down immediately (someone on day 9 of the old 14 lands at 0).
  * The core journal is never gated (invariant 7) — only Pro analytics lock —
  * but testers mid-trial should be issued keys before such a change ships.
@@ -359,6 +367,13 @@ export interface Entitlement {
   pro: boolean; // licensed OR in trial
   payload: LicensePayload | null; // set for licensed AND expired-key
   trialDaysLeft: number; // 0 when over / not applicable
+  /**
+   * v4.9.0 W1 (UX-03): true while the trial has NOT started — no trade has
+   * been imported or entered yet, so `trial_started_at` is NULL. The state is
+   * still "trial" and `pro` is true (30+ readers of `.state` / `.pro` compile
+   * unchanged); only the copy reads this flag, through `trialLine`.
+   */
+  trialPending?: boolean;
   reason?: string; // invalid-key reason, when a key exists but fails
   /**
    * Set while a licence is on the signed revocation list but still inside its
@@ -500,22 +515,44 @@ export function evaluateEntitlement(
   // Every date comparison below uses the ratcheted date, so winding the system
   // clock back cannot renew a trial or revive an expired key.
   const today = effectiveToday(todayIn, clockHighWaterMark);
+  // v4.9.0 W1 (UX-03): a NULL stamp is a trial that has not STARTED (no trade
+  // yet), not one that is over. Every branch that falls back to the trial
+  // treats it the same way: full Pro, the whole TRIAL_DAYS, flagged pending.
+  const pending = trialStartedAt == null;
   if (storedKey) {
     const check = verifyLicenseKey(storedKey, publicKeyPem, revokedIds, currentMachineId);
     if (check.valid && check.payload) {
       if (isKeyExpired(check.payload, today)) {
         // Expired annual key: fall back to trial if any remains, else free.
+        if (pending) return { state: "expired-key", pro: true, payload: check.payload, trialDaysLeft: TRIAL_DAYS, trialPending: true };
         const days = trialDaysLeft(trialStartedAt, today);
         return { state: "expired-key", pro: days > 0, payload: check.payload, trialDaysLeft: days };
       }
       return { state: "licensed", pro: true, payload: check.payload, trialDaysLeft: 0 };
     }
     // Invalid key on record → treated as unlicensed (reason surfaced in Settings).
+    if (pending) return { state: "trial", pro: true, payload: null, trialDaysLeft: TRIAL_DAYS, trialPending: true, reason: check.reason };
     const days = trialDaysLeft(trialStartedAt, today);
     return { state: days > 0 ? "trial" : "unlicensed", pro: days > 0, payload: null, trialDaysLeft: days, reason: check.reason };
   }
+  if (pending) return { state: "trial", pro: true, payload: null, trialDaysLeft: TRIAL_DAYS, trialPending: true };
   const days = trialDaysLeft(trialStartedAt, today);
   return days > 0
     ? { state: "trial", pro: true, payload: null, trialDaysLeft: days }
     : { state: "unlicensed", pro: false, payload: null, trialDaysLeft: 0 };
+}
+
+/** The pending-trial sentence (v4.9.0 W1, UX-03) — one string, every surface. */
+export const TRIAL_PENDING_LINE = `Your ${TRIAL_DAYS}-day Pro trial starts at your first import.`;
+
+/**
+ * The ONE trial headline every surface prints (license card, ProGate band,
+ * review card, pricing page, trial banner) — so "pending" and "N days left"
+ * cannot be worded five ways. Null when no trial applies (licensed, or no
+ * trial left). Pure.
+ */
+export function trialLine(ent: Pick<Entitlement, "state" | "pro" | "trialDaysLeft" | "trialPending">): string | null {
+  if (ent.trialPending) return TRIAL_PENDING_LINE;
+  if (ent.state === "licensed" || !ent.pro || ent.trialDaysLeft <= 0) return null;
+  return `Pro trial — ${ent.trialDaysLeft} day${ent.trialDaysLeft === 1 ? "" : "s"} left.`;
 }

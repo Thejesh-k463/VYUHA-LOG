@@ -44,6 +44,10 @@ async function get(qs = ""): Promise<{ status: number; text: string; body: Journ
   return { status: res.status, text, body: JSON.parse(text) };
 }
 
+// Measured locally 2026-12-10 (v4.9.0 W1, IN-08 T-A1): this hook took 3.7 s in each of three runs
+// (five temp-DB files in parallel, other builders on the machine) — migrate + seed + the route's
+// first-call warm-up; over the 3 s hook budget by that warm-up, kept here so no `it` pays it.
+// 30 s is for the Windows CI runner (> 15× slower on SQLite-file work, AGENTS.md Testing).
 beforeAll(async () => {
   t = await openTempDb("journal-kelly-route", { seed: true });
   route = await import("@/app/api/sizing/journal-kelly/route");

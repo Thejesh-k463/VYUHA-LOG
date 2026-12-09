@@ -763,7 +763,7 @@ function NetPnlCard({
         role="button"
         tabIndex={0}
         title="Net P&L — click for the breakdown"
-        className="cursor-pointer transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+        className="cursor-pointer"
         onClick={() => setOpen(true)}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {

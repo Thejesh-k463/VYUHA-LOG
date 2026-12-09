@@ -173,7 +173,7 @@ describe("migration 0081 — clinic_cache.summary_json", () => {
     const entry = journal.entries.find((x) => x.idx === 81);
     expect(entry?.tag).toBe("0081_clinic-card-summary");
     expect(entry!.when).toBeGreaterThan(journal.entries.find((x) => x.idx === 80)!.when);
-    expect(Math.max(...journal.entries.map((x) => x.idx))).toBe(82);
+    expect(Math.max(...journal.entries.map((x) => x.idx))).toBe(88);
     const sql = fs.readFileSync(path.join(process.cwd(), "drizzle", "0081_clinic-card-summary.sql"), "utf8");
     // /\r?\n/: the Windows CI checkout is CRLF (FAIL-AI) — a bare "\n" split leaves the "\r" on the statement.
     const statements = sql.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("--"));

@@ -46,8 +46,9 @@ import { E2E_DB_PATH, ensureTrades, gotoHydrated, gotoImportReady } from "./help
  * pulls app modules through Playwright's transform.
  *
  * ENTITLEMENT. The e2e database is recreated by `e2e/prepare-db.ts` on every
- * run, so `trial_started_at` is NULL and `getEntitlement()` stamps it on its
- * first read — a day-1 TRIAL, i.e. `pro: true`. The FREE half of that fork is
+ * run, so `trial_started_at` starts NULL — a PENDING trial, `pro: true`; since
+ * v4.9.0 W1 the first import stamps it (and `getEntitlement()`'s backstop does
+ * once the book holds trades) — a day-1 TRIAL, still `pro: true`. The FREE half of that fork is
  * unreachable through the app on purpose: no route handler and no screen can
  * expire a trial. So the free test backdates that one column in the e2e
  * database, reloads, and puts it back in `afterEach` — `getEntitlement()` is
@@ -201,8 +202,9 @@ let restoreTrial: (() => void) | null = null;
 /**
  * Expire the Pro trial in the database the server is serving from.
  *
- * The free wire has no other door: `getEntitlement()` stamps `trial_started_at`
- * on the first read of a fresh install and NOTHING in the product can move it
+ * The free wire has no other door: `trial_started_at` is stamped once, at the
+ * first import (v4.9.0 W1; `getEntitlement()`'s backstop for a book that already
+ * holds trades), and NOTHING in the product can move it
  * — no route handler, no screen, deliberately (it is security state, and
  * `settings-baseline.ts` even keeps it out of restore). A second Playwright
  * project with its own database and its own dev server would cost a second
