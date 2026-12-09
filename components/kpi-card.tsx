@@ -150,7 +150,10 @@ export function KpiCard({
         // tailwind-merge can drop Card's versions.
         hero && "card-hero border-primary/35 shadow-[var(--shadow-hero)]",
         clickable &&
-          "cursor-pointer transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-primary/45 hover:shadow-[var(--shadow-card-hover),0_0_26px_-8px_color-mix(in_oklab,var(--color-primary)_55%,transparent)] focus-visible:outline-none focus-visible:border-primary/60 motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+          // v4.9.0 C8: no hover lift (motion on a data card is a toy cue) —
+          // border and glow only, on --motion-1; keyboard focus gets the
+          // global :focus-visible ring instead of a 1px border shift.
+          "cursor-pointer transition-[box-shadow,border-color] duration-[var(--motion-1)] hover:border-primary/45 hover:shadow-[var(--shadow-card-hover),0_0_26px_-8px_color-mix(in_oklab,var(--color-primary)_55%,transparent)] focus-visible:border-primary/60 motion-reduce:transition-none",
       )}
       {...(clickable
         ? {

@@ -7,6 +7,7 @@ import {
   CartesianGrid,
   Cell,
   ComposedChart,
+  Line,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -46,10 +47,52 @@ function ChartTooltip({ active, payload, label, fmt }: ChartTooltipProps) {
   );
 }
 
+/** One row of the drawdown-band equity chart: the curve, its running peak, and
+ *  the [equity, peak] pair the shaded gap is drawn between (a recharts range
+ *  Area). Zero-height at a new high, so the shading IS the drawdown. */
+export interface DrawdownBandRow {
+  date: string;
+  cum: number;
+  peak: number;
+  drawdown: number;
+  gap: [number, number];
+}
+
+/**
+ * v4.9.0 C7 (owner, DECISIONS 2026-12-09): drawdown is read as the GAP between
+ * the equity line and a dashed running-peak line, not as a second ₹ series on
+ * the equity axis. Pure — the peak and drawdown come from `equityCurve()`
+ * unchanged; this only pairs them for the range area.
+ */
+export function drawdownBand(data: readonly EquityPoint[]): DrawdownBandRow[] {
+  return data.map((p) => ({ date: p.date, cum: p.cum, peak: p.peak, drawdown: p.drawdown, gap: [p.cum, p.peak] }));
+}
+
+/** The equity tooltip: equity, peak and drawdown, always all three. Drawdown is
+ *  in rupees only — a % of a cumulative-P&L peak would invent a denominator
+ *  (invariant 6). */
+function EquityTooltip({ active, payload, label }: { active?: boolean; payload?: { payload?: DrawdownBandRow }[]; label?: string | number }) {
+  const row = active ? payload?.[0]?.payload : undefined;
+  if (!row) return null;
+  const lines: [string, number][] = [["Equity", row.cum], ["Peak", row.peak], ["Drawdown", row.drawdown]];
+  return (
+    <div className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs shadow-lg">
+      <div className="mb-1 font-medium">{label}</div>
+      {lines.map(([name, v]) => (
+        <div key={name} className="flex items-center justify-between gap-3">
+          <span className="text-muted-foreground">{name}</span>
+          <span className="tabular-nums">{inr(v, { decimals: 0 })}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function EquityCurve({ data }: { data: EquityPoint[] }) {
+  const rows = drawdownBand(data);
   return (
     <ResponsiveContainer width="100%" height={260}>
-      <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+      <ComposedChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
         <defs>
           <linearGradient id="eq" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="var(--color-primary)" stopOpacity={0.4} />
@@ -64,12 +107,15 @@ export function EquityCurve({ data }: { data: EquityPoint[] }) {
             navigation, so the sweep replayed each visit and cost main-thread
             time exactly when the page should feel settled. */}
         <Tooltip
-          content={<ChartTooltip fmt={(v: number) => inr(v, { decimals: 0 })} />}
+          content={<EquityTooltip />}
           cursor={{ stroke: "var(--color-muted)", strokeDasharray: "4 3", strokeWidth: 1 }}
         />
         <ReferenceLine y={0} stroke="var(--color-border)" />
-        <Area isAnimationActive={false} type="monotone" dataKey="cum" name="Cumulative" stroke="var(--color-primary)" strokeWidth={2} fill="url(#eq)" />
-        <Area isAnimationActive={false} type="monotone" dataKey="drawdown" name="Drawdown" stroke="var(--color-loss)" strokeWidth={1} fill="var(--color-loss)" fillOpacity={0.12} />
+        {/* C7: linear, not monotone — smoothing drew equity the book never had. */}
+        <Area isAnimationActive={false} type="linear" dataKey="cum" name="Equity" stroke="var(--color-primary)" strokeWidth={2} fill="url(#eq)" />
+        {/* The gap between equity and its running peak, shaded: that IS the drawdown. */}
+        <Area isAnimationActive={false} type="linear" dataKey="gap" name="Drawdown" stroke="none" fill="var(--color-loss)" fillOpacity={0.18} activeDot={false} legendType="none" />
+        <Line isAnimationActive={false} type="linear" dataKey="peak" name="Peak" stroke="var(--color-muted-foreground)" strokeWidth={1} strokeDasharray="4 3" dot={false} activeDot={false} />
       </ComposedChart>
     </ResponsiveContainer>
   );

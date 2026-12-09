@@ -207,12 +207,12 @@ export function LabClient(p: LabClientProps) {
 
   return (
     <div className="space-y-4">
-      {/* Header row: title, the stored-risk chip, and the explicit write-back. */}
+      {/* Intro row: the stored-risk chip and the explicit write-back. The title
+          is the route's PageHeader (v4.9.0 UX-13), not a bare heading here. */}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex-1">
-          <h1 className="text-lg font-semibold">Sizing Lab</h1>
+        <div className="min-w-0 flex-1 basis-80">
           <p className="text-xs text-muted-foreground">
-            One trade, seven rulebooks for how many shares. Enter your numbers on the left, then switch methods with
+            Enter your numbers on the left, then switch methods with
             the rail or the keys 1–7 — the formula shows your own figures substituted in, and the table below computes
             all seven at once.
           </p>

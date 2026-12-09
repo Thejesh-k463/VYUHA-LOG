@@ -455,21 +455,12 @@ export function CommandPalette({ workspace = "both", accountId = 0 }: { workspac
 }
 
 /**
- * The page-header search button — "a search box on the main tabs". It opens
- * the palette through the same window event the sidebar's ⌘K chip uses, so
- * the header (a server component) needs no state of its own.
+ * The page-header search button — RETIRED by v4.9.0 C5 (owner, DECISIONS
+ * 2026-12-09): search lives in the sidebar's "Jump to…" and Ctrl K, and
+ * nowhere else; three affordances on every route was two too many. The export
+ * stays (rendering nothing) so `components/layout/page-header.tsx`, outside this
+ * wave's file set, needs no edit until the session removes its call site.
  */
-export function PaletteSearchButton() {
-  return (
-    <button
-      type="button"
-      aria-label="Search (Ctrl+K)"
-      onClick={() => window.dispatchEvent(new Event("vyuha:command-palette"))}
-      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
-    >
-      <Search className="size-3.5 shrink-0" />
-      <span className="hidden sm:inline">Search</span>
-      <kbd className="rounded border border-border bg-card-hover px-1 py-px text-[10px]">Ctrl K</kbd>
-    </button>
-  );
+export function PaletteSearchButton(): null {
+  return null;
 }

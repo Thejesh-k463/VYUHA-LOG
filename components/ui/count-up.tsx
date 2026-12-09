@@ -27,9 +27,17 @@ export function quietCurrency(value: React.ReactNode): React.ReactNode {
 }
 
 /**
- * C4 — animated number. Counts from 0 to `value` over ~700ms with an ease-out
- * curve; renders the final value immediately when the user prefers reduced
- * motion (or on re-renders of an unchanged value, via the settled ref).
+ * A KPI figure. v4.9.0 C1 (owner, DECISIONS 2026-12-09): the count-up is
+ * RETIRED — for 700 ms it displayed figures that never existed (Net P&L passed
+ * through −₹12,000 on its way to −₹39,701). The first paint is the final
+ * figure; a value that CHANGES while mounted gets the neutral 180 ms settle
+ * (`animate-settle`, opacity only — no red/green flash). The name and props are
+ * kept so call sites need no edit.
+ *
+ * No effect, no animation frame, no setState: `first` is the value this
+ * instance mounted with, and the span is keyed on the value, so each new value
+ * remounts it and replays the CSS animation exactly once. Reduced motion (the
+ * OS query or the in-app setting) is the globals.css catch-all's job.
  */
 export function CountUp({
   value,
@@ -39,51 +47,27 @@ export function CountUp({
 }: {
   value: number;
   decimals?: number;
-  /** "inr" | "plain", or any formatter from lib/format (inrCompact, pct, …) —
-   *  a function receives the animated intermediate values too, so it must be
-   *  pure and total over the [0, value] range (every lib/format one is). */
+  /** "inr" | "plain", or any formatter from lib/format (inrCompact, pct, …). */
   format?: "inr" | "plain" | ((n: number) => string);
   suffix?: string;
 }) {
-  const [display, setDisplay] = React.useState<number>(value);
-  const settled = React.useRef<number | null>(null);
-
-  React.useEffect(() => {
-    if (settled.current === value) return;
-    const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
-      settled.current = value;
-      // .then keeps the write async (react-compiler set-state-in-effect rule)
-      Promise.resolve().then(() => setDisplay(value));
-      return;
-    }
-    const from = 0;
-    const dur = 700;
-    const t0 = performance.now();
-    let raf = 0;
-    const tick = (t: number) => {
-      const p = Math.min(1, (t - t0) / dur);
-      const eased = 1 - Math.pow(1 - p, 3);
-      setDisplay(from + (value - from) * eased);
-      if (p < 1) raf = requestAnimationFrame(tick);
-      else settled.current = value;
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [value]);
+  const [first] = React.useState(value);
 
   const text =
     typeof format === "function"
-      ? format(display)
+      ? format(value)
       : format === "inr"
-        ? inr(display, { decimals })
-        : `${display.toFixed(decimals)}${suffix}`;
+        ? inr(value, { decimals })
+        : `${value.toFixed(decimals)}${suffix}`;
   // The v3 KPI rule — currency sign smaller and muted so the magnitude reads
-  // first — has to happen HERE for animated values. KpiCard can only split a
-  // string it was handed, and these values arrive as a component that formats
-  // itself on every frame. Skipping this is not cosmetic: Net P&L and Total
-  // charges are the biggest numbers on the dashboard, so the rule would have
-  // missed precisely the values it exists for. quietCurrency is a no-op on
+  // first — happens HERE because these values arrive as a component, and
+  // KpiCard can only split a string it was handed. Net P&L and Total charges
+  // are the biggest numbers on the dashboard, so skipping it would miss
+  // precisely the values the rule exists for. quietCurrency is a no-op on
   // strings without a leading ₹, so custom formatters get it unconditionally.
-  return <span>{format === "plain" ? text : quietCurrency(text)}</span>;
+  return (
+    <span key={value} className={value !== first ? "animate-settle" : undefined}>
+      {format === "plain" ? text : quietCurrency(text)}
+    </span>
+  );
 }

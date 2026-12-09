@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { KeyRound, Sparkles, Lock, ShieldCheck, TriangleAlert, CalendarClock } from "lucide-react";
+import { KeyRound, Lock, ShieldCheck, TriangleAlert, CalendarClock } from "lucide-react";
+import { TrialBanner } from "@/components/system/trial-banner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PricingTable } from "@/components/system/pricing-table";
@@ -82,24 +83,18 @@ export function ProGate({ children }: { children: React.ReactNode }) {
   if (ent.state === "licensed") return <>{children}</>;
 
   if (ent.pro) {
-    // Trial (or expired annual key with trial remaining) — full access + honest countdown.
+    // Trial (or expired annual key with trial remaining) — full access + honest
+    // countdown, in the ONE shared 32 px band (v4.9.0 C6).
     return (
       <>
-        <div className="flex items-center gap-2 rounded-md border border-accent/30 bg-accent/5 px-3 py-2 text-xs">
-          <Sparkles className="size-3.5 shrink-0 text-accent" />
-          <span>
-            <span className="font-medium text-foreground">
-              Pro trial — {ent.trialDaysLeft} day{ent.trialDaysLeft === 1 ? "" : "s"} left.
-            </span>{" "}
-            {ent.state === "expired-key" && ent.payload ? (
-              <>Your {SKU_LABELS[ent.payload.sku] ?? ent.payload.sku} key expired {ent.payload.expires}. </>
-            ) : null}
-            Everything stays unlocked while you evaluate.{" "}
-            <BuyDialog trigger={<button type="button" className="text-accent underline-offset-2 hover:underline">Get Vyuha Pro</button>} />
-            {" "}·{" "}
-            <Link href="/settings" className="text-accent underline-offset-2 hover:underline">Activate a key</Link>
-          </span>
-        </div>
+        <TrialBanner
+          daysLeft={ent.trialDaysLeft}
+          expiredKeyNote={
+            ent.state === "expired-key" && ent.payload
+              ? `Your ${SKU_LABELS[ent.payload.sku] ?? ent.payload.sku} key expired ${ent.payload.expires}.`
+              : null
+          }
+        />
         {children}
       </>
     );
