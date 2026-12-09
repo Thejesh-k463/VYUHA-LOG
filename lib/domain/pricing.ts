@@ -125,7 +125,9 @@ export const PRICING: readonly PricingSku[] = [
       "Everything in Pro, forever — no renewal, ever",
       "Every Pro analytics screen, all broker importers",
       "Every future upgrade at no extra cost — exciting, useful features on the roadmap",
-      "Charges computed to the rupee, on your machine — nothing you enter ever leaves it",
+      // v4.9.0 W0 LB-09: "nothing you enter ever leaves it" struck (5 Sep ruling) —
+      // the opt-in feeds and Telegram send what PRIVACY.md lists.
+      "Charges computed to the rupee, on your machine",
       "Priority support on WhatsApp",
     ],
   },

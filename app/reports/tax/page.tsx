@@ -24,7 +24,7 @@ import { needsPersonChoice, resolveTaxScope, taxScopeHeader } from "@/lib/querie
 import { TaxPersonLine, TaxPersonPicker } from "@/components/reports/tax-person-scope";
 import { BfLossEditor } from "@/components/reports/bf-loss-editor";
 import { section } from "@/lib/analytics/statute";
-import { summariseByCompanyFy, TDS_THRESHOLD, type DividendEvent } from "@/lib/analytics/dividend-tds";
+import { summariseByCompanyFy, tdsThresholdFor, type DividendEvent } from "@/lib/analytics/dividend-tds";
 import { inr } from "@/lib/format";
 import { Info } from "lucide-react";
 import { ProGate } from "@/components/system/pro-gate";
@@ -34,17 +34,10 @@ import { ReportTable, ReportThead, ReportTh, ReportTr, ReportTd } from "@/compon
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
+import { fyOf } from "@/lib/domain/trading-day";
 
 export const dynamic = "force-dynamic";
 
-function fyOf(dateStr: string, fyStartMonth: number, fallback: string): string {
-  if (!dateStr) return fallback;
-  const d = new Date(dateStr + "T00:00:00");
-  const y = d.getFullYear();
-  const m = d.getMonth() + 1;
-  const start = m >= fyStartMonth ? y : y - 1;
-  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
-}
 
 const COLS = [
   { key: "fy", label: "FY" }, { key: "trades", label: "Trades" },
@@ -155,7 +148,11 @@ export default async function TaxReportPage({
   // Loss ledger — surviving carry-forward vintages as of the latest FY in the
   // timeline. Pure re-reading of the timeline (lib/analytics/loss-ledger.ts);
   // no figure on this page changes because of it.
-  const lossLedger = buildLossLedger(timeline);
+  // v4.9.0 D2 — when a set-off choice forked the carry-out, the surviving
+  // vintages are the taxpayer's choice: the ledger states none rather than the
+  // default order's (invariant 6).
+  const ledgerBlankReason = timeline.at(-1)?.carryForwardBlankReason ?? null;
+  const lossLedger = ledgerBlankReason != null ? [] : buildLossLedger(timeline);
   // Display-only enrichment for SEEDED vintages: the pure ledger honestly
   // reports originalAmount null when the incurring FY predates the timeline —
   // that contract is untouched; where the user STORED the original figure on
@@ -178,7 +175,7 @@ export default async function TaxReportPage({
   };
 
   // IND-6 — dividend & TDS: group "dividend" ledger entries (posted by corporate
-  // actions) by company + FY and estimate the 10%-above-₹5,000 TDS per section 194.
+  // actions) by company + FY and estimate the 10% TDS above each FY's threshold (`tdsThresholdFor`).
   // Filtered in SQL — see getDividendLedgerEntries; same rows, same order.
   const dividendEvents: DividendEvent[] = getDividendLedgerEntries(scope.accountIds)
     .map((e) => ({
@@ -370,7 +367,8 @@ export default async function TaxReportPage({
                         <ReportTd align="right" muted>{inr(r.taxableSpeculative, { decimals: 0 })}</ReportTd>
                         <ReportTd align="right" muted>{inr(r.taxableNonSpeculative, { decimals: 0 })}</ReportTd>
                         <ReportTd align="right" className="text-profit">{usedTotal > 0 ? inr(usedTotal, { decimals: 0 }) : "—"}</ReportTd>
-                        <ReportTd align="right" className="text-loss">{carryTotal > 0 ? inr(carryTotal, { decimals: 0 }) : "—"}</ReportTd>
+                        {/* v4.9.0 D2 — a carry-out that depends on a set-off choice is blank, never the default order's figure. */}
+                        <ReportTd align="right" className="text-loss" title={r.carryForwardBlankReason ?? undefined}>{r.carryForwardBlankReason == null && carryTotal > 0 ? inr(carryTotal, { decimals: 0 }) : "—"}</ReportTd>
                       </ReportTr>
                     );
                   })}
@@ -427,7 +425,13 @@ export default async function TaxReportPage({
               )}
             </CardHeader>
             <CardContent className="p-0">
-              {lossLedger.length === 0 ? (
+              {ledgerBlankReason != null ? (
+                <EmptyState
+                  variant="journal"
+                  title="Carry-forward not stated"
+                  hint={ledgerBlankReason}
+                />
+              ) : lossLedger.length === 0 ? (
                 <EmptyState
                   variant="journal"
                   title="No losses awaiting set-off"
@@ -546,7 +550,8 @@ export default async function TaxReportPage({
         <Card className="p-0">
           <CardHeader className="flex-row items-center justify-between">
             <CardTitle>Dividend income &amp; TDS (informational)</CardTitle>
-            <Badge variant="secondary">10% above ₹{TDS_THRESHOLD.toLocaleString("en-IN")}/company/FY</Badge>
+            {/* v4.9.0 D4 — the threshold is per FY (₹5,000 to 2024-25, ₹10,000 from 2025-26), so the badge states the rule, and each row's FY applies its own. */}
+            <Badge variant="secondary">10% above ₹{tdsThresholdFor("2024-25").toLocaleString("en-IN")} (to FY 2024-25) / ₹{tdsThresholdFor("2025-26").toLocaleString("en-IN")} (FY 2025-26 on) per company per FY</Badge>
           </CardHeader>
           <CardContent className="p-0">
             {dividendRows.length === 0 ? (
@@ -591,7 +596,8 @@ export default async function TaxReportPage({
           (including capital gains) but once carried forward (up to 8 years) only against future business income.{" "}
           <strong>Speculative/F&amp;O columns</strong> are business income taxed at your income-tax slab rate — not
           computed here, since that depends on your total income. <strong>Dividend TDS</strong> is an estimate — the
-          10% deduction applies once the company&apos;s aggregate FY dividend to you crosses ₹5,000, per section 194;
+          10% deduction applies once the company&apos;s aggregate FY dividend to you crosses the year&apos;s threshold —
+          ₹5,000 up to FY 2024-25, ₹10,000 from FY 2025-26 (Finance Act 2025; section 194, then section 393 of the 2025 Act);
           only dividends recorded here via a Corporate Action are counted, so it may understate real TDS if you also
           hold that company through a different demat/broker not tracked in this journal.
           {hasPreGrandfatherLot && (

@@ -50,6 +50,7 @@ import { DELIVERY_SEGMENTS, FNO_SEGMENTS, turnoverContribution } from "./turnove
 // Citations are resolved BY TAX YEAR — a 2023-24 pack must keep its 1961 Act
 // sections, not be retro-labelled with the 2025 Act's.
 import { section, statuteNote } from "./statute";
+import { fyOf } from "@/lib/domain/trading-day";
 
 export interface ItrScheduleTrade {
   segment: string;
@@ -104,12 +105,6 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const FNO = FNO_SEGMENTS;
 const DELIVERY = DELIVERY_SEGMENTS;
 
-function fyOf(dateStr: string | null, fyStartMonth: number, fallback: string): string {
-  if (!dateStr) return fallback;
-  const d = new Date(dateStr + "T00:00:00");
-  const start = d.getMonth() + 1 >= fyStartMonth ? d.getFullYear() : d.getFullYear() - 1;
-  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
-}
 
 /**
  * Deductible transfer expenditure: every charge EXCEPT STT.
@@ -173,6 +168,8 @@ const emptyBp = (): BpBucket => ({ trades: 0, turnover: 0, net: 0, expenses: 0 }
  *
  * @param carryForwardByFy carry-forward lots produced by
  *   `computeTaxTimeline`, keyed by the FY whose return should REPORT them.
+ *   A NULL entry (v4.9.0 D2) is a carry-out that depends on a set-off choice:
+ *   that FY's CFL is blank, never the default order's lots.
  *   Omitted entirely, Schedule CFL is emitted with nulls and a caution rather
  *   than zeros — "no losses" and "not supplied" are different answers.
  */
@@ -180,7 +177,7 @@ export function itrScheduleByFy(
   trades: ItrScheduleTrade[],
   fyStartMonth = 4,
   fallbackFy = "2026-27",
-  carryForwardByFy?: Map<string, CarryForwardLot[]>,
+  carryForwardByFy?: Map<string, CarryForwardLot[] | null>,
 ): ItrScheduleFy[] {
   const map = new Map<
     string,
@@ -299,7 +296,7 @@ function cgBlock(
 function buildFy(
   fy: string,
   b: { cg: CgBuckets; spec: BpBucket; fno: BpBucket; sellDates: string[] },
-  carryForwardByFy?: Map<string, CarryForwardLot[]>,
+  carryForwardByFy?: Map<string, CarryForwardLot[] | null>,
 ): ItrScheduleFy {
   const lines: ScheduleLine[] = [];
   const cautions: string[] = [];
@@ -412,8 +409,16 @@ function buildFy(
 
   // ── Schedule CFL — carry forward of losses ────────────────────────────────
   if (carryForwardByFy) {
-    const lots = carryForwardByFy.get(fy) ?? [];
-    if (lots.length === 0) {
+    const lots = carryForwardByFy.get(fy);
+    if (lots === null) {
+      lines.push({
+        schedule: "Schedule CFL",
+        code: "CFL",
+        label: "Carry-forward of losses",
+        amount: null,
+        note: "Blank on purpose: the losses carried out of this year depend on which set-off you choose (see the Tax Summary's alternatives), so no figure is stated.",
+      });
+    } else if (lots === undefined || lots.length === 0) {
       lines.push({ schedule: "Schedule CFL", code: "CFL", label: "No losses to carry forward from this year", amount: 0 });
     } else {
       for (const lot of lots) {

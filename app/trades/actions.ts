@@ -22,6 +22,7 @@ import { clinicFieldsFrom, typedNumber } from "@/lib/domain/clinic-fields";
 // v4.8.0 CU (R4): the PURE currency rule the importers and the Add form share.
 import { isManualCurrencyTrade, MANUAL_CURRENCY_REFUSAL } from "@/lib/import/currency-venue";
 import { recordAudit } from "@/lib/audit";
+import { getEntitlement } from "@/lib/queries/license";
 import { AccountRequiredError, getSelectedAccountId, getWriteAccountId } from "@/lib/queries/accounts";
 import {
   addLeg,
@@ -134,6 +135,10 @@ function signalFromFormData(formData: FormData) {
   return signalFromForm((k) => str(formData.get(`signal.${k}`)));
 }
 
+/** Mirrors the locked "Open trade" button's tooltip (components/trades/trades-client.tsx). Not exported: "use server". */
+const MANUAL_OPEN_PRO_REFUSAL =
+  "Pro — tracking live positions with SL/target and risk. Recording closed trades stays free.";
+
 const ManualSchema = z.object({
   broker: z.enum(BROKERS),
   tradingsymbol: z.string().min(1, "Symbol is required"),
@@ -198,6 +203,11 @@ export async function createManualTrade(
 
   if (isOpenTrade && entryQty <= 0) return { ok: false, message: "Enter quantity and entry price." };
   if (entryQty <= 0 && exitQty <= 0) return { ok: false, message: "Enter buy and/or sell quantity." };
+  // v4.9.0 W0 SE-05 — the server half of the Pro lock on "Open trade". Keyed on
+  // the RESOLVED exit quantity, not the client's `open` flag: a closed-form POST
+  // with no exit leg is an open position too. Recording a completed trade, edit,
+  // close, legs and imports stay free (invariant 7); this gates CREATE only.
+  if (exitQty <= 0 && !getEntitlement().pro) return { ok: false, message: MANUAL_OPEN_PRO_REFUSAL };
 
   const grossPnl =
     sellQty > 0 && buyQty > 0

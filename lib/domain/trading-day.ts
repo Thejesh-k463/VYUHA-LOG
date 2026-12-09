@@ -212,3 +212,22 @@ export function unreadableStoredDate(t: { buyDate?: string | null; sellDate?: st
   }
   return null;
 }
+
+/**
+ * v4.9.0 W0 D3 (TX-06, audit M7a) — THE one financial-year bucketer. The FY a
+ * date falls in under the journal's FY start month, as "YYYY-YY". The date is
+ * read through `normalizeDate` first, so a legacy day-first row
+ * ("20-02-2026") files under its real FY instead of "NaN-NaN"; a blank or
+ * unreadable date takes `fallback`. Seven private copies of this function
+ * stood in the tax modules, and only one of them normalised.
+ */
+export function fyOf(date: string | null | undefined, fyStartMonth: number, fallback: string): string;
+export function fyOf(date: string | null | undefined, fyStartMonth: number, fallback: null): string | null;
+export function fyOf(date: string | null | undefined, fyStartMonth: number, fallback: string | null): string | null {
+  const iso = normalizeDate(date ?? null);
+  if (!iso) return fallback;
+  const y = Number(iso.slice(0, 4));
+  const m = Number(iso.slice(5, 7));
+  const start = m >= fyStartMonth ? y : y - 1;
+  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
+}

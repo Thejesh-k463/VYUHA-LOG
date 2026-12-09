@@ -21,7 +21,7 @@
 //     (up to 8 years), the inter-head flexibility is gone — future years only
 //     against business income (speculative or non-speculative).
 
-import { normalizeDate } from "@/lib/domain/trading-day";
+import { normalizeDate, fyOf } from "@/lib/domain/trading-day";
 import {
   EPOCH_FA2024,
   EPOCH_GRANDFATHER,
@@ -152,7 +152,7 @@ export interface CapitalGainsTrade {
   /** STT/CTT on this trade. Added BACK in the capital-gains buckets only — the
    *  proviso to S.48 (s.72(3)(b)) excludes it from cost and from transfer
    *  expenditure. It stays a deductible expense for the two BUSINESS heads. */
-  sttCtt?: number;
+  sttCtt?: number | null; // v4.9.0 D8: null states nothing, adds nothing back
   /** MTF interest. Added BACK in the capital-gains buckets only: no court has
    *  held it to be expenditure "wholly and exclusively in connection with the
    *  transfer", and the High Courts are split on whether it is cost of
@@ -249,12 +249,16 @@ export function aggregateTradesByFy(
     stcg111A: number; stcgOther: number; ltcg112A: number; ltcg112: number; cgUndetermined: number;
     speculative: number; nonSpeculative: number;
     stcgRateNum: number; stcgRateDen: number; ltcgRateNum: number; ltcgRateDen: number;
+    l112ARateNum: number; l112ARateDen: number; l112RateNum: number; l112RateDen: number;
+    l112ALoss: number; l112Loss: number;
     exemption: number; notDeductedMtf: number; sttAddedBack: number; blank: Set<string>;
   }
   const empty = (): Acc => ({
     stcg111A: 0, stcgOther: 0, ltcg112A: 0, ltcg112: 0, cgUndetermined: 0,
     speculative: 0, nonSpeculative: 0,
     stcgRateNum: 0, stcgRateDen: 0, ltcgRateNum: 0, ltcgRateDen: 0,
+    l112ARateNum: 0, l112ARateDen: 0, l112RateNum: 0, l112RateDen: 0,
+    l112ALoss: 0, l112Loss: 0,
     exemption: 0, notDeductedMtf: 0, sttAddedBack: 0, blank: new Set<string>(),
   });
   const map = new Map<string, Acc>();
@@ -267,16 +271,25 @@ export function aggregateTradesByFy(
     else if (g.bucket === "nonSpeculative") row.nonSpeculative += g.taxableGain;
     else {
       row[g.bucket] += g.taxableGain;
+      // A long-term LOSS row may meet either long-term bucket's gain (s.70(3)),
+      // so it is kept apart from the bucket's own gains for the set-off.
+      if (g.taxableGain < 0 && g.bucket === "ltcg112A") row.l112ALoss -= g.taxableGain;
+      else if (g.taxableGain < 0 && g.bucket === "ltcg112") row.l112Loss -= g.taxableGain;
       row.notDeductedMtf += g.addedBackMtf;
       row.sttAddedBack += g.addedBackStt;
       const head = g.head;
       if (head) {
-        if (head.exemption != null) row.exemption = Math.max(row.exemption, head.exemption);
+        // v4.9.0 D1 — the exemption is s.112A's (s.198's) alone, so only a
+        // 112A-bucket head may set it; an s.112 head's `exemption` is null.
+        if (g.bucket === "ltcg112A" && head.exemption != null) row.exemption = Math.max(row.exemption, head.exemption);
         // Weight ONLY the rows that carry a rate: a slab row has no rate to
         // average in, and averaging it in as 0 would understate the whole year.
         if (head.ratePct != null) {
           if (head.term === "LT") { row.ltcgRateNum += g.taxableGain * head.ratePct; row.ltcgRateDen += g.taxableGain; }
           else { row.stcgRateNum += g.taxableGain * head.ratePct; row.stcgRateDen += g.taxableGain; }
+          // …and PER long-term bucket, so 112A and s.112 are each taxed at their own rate.
+          if (g.bucket === "ltcg112A") { row.l112ARateNum += g.taxableGain * head.ratePct; row.l112ARateDen += g.taxableGain; }
+          else if (g.bucket === "ltcg112") { row.l112RateNum += g.taxableGain * head.ratePct; row.l112RateDen += g.taxableGain; }
         } else {
           // ONE blank rate blanks the YEAR's tax total — never a partial total
           // that reads as complete (invariant 6, owner answer T3).
@@ -303,7 +316,16 @@ export function aggregateTradesByFy(
         // to the FY's own end-of-year schedule when none does (e.g. a loss FY).
         stcgRate: r.stcgRateDen !== 0 ? r.stcgRateNum / r.stcgRateDen : fallbackRates.stcgPct,
         ltcgRate: r.ltcgRateDen !== 0 ? r.ltcgRateNum / r.ltcgRateDen : fallbackRates.ltcgPct,
-        ltcgExemption: r.exemption || fallbackRates.ltcgExemption,
+        ltcg112ARate: r.l112ARateDen !== 0 ? r.l112ARateNum / r.l112ARateDen : fallbackRates.ltcgPct,
+        // No gain-weighted s.112 rate (no rated s.112 row) → null: a rate this
+        // year cannot cite is never borrowed from the share schedule.
+        ltcg112Rate: r.l112RateDen !== 0 ? r.l112RateNum / r.l112RateDen : null,
+        ltcg112ALoss: r2(r.l112ALoss),
+        ltcg112Loss: r2(r.l112Loss),
+        // v4.9.0 D1 (audit M3) — `||` turned a year with NO 112A gain (0) into
+        // the share schedule's ₹1.25 L and exempted a gold ETF's whole LTCG. 0
+        // means "no exemption"; there is no fallback.
+        ltcgExemption: r.exemption,
         notDeductedMtf: r2(r.notDeductedMtf),
         sttAddedBack: r2(r.sttAddedBack),
         blankReasons: [...r.blank],
@@ -311,15 +333,6 @@ export function aggregateTradesByFy(
     });
 }
 
-function fyOf(dateStr: string | null, fyStartMonth: number, fallback: string): string {
-  const iso = normalizeDate(dateStr); // 2M: a day-first value made `new Date` invalid → "NaN-aN"
-  if (!iso) return fallback;
-  const d = new Date(iso + "T00:00:00");
-  const y = d.getFullYear();
-  const m = d.getMonth() + 1;
-  const start = m >= fyStartMonth ? y : y - 1;
-  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
-}
 
 /** A representative date near the end of an FY, for rate lookups when no trade date applies. */
 function fallbackDateForFy(fy: string): string {
@@ -358,7 +371,21 @@ export interface FyGrossGains {
   // Gain-weighted average rate for this FY (handles a straddling FY like 2024-25
   // correctly — each trade already used its own date-based rate before weighting).
   stcgRate: number;
+  /** Gain-weighted over BOTH long-term buckets — kept for display only; the tax
+   *  total reads the two per-bucket rates below (v4.9.0 D1). */
   ltcgRate: number;
+  /** v4.9.0 D1 — the s.112A / s.198 rate. Absent on a hand-built row → `ltcgRate`. */
+  ltcg112ARate?: number;
+  /** v4.9.0 D1 — the s.112 / s.197 rate; null when no rated s.112 row exists.
+   *  Absent on a hand-built row → `ltcgRate`. */
+  ltcg112Rate?: number | null;
+  /** v4.9.0 D1 — the magnitude of the LOSS rows already netted into
+   *  `ltcg112A` / `ltcg112`: such a loss may meet either bucket's gain, so the
+   *  set-off re-separates it. Absent on a hand-built row → 0 (net buckets). */
+  ltcg112ALoss?: number;
+  ltcg112Loss?: number;
+  /** The s.112A exemption THIS year can claim: 0 when it holds no 112A gain.
+   *  Applied to the 112A bucket only, after set-off — never to an s.112 gain. */
   ltcgExemption: number;
 }
 
@@ -390,7 +417,16 @@ export interface FySetOffResult {
   taxDue: number | null;
   /** Why `taxDue` is null. Empty when it is a number. */
   taxDueBlankReasons: string[];
-  newCarryForward: CarryForwardLot[]; // losses generated (or still unabsorbed) this FY, to carry out
+  /** Losses generated (or still unabsorbed) this FY, to carry out — under the
+   *  DEFAULT set-off order. When `carryForwardBlankReason` is set the true
+   *  figure depends on the taxpayer's choice: render it blank, never this. */
+  newCarryForward: CarryForwardLot[];
+  /** v4.9.0 D2 — each distinct outcome when a loss had more than one lawful
+   *  target (empty otherwise). `taxDue` is null whenever this has ≥ 2 entries. */
+  taxDueAlternatives: SetOffAlternative[];
+  /** v4.9.0 D2 — non-null when this FY's carry-out (or an earlier FY's, which
+   *  it inherits) depends on a set-off choice: the carry-forward is BLANK. */
+  carryForwardBlankReason: string | null;
   usedCarryForward: { bucket: LossBucket; fyIncurred: string; amount: number }[]; // brought-forward lots consumed this FY
 }
 
@@ -417,21 +453,99 @@ export function lossExpiryFy(bucket: LossBucket, fyIncurred: string): string {
   return `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
 }
 
+/** A capital-gains target a loss may meet: short-term, s.112A or s.112. */
+type CgTarget = "st" | "A" | "B";
+/** One lawful allocation of the losses that have more than one target. */
+interface SetOffOrder {
+  /** The order this year's net business (F&O) loss meets the capital-gains targets (s.71). */
+  fno: CgTarget[];
+  /** Which long-term bucket a capital loss meets first when both hold a gain (s.70). */
+  ltFirst: "A" | "B";
+}
+const DEFAULT_ORDER: SetOffOrder = { fno: ["st", "A", "B"], ltFirst: "A" };
+const permutations = <T,>(xs: T[]): T[][] =>
+  xs.length <= 1 ? [xs] : xs.flatMap((x, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]));
+const ALL_ORDERS: SetOffOrder[] = permutations<CgTarget>(["st", "A", "B"]).flatMap((fno) =>
+  (["A", "B"] as const).map((ltFirst) => ({ fno, ltFirst })),
+);
+const TARGET_NAME: Record<CgTarget, string> = { st: "short-term gains", A: "S.112A gains", B: "S.112 gains" };
+
+/** One alternative result when a loss has more than one lawful target. */
+export interface SetOffAlternative {
+  label: string;
+  taxDue: number | null;
+  newCarryForward: CarryForwardLot[];
+}
+
 /**
  * Process one FY: same-year intra/inter-head set-off per sections 70/71, then
  * absorb still-available brought-forward losses (oldest vintage first, since it
  * expires soonest), then emit whatever remains as new carry-forward lots.
+ *
+ * v4.9.0 D2 (owner ruling F2) — where a loss has MORE THAN ONE lawful target
+ * and the choices differ in tax or carry-out, the year states no total: `taxDue`
+ * is null and `taxDueAlternatives` lists each distinct outcome. Where the
+ * carry-outs differ too, `carryForwardBlankReason` says so and
+ * `computeTaxTimeline` blanks every later year. The ITR-3 validation rules for
+ * AY 2026-27 (CYLA 550-583, BFLA 584-606) fix the schedule sums, not the order.
  */
 export function computeFySetOff(
   gross: FyGrossGains,
   broughtForward: CarryForwardLot[],
 ): FySetOffResult {
+  const base = settleFy(gross, broughtForward, DEFAULT_ORDER);
+  const none = { ...base.result, taxDueAlternatives: [], carryForwardBlankReason: null };
+  if (base.forks.length === 0) return none;
+  const fnoForked = base.forks.some((f) => f.includes("F&O"));
+  const capForked = base.forks.some((f) => !f.includes("F&O"));
+  const seen = new Map<string, SetOffAlternative>();
+  for (const order of ALL_ORDERS) {
+    const r = settleFy(gross, broughtForward, order).result;
+    const key = `${r.taxDue}|${JSON.stringify(r.newCarryForward)}`;
+    if (!seen.has(key)) {
+      // Name only the choices this year actually has.
+      const parts = [
+        fnoForked ? `F&O loss against ${order.fno.map((t) => TARGET_NAME[t]).join(", then ")}` : "",
+        capForked ? `capital losses against ${TARGET_NAME[order.ltFirst]} first` : "",
+      ].filter(Boolean);
+      seen.set(key, {
+        label: parts.join("; "),
+        taxDue: r.taxDue,
+        newCarryForward: r.newCarryForward,
+      });
+    }
+  }
+  // Every lawful choice gives the same tax AND carry-out: not a fork.
+  if (seen.size <= 1) return none;
+  const alternatives = [...seen.values()];
+  const money = (n: number | null) => (n == null ? "no total" : `₹${n.toLocaleString("en-IN")}`);
+  const carryDiffers = new Set(alternatives.map((a) => JSON.stringify(a.newCarryForward))).size > 1;
+  return {
+    ...base.result,
+    taxDue: null,
+    taxDueBlankReasons: [
+      ...base.result.taxDueBlankReasons,
+      `FY ${gross.fy}: ${base.forks.join("; ")} could be set off against more than one capital-gains head, and the choice — yours, in the return — changes the tax. No total is stated; the alternatives are: ${alternatives.map((a) => `${a.label} → ${money(a.taxDue)}`).join(" · ")}.`,
+    ],
+    taxDueAlternatives: alternatives,
+    carryForwardBlankReason: carryDiffers
+      ? `FY ${gross.fy}: the losses carried out of this year depend on which set-off you choose, so no carry-forward is stated for it or for any later year.`
+      : null,
+  };
+}
+
+function settleFy(
+  gross: FyGrossGains,
+  broughtForward: CarryForwardLot[],
+  order: SetOffOrder,
+): { result: Omit<FySetOffResult, "taxDueAlternatives" | "carryForwardBlankReason">; forks: string[] } {
   // Gain-weighted rates from the FY aggregation (correct for a straddling FY —
   // see aggregateTradesByFy). Exemption is the single FY-level annual threshold.
   const fallback = capitalGainsRatesFor(`${fyYearStart(gross.fy) + 1}-03-31`);
   const rates: CapitalGainsRates = {
     stcgPct: gross.stcgRate,
-    ltcgPct: gross.ltcgRate,
+    // The 112A rate — the bucket the exemption belongs to (v4.9.0 D1).
+    ltcgPct: gross.ltcg112ARate ?? gross.ltcgRate,
     ltcgExemption: gross.ltcgExemption,
     stcgBlank: fallback.stcgBlank,
     ltcgBlank: fallback.ltcgBlank,
@@ -451,20 +565,50 @@ export function computeFySetOff(
   // the owner ruled (T3, 2026-09-22) must therefore produce NO total — is the
   // ORDER in which a loss is allotted BETWEEN the 111A and slab buckets, which
   // changes the tax but never the taxable amount. ITR-2 Schedule CG validation
-  // rule 164 settles it and has not been read; the gap is in DECISIONS.
+  // rule 164 does NOT settle it (read 2026-12-09: a Sch CG sum check); the
+  // AY 2026-27 CYLA/BFLA rules fix the schedule sums, not the order.
   // `cgUndetermined` is deliberately OUTSIDE both totals: a gain whose head is
   // unknown cannot be known to be short- or long-term either.
   let stcg = r2(gross.stcg111A + gross.stcgOther);
-  let ltcg = r2(gross.ltcg112A + gross.ltcg112);
-  if (stcg < 0) {
-    const stcl = -stcg;
-    const vsLtcg = Math.min(stcl, Math.max(0, ltcg));
-    ltcg -= vsLtcg;
-    stcg = -(stcl - vsLtcg); // remaining STCL (still negative) carries forward as "stcl"
+  // v4.9.0 D1 — the long-term side is TWO buckets, never one merged figure:
+  // s.112A (exemption, its own rate) and s.112 (no exemption, its own rate).
+  // The buckets' GAINS; their own loss rows are re-separated and set off below.
+  const ltLossA = gross.ltcg112ALoss ?? 0;
+  const ltLossB = gross.ltcg112Loss ?? 0;
+  let ltA = gross.ltcg112A + ltLossA;
+  let ltB = gross.ltcg112 + ltLossB;
+  // s.70(3): a long-term loss in one bucket meets the other bucket's gain —
+  // ONE lawful target, so no choice arises.
+  if (ltA < 0 && ltB > 0) { const m = Math.min(-ltA, ltB); ltA += m; ltB -= m; }
+  else if (ltB < 0 && ltA > 0) { const m = Math.min(-ltB, ltA); ltB += m; ltA -= m; }
+  /** Losses that could meet BOTH a 112A and an s.112 gain: the allocation is
+   *  the taxpayer's (it moves the tax, never the taxable amount), so the year
+   *  states no total (owner ruling F2: blank, never a guessed order). */
+  const forks = new Set<string>();
+  /** Apply `amount` of loss to the long-term gains; returns what is left. */
+  function meetLt(amount: number, source: string): number {
+    if (amount <= 0) return amount;
+    if (ltA > 0 && ltB > 0) forks.add(source);
+    let left = amount;
+    for (const t of order.ltFirst === "A" ? ["A", "B"] : ["B", "A"]) left = meetTarget(t as CgTarget, left);
+    return left;
   }
-  if (ltcg < 0) {
-    // A net LTCL can't touch STCG (already resolved above) — just carries forward as "ltcl".
-    // (stcg here is either >=0 already, or a remaining STCL note above.)
+  /** Apply `amount` of loss to ONE capital-gains target; returns what is left. */
+  function meetTarget(t: CgTarget, amount: number): number {
+    const gain = Math.max(0, t === "st" ? stcg : t === "A" ? ltA : ltB);
+    const used = Math.min(amount, gain);
+    if (t === "st") stcg -= used;
+    else if (t === "A") ltA -= used;
+    else ltB -= used;
+    return amount - used;
+  }
+  // This year's long-term loss rows meet the long-term gains (either bucket);
+  // what is left is a net LTCL, kept negative so it carries forward as "ltcl".
+  const ltLossLeft = meetLt(ltLossA + ltLossB, "a long-term capital loss of this year");
+  if (ltLossLeft > 0) ltA -= ltLossLeft;
+  if (stcg < 0) {
+    // remaining STCL (still negative) carries forward as "stcl"
+    stcg = -meetLt(-stcg, "a short-term capital loss of this year");
   }
 
   // Speculative: strictly isolated — a same-year loss here can ONLY be reduced by
@@ -472,21 +616,20 @@ export function computeFySetOff(
   // gross.speculative is a gain, absorb brought-forward speculative losses into it).
   let speculative = gross.speculative;
 
-  // Non-speculative (F&O): same-year loss may offset ANY other same-year gain
-  // (except salary, not modelled here) — apply against STCG, then LTCG, then
-  // speculative gain, in that order, before anything is carried forward.
+  // Non-speculative (F&O) — v4.9.0 D2 (audit M2). s.70(1) first: the loss
+  // meets the SAME head's speculative profit (both are business income; only
+  // s.73 restricts a speculative LOSS). Only the business head's NET loss then
+  // reaches capital gains under s.71(2) — never salary (not modelled here).
   let nonSpeculative = gross.nonSpeculative;
   if (nonSpeculative < 0) {
     let loss = -nonSpeculative;
-    const vsStcg = Math.min(loss, Math.max(0, stcg));
-    stcg -= vsStcg;
-    loss -= vsStcg;
-    const vsLtcg = Math.min(loss, Math.max(0, ltcg));
-    ltcg -= vsLtcg;
-    loss -= vsLtcg;
     const vsSpeculative = Math.min(loss, Math.max(0, speculative));
     speculative -= vsSpeculative;
     loss -= vsSpeculative;
+    // More than one capital-gains target holding a gain = a choice (F2).
+    const targets = (["st", "A", "B"] as const).filter((t) => (t === "st" ? stcg : t === "A" ? ltA : ltB) > 0);
+    if (loss > 0 && targets.length > 1) forks.add("this year's net F&O (non-speculative business) loss");
+    for (const t of order.fno) loss = meetTarget(t, loss);
     nonSpeculative = -loss;
   }
 
@@ -508,9 +651,16 @@ export function computeFySetOff(
   // nonSpeculative b/f -> any BUSINESS income — non-speculative first, then
   // speculative (S.72(1): a carried-forward business loss meets profits of any
   // business; only the speculative→non-speculative direction is barred).
+  /** A brought-forward lot against the two long-term buckets (same fork rule). */
+  function absorbLt(bucket: LossBucket) {
+    const gains = Math.max(0, ltA) + Math.max(0, ltB);
+    if (gains <= 0) return;
+    const used = gains - absorb(bucket, gains);
+    if (used > 0) meetLt(used, `a brought-forward ${bucket === "ltcl" ? "long" : "short"}-term capital loss`);
+  }
   if (stcg > 0) stcg = absorb("stcl", stcg);
-  if (ltcg > 0) ltcg = absorb("ltcl", ltcg);
-  if (ltcg > 0) ltcg = absorb("stcl", ltcg); // remaining b/f STCL can still reach LTCG
+  absorbLt("ltcl");
+  absorbLt("stcl"); // remaining b/f STCL can still reach LTCG
   if (speculative > 0) speculative = absorb("speculative", speculative);
   if (nonSpeculative > 0) nonSpeculative = absorb("nonSpeculative", nonSpeculative);
   if (speculative > 0) speculative = absorb("nonSpeculative", speculative);
@@ -518,13 +668,20 @@ export function computeFySetOff(
   // ---- New carry-forward: unabsorbed b/f lots + any new loss generated this FY ----
   const newCarryForward: CarryForwardLot[] = bf.filter((l) => l.amount > 0.5).map((l) => ({ ...l, amount: rupee(l.amount) }));
   if (stcg < 0) newCarryForward.push({ bucket: "stcl", fyIncurred: gross.fy, amount: rupee(-stcg) });
-  if (ltcg < 0) newCarryForward.push({ bucket: "ltcl", fyIncurred: gross.fy, amount: rupee(-ltcg) });
+  const ltcl = -(Math.min(0, ltA) + Math.min(0, ltB));
+  if (ltcl > 0) newCarryForward.push({ bucket: "ltcl", fyIncurred: gross.fy, amount: rupee(ltcl) });
   if (speculative < 0) newCarryForward.push({ bucket: "speculative", fyIncurred: gross.fy, amount: rupee(-speculative) });
   if (nonSpeculative < 0) newCarryForward.push({ bucket: "nonSpeculative", fyIncurred: gross.fy, amount: rupee(-nonSpeculative) });
 
   const taxableStcg = Math.max(0, stcg);
-  const taxableLtcgGross = Math.max(0, ltcg);
-  const taxableLtcg = Math.max(0, taxableLtcgGross - rates.ltcgExemption);
+  const taxable112A = Math.max(0, ltA);
+  const taxable112 = Math.max(0, ltB);
+  const taxableLtcgGross = taxable112A + taxable112;
+  // The exemption meets the 112A bucket only, AFTER set-off (s.112A(2)).
+  const taxable112AAfterExemption = Math.max(0, taxable112A - rates.ltcgExemption);
+  // Per-bucket rates; a hand-built row without them reads the blended `ltcgRate`.
+  const rate112A = gross.ltcg112ARate ?? gross.ltcgRate;
+  const rate112 = gross.ltcg112Rate === undefined ? gross.ltcgRate : gross.ltcg112Rate;
 
   // ---- Can this year state a capital-gains TAX total at all? ----
   // `?? []` is a runtime belt over the type's braces: `blankReasons` is
@@ -544,22 +701,29 @@ export function computeFySetOff(
     );
   }
 
+  if (taxable112 > 0 && rate112 == null && taxDueBlankReasons.length === 0) {
+    taxDueBlankReasons.push(`FY ${gross.fy} holds an S.112 long-term gain whose rate this release cannot cite.`);
+  }
+
   const taxDue = taxDueBlankReasons.length > 0
     ? null
-    : rupee(taxableStcg * rates.stcgPct + taxableLtcg * rates.ltcgPct);
+    : rupee(taxableStcg * rates.stcgPct + taxable112AAfterExemption * rate112A + taxable112 * (rate112 ?? 0));
 
   return {
-    fy: gross.fy,
-    rates,
-    gross,
-    taxableStcg: rupee(taxableStcg),
-    taxableLtcg: rupee(taxableLtcgGross), // pre-exemption, for display; taxDue already nets the exemption
-    taxableSpeculative: rupee(Math.max(0, speculative)),
-    taxableNonSpeculative: rupee(Math.max(0, nonSpeculative)),
-    taxDue,
-    taxDueBlankReasons,
-    newCarryForward,
-    usedCarryForward,
+    result: {
+      fy: gross.fy,
+      rates,
+      gross,
+      taxableStcg: rupee(taxableStcg),
+      taxableLtcg: rupee(taxableLtcgGross), // both buckets, pre-exemption, for display; taxDue nets the 112A exemption
+      taxableSpeculative: rupee(Math.max(0, speculative)),
+      taxableNonSpeculative: rupee(Math.max(0, nonSpeculative)),
+      taxDue,
+      taxDueBlankReasons,
+      newCarryForward,
+      usedCarryForward,
+    },
+    forks: [...forks],
   };
 }
 
@@ -577,8 +741,21 @@ export function computeTaxTimeline(byFy: FyGrossGains[], seed: CarryForwardLot[]
   const sorted = [...byFy].sort((a, b) => a.fy.localeCompare(b.fy));
   const results: FySetOffResult[] = [];
   let carry: CarryForwardLot[] = seed;
+  /** v4.9.0 D2 — the first FY whose carry-out forked; every later year blanks. */
+  let forkedFy: string | null = null;
   for (const fy of sorted) {
-    const res = computeFySetOff(fy, carry);
+    let res = computeFySetOff(fy, carry);
+    if (forkedFy != null) {
+      const why = `The losses brought into FY ${res.fy} depend on the set-off choice made in FY ${forkedFy}, so no total is stated.`;
+      res = {
+        ...res,
+        taxDue: null,
+        taxDueBlankReasons: [...res.taxDueBlankReasons, why],
+        carryForwardBlankReason: res.carryForwardBlankReason ?? why,
+      };
+    } else if (res.carryForwardBlankReason != null) {
+      forkedFy = res.fy;
+    }
     results.push(res);
     carry = res.newCarryForward;
   }

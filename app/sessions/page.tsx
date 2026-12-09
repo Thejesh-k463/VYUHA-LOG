@@ -44,7 +44,11 @@ export default function SessionsPage() {
       <div><CardTitle>{s.sessionDate} · {s.market}</CardTitle><p className="text-xs text-muted-foreground">{s.plannedSymbols.join(", ") || "Open watchlist"}</p></div>
       <div className="flex items-center gap-2">
         {s.status === "reviewed" && <Badge variant="secondary">Reviewed</Badge>}
-        <Badge variant={s.review.adherencePct === 100 ? "profit" : s.review.adherencePct >= 60 ? "warning" : "loss"}>{s.review.adherencePct}% adherence</Badge>
+        {s.review.adherencePct == null ? (
+          <Badge variant="secondary">— adherence · nothing measurable planned</Badge>
+        ) : (
+          <Badge variant={s.review.adherencePct === 100 ? "profit" : s.review.adherencePct >= 60 ? "warning" : "loss"}>{s.review.adherencePct}% adherence</Badge>
+        )}
       </div>
     </CardHeader>
     <CardContent className="space-y-3">

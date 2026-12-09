@@ -68,7 +68,8 @@ export interface RitualHistoryRow {
 export interface RitualAdherence {
   sessionDate: string;
   market: string;
-  adherencePct: number;
+  /** null = the plan stated nothing measurable (v4.9.0 W0 LB-05). */
+  adherencePct: number | null;
 }
 
 const dash = "—";
@@ -307,7 +308,8 @@ export function SundayRitualPanel({
             <div className="space-y-0.5 text-xs text-muted-foreground">
               {adherence.map((a) => (
                 <p key={`${a.sessionDate}-${a.market}`}>
-                  {a.sessionDate} · {a.market} · {a.adherencePct}% of the plan matched the journal
+                  {a.sessionDate} · {a.market} ·{" "}
+                  {a.adherencePct == null ? `${dash} nothing measurable was planned` : `${a.adherencePct}% of the plan matched the journal`}
                 </p>
               ))}
             </div>

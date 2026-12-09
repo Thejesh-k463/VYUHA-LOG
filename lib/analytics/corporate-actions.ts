@@ -68,14 +68,9 @@ export function dividendIncome(qty: number, perShare: number): number {
   return r2(qty * perShare);
 }
 
-/**
- * Post-2020 dividends are taxable in the investor's hands; TDS applies at 10%
- * once a single company's dividend to one investor crosses ₹5,000 in a FY.
- * This is informational only (V1 does not track the running FY total per
- * company) — surfaced so the UI can flag it, not auto-deduct it.
- */
-export const DIVIDEND_TDS_THRESHOLD = 5000;
-export const DIVIDEND_TDS_RATE = 0.1;
+// The dividend TDS threshold and rate live ONCE, dated, in
+// lib/analytics/dividend-tds.ts (`tdsThresholdFor`, v4.9.0 D4). The undated
+// ₹5,000 copy that stood here had no reader and is deleted.
 
 export interface CorporateActionRow {
   symbol: string;

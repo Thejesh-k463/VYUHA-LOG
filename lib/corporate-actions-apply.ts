@@ -4,21 +4,14 @@ import { trades as tradesTable, corporateActions, ledgerEntries } from "@/lib/db
 import { isLongSide, sideOf } from "@/lib/domain/side";
 import { eq, sql } from "drizzle-orm";
 import { splitBonusMultiplier, adjustForSplitOrBonus, dividendIncome } from "@/lib/analytics/corporate-actions";
-import { computeEventTds } from "@/lib/analytics/dividend-tds";
+import { computeEventTds, tdsThresholdFor } from "@/lib/analytics/dividend-tds";
 import { getAliasMap } from "@/lib/queries/aliases";
 import { resolveTicker } from "@/lib/analytics/aliases";
 import { getSettings } from "@/lib/queries/settings";
 import { toPaise } from "@/lib/money";
 import { recordAudit } from "@/lib/audit";
+import { fyOf } from "@/lib/domain/trading-day";
 
-// IND-6 — same FY-string convention used by lib/analytics/tax.ts and capital-gains.ts.
-function fyOf(dateStr: string, fyStartMonth: number): string {
-  const d = new Date(dateStr + "T00:00:00");
-  const y = d.getFullYear();
-  const m = d.getMonth() + 1;
-  const start = m >= fyStartMonth ? y : y - 1;
-  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
-}
 
 export interface ApplyResult {
   ok: boolean;
@@ -153,16 +146,17 @@ export function applyCorporateAction(id: number): ApplyResult {
   const eligible = matching.filter((t) => t.instrumentType === "equity" && isLongSide(t));
 
   // IND-6 — Section 194 TDS: 10% once this company's aggregate dividend to the
-  // shareholder crosses ₹5,000 in the FY. Seed the running total from any
+  // shareholder crosses the FY's threshold (`tdsThresholdFor`: ₹5,000 to FY 2024-25,
+  // ₹10,000 from FY 2025-26 — v4.9.0 D4). Seed the running total from any
   // dividend already posted for this symbol this FY (earlier corporate actions).
   const fyStartMonth = getSettings()?.fyStartMonth ?? 4;
-  const fy = fyOf(action.exDate, fyStartMonth);
+  const fy = fyOf(action.exDate, fyStartMonth, action.exDate);
   const priorDividends = db
     .select()
     .from(ledgerEntries)
     .where(eq(ledgerEntries.symbol, action.symbol))
     .all()
-    .filter((e) => e.type === "dividend" && fyOf(e.date, fyStartMonth) === fy);
+    .filter((e) => e.type === "dividend" && fyOf(e.date, fyStartMonth, e.date) === fy);
   let cumulative = priorDividends.reduce((s, e) => s + e.amountPaise, 0) / 100;
 
   let posted = 0;
@@ -195,7 +189,7 @@ export function applyCorporateAction(id: number): ApplyResult {
       });
       posted++;
 
-      const { tds } = computeEventTds(cumulative, income);
+      const { tds } = computeEventTds(fy, cumulative, income);
       cumulative += income;
       if (tds > 0) {
         const tdsIns = tx
@@ -206,7 +200,7 @@ export function applyCorporateAction(id: number): ApplyResult {
             type: "dividend_tds",
             amountPaise: -toPaise(tds),
             symbol: action.symbol,
-            note: `${t.symbol} TDS @10% on dividend (FY ${fy} aggregate crossed ₹5,000)`,
+            note: `${t.symbol} TDS @10% on dividend (FY ${fy} aggregate crossed ₹${tdsThresholdFor(fy).toLocaleString("en-IN")})`,
             refTradeId: t.id,
             source: "corporate_action",
           })
@@ -233,7 +227,7 @@ export function applyCorporateAction(id: number): ApplyResult {
   });
   return {
     ok: true,
-    message: `Posted ${posted} dividend ledger entr${posted === 1 ? "y" : "ies"}${tdsPosted > 0 ? ` (${tdsPosted} with TDS deducted — FY ${fy} aggregate crossed ₹5,000)` : ""}${matching.length > eligible.length ? ` (${matching.length - eligible.length} non-equity/short position${matching.length - eligible.length === 1 ? "" : "s"} skipped)` : ""}.`,
+    message: `Posted ${posted} dividend ledger entr${posted === 1 ? "y" : "ies"}${tdsPosted > 0 ? ` (${tdsPosted} with TDS deducted — FY ${fy} aggregate crossed ₹${tdsThresholdFor(fy).toLocaleString("en-IN")})` : ""}${matching.length > eligible.length ? ` (${matching.length - eligible.length} non-equity/short position${matching.length - eligible.length === 1 ? "" : "s"} skipped)` : ""}.`,
     ledgerPosted: posted + tdsPosted,
   };
 }

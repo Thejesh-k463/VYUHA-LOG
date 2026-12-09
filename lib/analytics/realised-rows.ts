@@ -33,9 +33,11 @@
  *
  * ── How a fill is priced (invariants 4 and 5) ──────────────────────────────
  *
- * - The COST BASIS of a fill is the moving average in force when it was booked
- *   (`fill.avgCostAtExit`), NEVER the consumed tranche's own fill price —
- *   invariant 4's first rule. The tranche is used for the DATE only.
+ * - The COST BASIS of a fill depends on the caller's `basis` (v4.9.0 D5, owner
+ *   ruling A4, superseding DECISIONS 8500-8504): "average" — the moving average
+ *   in force when it was booked (`fill.avgCostAtExit`), invariant 4's first
+ *   rule, for P&L and capital; "fifo" — the consumed tranche's own fill price,
+ *   for every TAX surface (s.45(2A)), with gross and net recomputed from it.
  * - The DATE of acquisition is the consumed entry leg's own trade date — FIFO
  *   quantity consumption, invariant 4's second rule. That is what fixes the
  *   holding period when one exit consumes tranches bought months apart.
@@ -90,7 +92,20 @@ export interface RealisedFillFields {
   entryLegId: number | null;
   /** The quantity this row realises. */
   realisedQty: number;
+  /** Set only when a "fifo" row had to keep the moving average (its tranche is gone). */
+  basisNote?: string;
 }
+
+/**
+ * v4.9.0 W0 D5 — owner ruling A4: WHICH cost a split row carries.
+ *  - "average": the moving average at the exit (invariant 4) — P&L and capital.
+ *  - "fifo":    the consumed tranche's own price — every TAX surface (s.45(2A)).
+ * A CLOSED ladder settles to the parent under both, so lifetime totals agree.
+ */
+export type RealisedBasis = "fifo" | "average";
+
+export const FIFO_FALLBACK_NOTE =
+  "The entry tranche this sale consumed is no longer on the ladder, so its cost is the moving average, not the tranche's own price.";
 
 export type RealisedRow<T> = T & RealisedFillFields;
 
@@ -123,6 +138,7 @@ export function splitStagedRow<T extends RealisedParent>(
   parent: T,
   legs: Leg[],
   position: StagedPosition,
+  basis: RealisedBasis = "average",
 ): RealisedRow<T>[] {
   const entryById = new Map<number, Leg>();
   for (const l of legs) if (l.kind === "entry") entryById.set(l.id, l);
@@ -134,6 +150,7 @@ export function splitStagedRow<T extends RealisedParent>(
     fillLegId: number;
     entryLegId: number;
     take: number;
+    basisNote: string | null;
     buyDate: string | null;
     sellDate: string | null;
     raw: Record<MoneyField, number>;
@@ -152,9 +169,15 @@ export function splitStagedRow<T extends RealisedParent>(
         entry && entry.qty > 0 ? (entry.chargesTotal ?? 0) * (take / entry.qty) : 0;
       // On a SHORT the ladder's entries are the sales and the fills are the
       // covering buys — exactly how `parentAggregate` reports the same ladder.
-      const costSide = take * fill.avgCostAtExit;
+      // v4.9.0 D5 (owner ruling A4): a TAX row ("fifo") is priced at the
+      // consumed tranche's OWN fill price (s.45(2A)); the P&L basis ("average")
+      // keeps the moving average (invariant 4). A tranche the ladder no longer
+      // carries keeps the average, and the row says so (`basisNote`).
+      const fifo = basis === "fifo" && entry != null;
+      const unitCost = fifo ? entry.price : fill.avgCostAtExit;
+      const costSide = take * unitCost;
       const exitSide = take * fill.price;
-      const gross = fill.grossPnl * share;
+      const gross = fifo ? take * (isLong ? fill.price - unitCost : unitCost - fill.price) : fill.grossPnl * share;
       const charges = fill.charges * share + entryCharges;
       /** A whole-trade column apportioned by quantity; null contributes 0 and
        *  is dropped entirely when the row is built. */
@@ -167,6 +190,7 @@ export function splitStagedRow<T extends RealisedParent>(
         fillLegId: fill.legId,
         entryLegId: c.legId,
         take,
+        basisNote: basis === "fifo" && entry == null ? FIFO_FALLBACK_NOTE : null,
         buyDate: (isLong ? entryDay : fillDay) ?? parent.buyDate ?? null,
         sellDate: (isLong ? fillDay : entryDay) ?? parent.sellDate ?? null,
         raw: {
@@ -215,6 +239,7 @@ export function splitStagedRow<T extends RealisedParent>(
     row.fillLegId = d.fillLegId;
     row.entryLegId = d.entryLegId;
     row.realisedQty = d.take;
+    if (d.basisNote) row.basisNote = d.basisNote;
     return row as unknown as RealisedRow<T>;
   });
 }
@@ -262,12 +287,15 @@ export interface LadderInput {
 export function realisedRows<T extends RealisedParent>(
   trades: readonly T[],
   ladders: ReadonlyMap<number, LadderInput>,
+  /** REQUIRED (v4.9.0 D5): a caller says which basis it means. At runtime
+   *  anything but "fifo" reads "average", so an untyped caller keeps P&L. */
+  basis: RealisedBasis,
 ): RealisedRow<T>[] {
   const out: RealisedRow<T>[] = [];
   for (const t of trades) {
     const ladder = t.staged ? ladders.get(t.id) : undefined;
     if (ladder) {
-      const rows = splitStagedRow(t, ladder.legs, ladder.position);
+      const rows = splitStagedRow(t, ladder.legs, ladder.position, basis === "fifo" ? "fifo" : "average");
       if (rows.length > 0) {
         out.push(...rows);
         continue;
@@ -278,6 +306,33 @@ export function realisedRows<T extends RealisedParent>(
     if (!t.isOpen) {
       out.push({ ...t, fillLegId: null, entryLegId: null, realisedQty: t.sellQty ?? t.buyQty ?? 0 });
     }
+  }
+  return out;
+}
+
+/** One still-open FIFO tranche of a staged LONG ladder, for the tax surfaces' open lots. */
+export interface OpenFifoTranche {
+  legId: number;
+  tradeDate: string;
+  price: number;
+  openQty: number;
+}
+
+/**
+ * v4.9.0 D5 — the open tranches of every staged long ladder, keyed by parent
+ * id: under FIFO an open lot's cost is ITS tranche's price and its holding
+ * period runs from ITS date, not the parent's average and first buy date
+ * (100 @ 100 + 100 @ 200, 100 sold: the open 100 cost 200, not 150). Empty for
+ * a short or a ladder with nothing open; the caller then keeps the parent row.
+ */
+export function openFifoTranches(ladders: ReadonlyMap<number, LadderInput>): Map<number, OpenFifoTranche[]> {
+  const out = new Map<number, OpenFifoTranche[]>();
+  for (const [id, { position }] of ladders) {
+    if (position.direction !== "long") continue;
+    const open = position.openTranches
+      .filter((t) => t.openQty > 0)
+      .map((t) => ({ legId: t.legId, tradeDate: dayOf(t.tradeDate) ?? t.tradeDate, price: t.price, openQty: t.openQty }));
+    if (open.length > 0) out.set(id, open);
   }
   return out;
 }

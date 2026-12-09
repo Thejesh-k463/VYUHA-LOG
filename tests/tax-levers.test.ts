@@ -121,7 +121,7 @@ describe("sttSplit — the same rupee, two treatments", () => {
     const agg = parentAggregate(legs, "short");
     const parent = { ...t({ segment: "index_option", sttCtt: 10 }), ...agg, id: 9, symbol: "NIFTYSHORT", staged: true, netPnl: 0, chargesTotal: 0 };
     const ladders = new Map<number, LadderInput>([[9, { legs, position: summarise(legs, "short") }]]);
-    const rows = realisedRows([parent], ladders);
+    const rows = realisedRows([parent], ladders, "fifo");
     expect(rows.map((r) => [r.fillLegId, r.sellDate, r.realisedQty]), "the splitter's rows").toEqual([
       [3, "2026-05-01", 5],
       [3, "2026-05-05", 5],

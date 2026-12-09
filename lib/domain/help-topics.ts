@@ -65,7 +65,7 @@ export const HELP_TASKS: Record<string, HelpTask> = {
       "Move through rows with j and k, press Enter to expand one, and l to open the Sizing Lab.",
     ],
     watchOut:
-      "A row with no stop recorded is left out of heat and says so, rather than counted as risk-free. A stop is not an assured fill.",
+      "A row with no stop is left out of heat: some missing make it a lower bound, none at all shows —, never 0.00 %. A stop is not an assured fill.",
     related: ["/settings", "/risk", "/sizing-lab", "/equity"],
     screenshot: "live",
   },
@@ -99,7 +99,7 @@ export const HELP_TASKS: Record<string, HelpTask> = {
       "Check IV rank and premium kept per day of risk.",
     ],
     watchOut:
-      "IV rank is a percentile of your own recorded entries, not a market feed. Hedged versus unhedged is not a controlled experiment.",
+      "IV rank places an entry between the lowest and highest IV of your own recorded entries for that underlying, not a market feed. Hedged versus unhedged is not a controlled experiment.",
     related: ["/strategies", "/active", EXPIRY],
   },
   "/equity": {

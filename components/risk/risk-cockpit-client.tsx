@@ -29,6 +29,9 @@ import { toast } from "@/components/ui/toaster";
 import { RiskEditDialog } from "@/components/risk/risk-edit-dialog";
 import { ChevronDown, SlidersHorizontal, ShieldAlert, ShieldCheck, CircleX } from "lucide-react";
 
+/** LB-01: the tile's line when no position has a stop — the same sentence as the Live Desk's. */
+const openRiskNoStops = (n: number) => `0 of ${n} ${n === 1 ? "position has" : "positions have"} a stop, so open risk is not measured.`;
+
 const POSITION_EXPORT_COLS = [
   { key: "symbol", label: "Symbol" }, { key: "bucket", label: "Bucket" }, { key: "segment", label: "Segment" },
   { key: "side", label: "Side" }, { key: "qty", label: "Qty" }, { key: "entry", label: "Entry" },
@@ -81,6 +84,12 @@ export function RiskCockpitClient({
   // base factored back out.
   const initialRiskAmt = e.positions.reduce((s, p) => s + (p.initialRiskAmt ?? 0), 0);
   const openRiskAmt = e.positions.reduce((s, p) => s + (p.openRiskAmt ?? 0), 0);
+  // v4.9.0 W0 LB-01 (owner A8): judged BEFORE the capital branch — no stop on
+  // any position is "—", never 0.00 % / ₹0; some missing is a lower bound.
+  const openRiskShown =
+    e.openRiskPct === null
+      ? "—"
+      : `${capitalKnown ? `${e.openRiskPct.toFixed(2)}%` : inrCompact(openRiskAmt)}${e.openRiskLowerBound ? " (lower bound)" : ""}`;
   // DOM window only — every figure on this page is computed over `e.positions`
   // in full, above. Windowing the maths would change the numbers; this does not.
   const positionWindow = useRowWindow(e.positions);
@@ -190,16 +199,18 @@ export function RiskCockpitClient({
           />
           <Tile
             label="Open Risk @ SL"
-            value={capitalKnown ? `${e.openRiskPct.toFixed(2)}%` : inrCompact(openRiskAmt)}
+            value={openRiskShown}
             valueCls="text-warning"
             highlight
             detail={{
               title: "Open risk @ SL — what you lose from HERE",
               summary: "From current marks down to your effective stop (trailing SL wins over the original).",
               rows: [
-                capitalKnown
-                  ? { label: "Open risk @ stop", value: `${e.openRiskPct.toFixed(2)}%`, tone: "loss" as const, hint: "of bucket capital, if every stop hits" }
-                  : { label: "Open risk @ stop", value: inrCompact(openRiskAmt), tone: "loss" as const, hint: "₹, if every stop hits — % needs capital" },
+                e.openRiskPct === null
+                  ? { label: "Open risk @ stop", value: "—", tone: "loss" as const, hint: openRiskNoStops(e.count) }
+                  : capitalKnown
+                    ? { label: "Open risk @ stop", value: openRiskShown, tone: "loss" as const, hint: "of bucket capital, if every stop hits" }
+                    : { label: "Open risk @ stop", value: openRiskShown, tone: "loss" as const, hint: "₹, if every stop hits — % needs capital" },
                 capitalKnown
                   ? { label: "Initial risk (at entry)", value: `${e.initialRiskPct.toFixed(2)}%`, hint: "compare: lower now means profit is locked in" }
                   : { label: "Initial risk (at entry)", value: inrCompact(initialRiskAmt), hint: "compare: lower now means profit is locked in" },

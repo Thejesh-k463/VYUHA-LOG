@@ -292,13 +292,23 @@ describe("a fill that consumes two tranches takes the date from each and the bas
     ]);
   });
 
-  it("prices both rows at the moving average, NEVER at the tranche's own fill price", () => {
+  it("the P&L basis ('average') prices both rows at the moving average", () => {
     expect(rows.map((r) => r.buyValue), "100 x 15 and 50 x 15").toEqual([1500, 750]);
     expect(sum(rows.map((r) => r.buyValue!)), "= qty x avgCostAtExit").toBe(150 * 15);
-    // The wrong answer, spelled out so a future "fix" has to argue with it:
-    // 100 x 10 + 50 x 20 = 2000, which would report a 1,000 larger gain on the
-    // older lot and a 250 smaller one on the newer.
-    expect(sum(rows.map((r) => r.buyValue!))).not.toBe(100 * 10 + 50 * 20);
+  });
+
+  // v4.9.0 W0 D5 — owner ruling A4 (2026-12-09) supersedes DECISIONS 8500-8504:
+  // the TAX rows are FIFO (s.45(2A): "the cost of acquisition and the period of
+  // holding … on the basis of the first-in-first-out method"). This pin used to
+  // call 100 x 10 + 50 x 20 "the wrong answer"; on a tax row it is the right one.
+  it("the TAX basis ('fifo') prices each row at its own tranche: 100 x 10 and 50 x 20", () => {
+    const fifo = splitStagedRow(build(legs).parent, legs, summarise(legs, "long"), "fifo");
+    expect(fifo.map((r) => r.buyValue)).toEqual([1000, 1000]);
+    // gross = take x (exit − tranche price): 100 x 20 and 50 x 10.
+    expect(fifo.map((r) => r.grossPnl)).toEqual([2000, 500]);
+    // 2,500 against the average basis's 2,250: the 250 gap is what the still-open
+    // e2 tranche carries under each basis, and it closes when the ladder does.
+    expect(sum(fifo.map((r) => r.grossPnl!)) - sum(rows.map((r) => r.grossPnl!))).toBe(250);
   });
 });
 
@@ -396,20 +406,20 @@ describe("realisedRows: staged+ladder -> fills, flat closed -> the parent, flat 
 
   it("splits a staged ladder that is still OPEN — the fills are already booked", () => {
     const parent = { ...build(openLadder).parent, id: 3 };
-    const out = realisedRows([parent], laddersFor(3, openLadder));
+    const out = realisedRows([parent], laddersFor(3, openLadder), "average");
     expect(out.length, "one row per (fill x tranche), on an open parent").toBe(2);
     expect(out.every((r) => r.isOpen === false), "each row is a realised row").toBe(true);
   });
 
   it("splits a CLOSED ladder too — folding only the open ones would double count", () => {
     const parent = { ...build(CLOSED).parent, id: 3 };
-    const out = realisedRows([parent], laddersFor(3, CLOSED));
+    const out = realisedRows([parent], laddersFor(3, CLOSED), "average");
     expect(out.length).toBe(4);
     expect(out.map((r) => r.fillLegId), "never the parent row beside them").toEqual([3, 3, 5, 5]);
   });
 
   it("returns a flat CLOSED trade untouched, field for field", () => {
-    const [row] = realisedRows([flatClosed], new Map());
+    const [row] = realisedRows([flatClosed], new Map(), "average");
     const { fillLegId, entryLegId, realisedQty, ...rest } = row;
     expect(rest, "not re-derived, not re-rounded — the same row").toEqual(flatClosed);
     expect([fillLegId, entryLegId, realisedQty], "no legs behind it, and the whole sale").toEqual([null, null, 10]);
@@ -418,13 +428,13 @@ describe("realisedRows: staged+ladder -> fills, flat closed -> the parent, flat 
   it("returns NOTHING for a flat, partly sold trade", () => {
     // Design review item 17: it has no legs, so nothing says WHEN the sold part
     // was sold beyond the one sellDate the row states. It is not folded in.
-    expect(realisedRows([flatPartlySold], new Map())).toEqual([]);
+    expect(realisedRows([flatPartlySold], new Map(), "average")).toEqual([]);
   });
 
   it("falls back to the flat rule for a staged row with NO ladder", () => {
     const stagedClosedNoLegs = { ...flatClosed, id: 9, staged: true };
     const stagedOpenNoLegs = { ...flatPartlySold, id: 10, staged: true };
-    const out = realisedRows([stagedClosedNoLegs, stagedOpenNoLegs], new Map());
+    const out = realisedRows([stagedClosedNoLegs, stagedOpenNoLegs], new Map(), "average");
     expect(out.map((r) => r.id), "the closed one counts once; the open one not at all").toEqual([9]);
     expect([out[0].fillLegId, out[0].entryLegId]).toEqual([null, null]);
   });
@@ -434,13 +444,13 @@ describe("realisedRows: staged+ladder -> fills, flat closed -> the parent, flat 
     // staged row cannot vanish from a CLOSED book by having bad legs.
     const entriesOnly = ladder(entry(100, 10, "2025-04-10", 12));
     const closedButLegless = { ...flatClosed, id: 11, staged: true };
-    const out = realisedRows([closedButLegless], laddersFor(11, entriesOnly));
+    const out = realisedRows([closedButLegless], laddersFor(11, entriesOnly), "average");
     expect(out.map((r) => [r.id, r.fillLegId, r.netPnl])).toEqual([[11, null, 490]]);
   });
 
   it("keeps the input order, and the ladder's own execution order within a trade", () => {
     const staged = { ...build(CLOSED).parent, id: 3 };
-    const out = realisedRows([flatClosed, staged, flatPartlySold], laddersFor(3, CLOSED));
+    const out = realisedRows([flatClosed, staged, flatPartlySold], laddersFor(3, CLOSED), "average");
     expect(out.map((r) => [r.id, r.realisedQty])).toEqual([
       [7, 10], [3, 100], [3, 20], [3, 30], [3, 50],
     ]);
@@ -448,7 +458,7 @@ describe("realisedRows: staged+ladder -> fills, flat closed -> the parent, flat 
 
   it("counts a staged sale ONCE — the fills, or the parent, never both", () => {
     const staged = { ...build(CLOSED).parent, id: 3 };
-    const out = realisedRows([staged], laddersFor(3, CLOSED));
+    const out = realisedRows([staged], laddersFor(3, CLOSED), "average");
     expect(sum(out.map((r) => r.netPnl!)), "the parent's own 1058, split four ways").toBe(1058);
     expect(sum(out.map((r) => r.sellValue!)), "and its 3400 of sale consideration").toBe(3400);
   });

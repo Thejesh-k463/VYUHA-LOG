@@ -2,15 +2,35 @@
 //
 // Since FY2020-21, dividends are taxable in the shareholder's hands (no longer
 // exempt via DDT). Section 194: a company must deduct 10% TDS if the aggregate
-// dividend it pays a resident shareholder in a FY exceeds ₹5,000 — once that
-// aggregate crosses the threshold, TDS applies to the payment that crosses it
-// (this module taxes the full crossing payment, not just the excess — the
+// dividend it pays a resident individual in a FY exceeds the THRESHOLD of that
+// FY — once that aggregate crosses it, TDS applies to the payment that crosses
+// it (this module taxes the full crossing payment, not just the excess — the
 // common real-world convention, since payers estimate annual dividend up front
 // rather than prorating a single payment).
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-export const TDS_THRESHOLD = 5000; // ₹ aggregate per company per FY
+/**
+ * v4.9.0 W0 D4 (TX-05, audit M5) — the threshold is DATED, keyed by the FY's
+ * first year, newest first. Each row cites the text that set it:
+ *  - 2025-26 on: ₹10,000 — Finance Act 2025 s.57 ("five thousand rupees" →
+ *    "ten thousand rupees" in the first proviso to s.194, cl. (b)), in force
+ *    1 April 2025 by its s.1(2)(a); carried into the Income-tax Act 2025 from
+ *    tax year 2026-27 as s.393(3) Table Sl.10(f) ("does not exceed ₹10,000").
+ *  - before: ₹5,000 — the words FA 2025 replaced. (Before FY 2020-21 the DDT
+ *    regime applied; this module's figures for those years are unverified.)
+ */
+const TDS_THRESHOLDS: readonly { fromFyStart: number; threshold: number }[] = [
+  { fromFyStart: 2025, threshold: 10000 },
+  { fromFyStart: 0, threshold: 5000 },
+];
+
+/** The aggregate-per-company threshold in force for an FY label ("2025-26"). */
+export function tdsThresholdFor(fy: string): number {
+  const start = Number(fy.slice(0, 4));
+  return (TDS_THRESHOLDS.find((r) => start >= r.fromFyStart) ?? TDS_THRESHOLDS[TDS_THRESHOLDS.length - 1]).threshold;
+}
+
 export const TDS_RATE = 0.10;
 
 export interface DividendEvent {
@@ -36,12 +56,13 @@ export interface CompanyFyDividend {
 
 /**
  * Per-event TDS given the running total already received from this company
- * this FY (BEFORE this payment). Crossing the ₹5,000 aggregate triggers TDS
- * on the whole payment that crosses it, and on every payment after.
+ * this FY (BEFORE this payment). Crossing the FY's aggregate threshold
+ * (`tdsThresholdFor`) triggers TDS on the whole payment that crosses it, and on
+ * every payment after.
  */
-export function computeEventTds(cumulativeBefore: number, grossAmount: number): { tds: number; net: number } {
+export function computeEventTds(fy: string, cumulativeBefore: number, grossAmount: number): { tds: number; net: number } {
   const cumulativeAfter = cumulativeBefore + grossAmount;
-  if (cumulativeAfter <= TDS_THRESHOLD) return { tds: 0, net: r2(grossAmount) };
+  if (cumulativeAfter <= tdsThresholdFor(fy)) return { tds: 0, net: r2(grossAmount) };
   const tds = r2(grossAmount * TDS_RATE);
   return { tds, net: r2(grossAmount - tds) };
 }
@@ -60,7 +81,7 @@ export function annotateDividendTds(events: DividendEvent[]): DividendTdsEvent[]
     const sorted = [...g].sort((a, b) => a.date.localeCompare(b.date));
     let cumulative = 0;
     for (const e of sorted) {
-      const { tds, net } = computeEventTds(cumulative, e.grossAmount);
+      const { tds, net } = computeEventTds(e.fy, cumulative, e.grossAmount);
       out.push({ ...e, tds, net });
       cumulative += e.grossAmount;
     }

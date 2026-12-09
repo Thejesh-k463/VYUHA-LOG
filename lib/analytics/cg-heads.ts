@@ -537,13 +537,16 @@ function unitHead(assetClass: CgAssetClass, acquiredIso: string | null, transfer
   return {
     ...base,
     cell: "O-LT-c",
-    ratePct: null,
+    // v4.9.0 D6 — owner ruling A5 (2026-12-09) supersedes DECISIONS:8413. The
+    // captured Act DOES state the rate: s.197(1)(b) of the Income-tax Act 2025,
+    // as amended by the Finance Act 2026 — "income-tax calculated on such
+    // long-term capital gains at the rate of 12.5%" (incometaxindia consolidated
+    // text in _data/etf-tax-primary-sources-2026-09-15/). No exemption: s.197
+    // has none; the ₹1.25 L threshold is s.198's (the 112A successor) alone.
+    ratePct: 0.125,
     indexation: false,
     cap10NoIndexation: false,
-    reasons: [
-      "s.197 of the Income-tax Act, 2025 governs this transfer.",
-      "No rate for s.197 is in this release's primary-source set — it is left BLANK rather than carried over from the repealed Act.",
-    ],
+    reasons: ["s.197(1)(b) of the Income-tax Act, 2025: 12.5% WITHOUT indexation, and no exemption."],
   };
 }
 

@@ -545,7 +545,7 @@ export interface CusumResult {
  * starts after it. Null when n < 2·minBurnIn or σ0 = 0.
  *
  * With k = 0.5 and h = 4 the in-control run length of a one-sided CUSUM is
- * roughly 330 observations, so a stationary book monitored for a few hundred
+ * roughly 336 observations, so a stationary book monitored for a few hundred
  * trades can alarm by chance — the clinic reports an alarm as "a possible
  * shift, test it", never as an imperative.
  */

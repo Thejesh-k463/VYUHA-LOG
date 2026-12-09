@@ -112,6 +112,32 @@ describe("portfolioHeat", () => {
     expect(h.exposureP).toBe(50_000_000);
   });
 
+  // v4.9.0 W0 LB-01 (owner A8): an all-unstopped book is unmeasured, never 0.00 %.
+  it("an all-unstopped book has NO heat and NO open risk, with or without capital", () => {
+    for (const capital of [CAPITAL, null]) {
+      const h = portfolioHeat([row({ id: 1, riskAtStopP: null }), row({ id: 2, riskAtStopP: null })], capital, 60_000);
+      expect(h.heatPpm).toBeNull();
+      expect(h.openRiskP).toBeNull();
+      expect(h.basis).toBe("no-stops");
+      expect(h.stoppedRows).toBe(0);
+      expect(h.rowsCounted).toBe(2);
+      expect(h.overCeiling).toBeNull();
+    }
+  });
+
+  it("some rows unstopped: a LOWER BOUND, which can prove the ceiling crossed but never that it was not", () => {
+    const under = portfolioHeat([row({ id: 1 }), row({ id: 2, riskAtStopP: null })], CAPITAL, 60_000);
+    expect(under.basis).toBe("lower-bound");
+    expect(under.stoppedRows).toBe(1);
+    expect(under.heatPpm).toBe(10_000);
+    expect(under.overCeiling).toBeNull();
+    const over = portfolioHeat([row({ id: 1 }), row({ id: 2, riskAtStopP: null })], CAPITAL, 5_000);
+    expect(over.overCeiling).toBe(true);
+    const complete = portfolioHeat([row({ id: 1 })], CAPITAL, 60_000);
+    expect(complete.basis).toBe("complete");
+    expect(complete.overCeiling).toBe(false);
+  });
+
   it("an empty book has 0 heat against known capital, and null against none", () => {
     expect(portfolioHeat([], CAPITAL).heatPpm).toBe(0);
     expect(portfolioHeat([], null).heatPpm).toBeNull();
@@ -198,7 +224,7 @@ describe("the locked-in figure the heat strip prints", () => {
     expect(h.openRiskP, "the locked-in row must not shrink open risk").toBe(1_200_000);
     expect(h.heatPpm, "1.2% — 12,000 / 10,00,000, the winner netted nothing off it").toBe(12_000);
     // The two are opposite sides of the strip and are never one number.
-    expect(h.openRiskP - h.lockedInProfitP).not.toBe(h.openRiskP);
+    expect(h.openRiskP! - h.lockedInProfitP).not.toBe(h.openRiskP);
   });
 
   it("adds up across several locked-in rows and ignores rows with no stop", () => {

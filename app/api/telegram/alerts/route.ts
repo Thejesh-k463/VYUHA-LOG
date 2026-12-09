@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isSameOrigin } from "@/lib/security/same-origin";
 import { runTelegramAlerts } from "@/lib/jobs/telegram-alerts";
 
 export const runtime = "nodejs";
@@ -20,29 +21,6 @@ export const dynamic = "force-dynamic";
  * that is not the app's own — cross-origin — or is malformed gets a 4xx.
  */
 
-/** The desktop shell and the dev server; anything else must match the host. */
-const LOCAL_ORIGINS = /^(?:tauri\.localhost|localhost|127\.0\.0\.1|\[::1\]|::1)$/i;
-
-/**
- * Same-origin guard, the `app/api/live/stream/route.ts` `isSameOrigin` rule
- * (there is still no shared helper for route files — `app/api/atlas/origin.ts`
- * is the Atlas's own): DENY the known-cross-origin case rather than allow one
- * fixed origin, because a same-origin request may carry no `Origin` header.
- */
-function isSameOrigin(req: Request): boolean {
-  const site = req.headers.get("sec-fetch-site");
-  if (site && site !== "same-origin" && site !== "none") return false;
-  const origin = req.headers.get("origin");
-  if (!origin) return true;
-  try {
-    const url = new URL(origin);
-    const host = req.headers.get("host");
-    if (host && url.host.toLowerCase() === host.toLowerCase()) return true;
-    return LOCAL_ORIGINS.test(url.hostname);
-  } catch {
-    return false;
-  }
-}
 
 export async function POST(req: Request): Promise<Response> {
   if (!isSameOrigin(req)) {

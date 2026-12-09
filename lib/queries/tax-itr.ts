@@ -55,7 +55,9 @@ export const getTaxBase = cache((personParam?: string | null) => {
   // rule and the per-fill apportionment. `taxRows` and `cgTrades` below are
   // BOTH built from it, so the scaffold table and the set-off engine can never
   // read two different books.
-  const realisedTrades = getRealisedRows(trades);
+  // v4.9.0 D5 (owner ruling A4) — the TAX basis: a staged row's cost is its
+  // FIFO tranche's own price (s.45(2A)), not the moving average P&L uses.
+  const realisedTrades = getRealisedRows(trades, "fifo");
   // The closed parent rows. Since v4.6.0 W7 (D3) the /reports/tax FMV editor
   // no longer reads this: it lists the DISTINCT PARENTS behind
   // `realisedTrades` (so a partly-sold, still-open pre-2018 ladder is
@@ -86,6 +88,10 @@ export const getTaxBase = cache((personParam?: string | null) => {
     buyValue: r.investedAllotted,
     sellValue: (r.exitPrice ?? 0) * r.allottedQty,
     chargesTotal: r.charges,
+    // v4.9.0 D8 (TX-10) — the exit's STT, so the capital-gains buckets add it
+    // back (proviso to S.48) exactly as for a trade row. No breakdown → null,
+    // never 0. Moves an exited IPO's taxable gain by its STT (₹1 in the oracle).
+    sttCtt: r.chargeBreakdown?.sttCtt ?? null,
     isOpen: false,
   }));
 

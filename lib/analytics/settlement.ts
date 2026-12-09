@@ -54,8 +54,12 @@ export interface SettlementInput {
    * legs, and `null` when the book does not know it.
    *
    * For an option it judges moneyness (spot vs strike). For a future it is the
-   * DELIVERY price: the exchange settles a stock future at the underlying's
-   * cash close on expiry, not at the contract's own last traded price — so the
+   * DELIVERY price: the exchange settles a stock future on the UNDERLYING's
+   * cash-segment price on expiry, not at the contract's own last traded price
+   * (the exact reference is dated — `expirySettlementOn()` in
+   * lib/domain/market-calendar.ts: the CAS close 2026-08-03..2026-12-06, the
+   * 15:00–15:30 cash VWAP before and from 2026-12-07; the mark used here is an
+   * estimate of it either way) — so the
    * caller reads the same cash mark it reads for options, then the recorded
    * close, then the position's own side-aware entry (owner ruling C-1). This
    * doc used to say "futures price for futures", and the wave-2 caller followed

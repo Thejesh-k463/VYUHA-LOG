@@ -279,8 +279,8 @@ describe("the consent sheet and the privacy sheet agree about the feed", () => {
     // the bundled NSE holiday list makes the close mark refuse a holiday, so
     // the accepted "weekend only" sentence no longer described what the app
     // writes — docs/DECISIONS.md 2026-09-07, v4.2 wave). "5" (v4.7.0 C5):
-    // the Telegram alert check polls outside the Live Desk.
-    expect(OPENALGO_DISCLOSURE_VERSION).toBe("5");
+    // the Telegram alert check polls outside the Live Desk. "6" (v4.9.0 W0): the 2026-12-07 close times.
+    expect(OPENALGO_DISCLOSURE_VERSION).toBe("6");
   });
 });
 

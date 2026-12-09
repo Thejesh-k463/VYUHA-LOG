@@ -193,20 +193,23 @@ describe("each fill is taxed in the FY of its OWN exit date", () => {
     expect(fyRows.map((r) => r.fy), "TWO years — before this wave the whole aggregate sat in 2025-26 alone")
       .toEqual(["2024-25", "2025-26"]);
     const byFy = new Map(fyRows.map((r) => [r.fy, r.totalRealised]));
-    // 1500 − (x1's charges + e1's, which x1 consumed whole), and
-    // 2500 − (x2's charges + e2's). Both read out of `trade_legs`.
-    expect(byFy.get("2024-25")).toBe(r2(1500 - legCharges("exit", "2025-02-10") - legCharges("entry", "2024-06-10")));
-    expect(byFy.get("2025-26")).toBe(r2(2500 - legCharges("exit", "2025-06-16") - legCharges("entry", "2024-08-12")));
+    // v4.9.0 D5 (owner ruling A4) — the tax base is FIFO: x1 consumed e1 (100 @ 20)
+    // and x2 consumed e2 (100 @ 30), so each fill's gross is 100 x (40 − 20) =
+    // 2000 and 100 x (50 − 30) = 2000 (the average basis said 1500 / 2500).
+    // Less (x1's charges + e1's) and (x2's + e2's), read out of `trade_legs`.
+    expect(byFy.get("2024-25")).toBe(r2(2000 - legCharges("exit", "2025-02-10") - legCharges("entry", "2024-06-10")));
+    expect(byFy.get("2025-26")).toBe(r2(2000 - legCharges("exit", "2025-06-16") - legCharges("entry", "2024-08-12")));
     expect(sum([...byFy.values()]), "and together they are the parent's stored net")
       .toBe(parentRow().netPnl);
   });
 
   it("the ITR export states each fill ONCE, with the tranche's own acquisition date", () => {
     const rows = taxItr.getItrExportRows().filter((r) => r.scrip === SYMBOL);
-    expect(rows.map((r) => [r.acquired, r.sold, r.consideration, r.cost]), "cost = qty x the moving average at the exit")
+    // v4.9.0 D5 (A4): cost = qty x the consumed tranche's OWN price (FIFO), not the moving average.
+    expect(rows.map((r) => [r.acquired, r.sold, r.consideration, r.cost]), "cost = qty x the FIFO tranche's price")
       .toEqual([
-        ["2024-06-10", "2025-02-10", 4000, 2500],
-        ["2024-08-12", "2025-06-16", 5000, 2500],
+        ["2024-06-10", "2025-02-10", 4000, 2000],
+        ["2024-08-12", "2025-06-16", 5000, 3000],
       ]);
     expect(sum(rows.map((r) => r.consideration)), "the parent's whole sale, counted once").toBe(9000);
     expect(sum(rows.map((r) => r.cost)), "and its whole cost basis").toBe(5000);

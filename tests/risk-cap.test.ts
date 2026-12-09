@@ -326,6 +326,22 @@ describe("SL writers stamp 'set' ONLY when a stop is in the request", () => {
     await saveCaps({ "global:": 5000 });
     expect(row(id).riskAmount, "a planned stop never follows the cap").toBe(750);
   });
+
+  // v4.9.0 W0 LB-01 — the Positions tab's Add stops opens the existing Edit
+  // levels dialog, whose `changedFields` sends ONLY what changed: on an
+  // unstopped row that is `{ tradeId, originalSl }`. The planned stop is stored,
+  // R derives from it and `riskSource` becomes 'set' (DECISIONS 2026-12-09,
+  // "the v4.9.0 pre-wave"; route.ts:63-68).
+  it("Add stops: the dialog's minimal body { tradeId, originalSl } stores the PLANNED stop as 'set'", async () => {
+    const id = importTrade("INFY", { productHint: "delivery" }, true);
+    expect([row(id).slPlanned, row(id).riskSource]).toEqual([null, "cap"]);
+    const entry = row(id).avgBuyPrice;
+    const res = await positionsRisk.POST(jsonReq("/api/positions/risk", { tradeId: id, originalSl: entry - 4 }));
+    expect(res.status).toBe(200);
+    expect(row(id).slPlanned).toBe(entry - 4);
+    expect(row(id).trailingSl, "Add stops writes the planned stop, never a trail").toBeNull();
+    expect([row(id).riskAmount, row(id).riskSource]).toEqual([300, "set"]); // 75 × ₹4
+  });
 });
 
 // ── the other writers ────────────────────────────────────────────────────────

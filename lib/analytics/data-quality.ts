@@ -476,14 +476,16 @@ export function istDayOf(createdAt: string | null | undefined): string | null {
  * date a weekday is treated as a session but NOT VERIFIED — holidays unknown, so a
  * mark can be written on a day the exchange was shut. The fix is a calendar
  * refresh in the next release (the owner downloads next year's holiday list).
+ * v4.9.0 W0 (CR-04): it also says Telegram alerts pause — `alert-gate.ts` holds
+ * every alert on an unverified day (`calendar-unverified`).
  */
 export function calendarCoverageIssue(today: string): QualityIssue | null {
   const c = calendarCoverage(today);
   if (c.state === "ok" || c.state === "absent") return null;
   const detail =
     c.state === "expired"
-      ? `The bundled market calendar covers through ${c.coversThrough}. Later days are treated as ordinary weekday sessions — exchange holidays are not known, so the automatic close mark can be written on a day the market was shut. Update Vyuha to get the new holiday list.`
-      : `The bundled market calendar covers through ${c.coversThrough} (${c.daysLeft} day${c.daysLeft === 1 ? "" : "s"} left). After that, weekdays are treated as unverified sessions until an update brings the next year's exchange holidays.`;
+      ? `The bundled market calendar covers through ${c.coversThrough}. Later days are treated as ordinary weekday sessions — exchange holidays are not known, so the automatic close mark can be written on a day the market was shut, and Telegram alerts pause until an update brings the new holiday list.`
+      : `The bundled market calendar covers through ${c.coversThrough} (${c.daysLeft} day${c.daysLeft === 1 ? "" : "s"} left). After that, weekdays are treated as unverified sessions and Telegram alerts pause until an update brings the next year's exchange holidays.`;
   return { code: "calendar_coverage", severity: "warning", title: c.state === "expired" ? "Market calendar has run out" : "Market calendar runs out soon", detail, count: 1, href: "/instruments", ids: [] };
 }
 

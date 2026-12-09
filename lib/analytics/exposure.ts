@@ -79,7 +79,14 @@ export interface ExposureSummary {
    * position"). Counting an unstopped position as zero risk would be the least
    * honest option available, so the comment was the thing that was wrong.
    */
-  openRiskPct: number;
+  /**
+   * Σ openRiskPct over the positions that HAVE an open-risk figure. null when
+   * positions exist and none has one (v4.9.0 W0 LB-01, owner A8): 0.00 % there
+   * read "nothing at risk" about a book whose risk was never measured.
+   */
+  openRiskPct: number | null;
+  /** True when some — not all — positions lack an open-risk figure: openRiskPct is a LOWER BOUND. */
+  openRiskLowerBound: boolean;
   initialRiskPct: number;
   capitalAtRiskPct: number;
   unstoppedCount: number;
@@ -273,7 +280,11 @@ export function computeExposure(inputs: ExposureInput[], capital: number): Expos
     // only one tranche, so both stay correct.
     const tr = p.tranches && p.tranches.length > 0 ? p.tranches : null;
 
-    const openRiskAmt = tr
+    // v4.9.0 W0 seam B4b: a ladder with NO stopped tranche is UNMEASURED (null), exactly like the unstaged
+    // no-stop branch below and the Live Desk's "no-stops" basis (lib/live/heat.ts), never its whole value.
+    const openRiskAmt = tr && tr.every((t) => t.stop == null)
+      ? null
+      : tr
       ? tr.reduce(
           (acc, t) =>
             acc +
@@ -336,7 +347,9 @@ export function computeExposure(inputs: ExposureInput[], capital: number): Expos
   const unrealised = sum((p) => p.unrealised);
   const allocatedPct = r2(sum((p) => p.allocPct));
   const openPnlPct = r2(sum((p) => p.runningImpactPct));
-  const openRiskPct = r2(sum((p) => p.openRiskPct ?? 0));
+  const unmeasured = positions.filter((p) => p.openRiskAmt == null).length;
+  const openRiskPct = positions.length > 0 && unmeasured === positions.length ? null : r2(sum((p) => p.openRiskPct ?? 0));
+  const openRiskLowerBound = unmeasured > 0 && unmeasured < positions.length;
   const initialRiskPct = r2(sum((p) => p.initialRiskPct ?? 0));
   const capitalAtRiskPct = r2(sum((p) => p.capitalAtRiskPct));
   const unstoppedCount = positions.filter((p) => !p.hasStop).length;
@@ -354,6 +367,7 @@ export function computeExposure(inputs: ExposureInput[], capital: number): Expos
     allocatedPct,
     openPnlPct,
     openRiskPct,
+    openRiskLowerBound,
     initialRiskPct,
     capitalAtRiskPct,
     unstoppedCount,

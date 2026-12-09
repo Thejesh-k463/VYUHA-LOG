@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import { inter, jbMono, spaceGrotesk } from "./fonts/fonts";
 import "./globals.css";
 import { Sidebar } from "@/components/layout/sidebar";
 import { CommandPalette } from "@/components/system/command-palette";
@@ -30,20 +30,9 @@ import {
   type PanelStyle,
 } from "@/lib/domain/appearance";
 
-// C1 typography — self-hosted at build time (next/font), so the shipped app
-// stays fully offline. Inter carries the UI; JetBrains Mono carries every
-// number (wired to .tabular-nums/tables in globals.css) for the terminal look;
-// Space Grotesk (v3) carries page/panel titles and the wordmark via
-// --font-display. Only 600/700 are pulled — the display face is never used for
-// body copy, so the lighter weights would be dead bytes in the bundle.
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
-const jbMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jb", display: "swap" });
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  weight: ["600", "700"],
-  variable: "--font-space-grotesk",
-  display: "swap",
-});
+// C1 typography — Inter / JetBrains Mono / Space Grotesk, self-hosted from
+// committed woff2 files (app/fonts/fonts.ts, next/font/local; v4.9.0 IN-01), so
+// neither the build nor the shipped app touches the network.
 
 export const metadata: Metadata = {
   title: "Vyuha — Trade Journal",

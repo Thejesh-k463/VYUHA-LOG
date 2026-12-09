@@ -7,6 +7,7 @@ import { Meter } from "./meter";
 import { OptionLotCalc } from "./calculators";
 import { dailyLossStatus } from "@/lib/risk/calculators";
 import { inr } from "@/lib/format";
+import { todayIstIso } from "@/lib/domain/trading-day";
 import { SEGMENT_LABELS, type Segment } from "@/lib/domain/constants";
 import { OctagonAlert, ShieldCheck } from "lucide-react";
 
@@ -49,10 +50,14 @@ export function TargetActiveClient({
    */
   goalStrip?: React.ReactNode;
 }) {
-  // default to the worst-loss day (most relevant for a risk cockpit)
-  const worst = daily.reduce<DailySummary | null>((w, d) => (w == null || d.net < w.net ? d : w), null);
-  const [date, setDate] = React.useState(worst?.date ?? "");
-  const day = daily.find((d) => d.date === date) ?? worst ?? null;
+  // v4.9.0 W0 LB-04 (C9; 47 D1/D2): the page opens on TODAY (IST) — the day a
+  // daily stop is about — not the worst-loss day of the record. A day with no
+  // trades is a real day with a ₹0 net, offered in the list and never swapped
+  // for another day's figures.
+  const today = todayIstIso();
+  const [date, setDate] = React.useState(today);
+  const day = daily.find((d) => d.date === date) ?? null;
+  const todayListed = daily.some((d) => d.date === today);
 
   // No configured stop, no budget: there is nothing honest to divide the day's
   // loss by, so this page states the day net and says what is missing rather
@@ -68,7 +73,7 @@ export function TargetActiveClient({
         <div className="text-sm text-muted-foreground">
           Reviewing day:{" "}
           <Select value={date} onChange={(e) => setDate(e.target.value)} className="ml-1 inline-flex h-7 w-40">
-            {daily.length === 0 && <option value="">no dated days</option>}
+            {!todayListed && <option value={today}>{today} · today, no trades</option>}
             {daily.map((d) => <option key={d.date} value={d.date}>{d.date}</option>)}
           </Select>
         </div>
@@ -97,9 +102,10 @@ export function TargetActiveClient({
           <CardContent className="flex items-center gap-3 p-5">
             <OctagonAlert className="size-8 text-loss" />
             <div>
-              <div className="text-lg font-bold text-loss">STOP TRADING — daily loss limit hit</div>
+              {/* LB-04 (C9): a statement of what the record shows, not an order. */}
+              <div className="text-lg font-bold text-loss">Daily loss stop crossed · day net {inr(status.netToday)}</div>
               <div className="text-sm text-loss/80">
-                Day net {inr(status.netToday)} · crossed the ₹{status.limit.toLocaleString("en-IN")} aggregate stop.
+                The aggregate stop you set is ₹{status.limit.toLocaleString("en-IN")}.
               </div>
             </div>
           </CardContent>

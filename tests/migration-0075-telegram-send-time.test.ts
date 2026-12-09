@@ -42,11 +42,14 @@ describe("migration 0075 — telegram_send_time past the F&O close", () => {
     expect(fs.existsSync(MIGRATION)).toBe(true);
   });
 
-  it("a freshly seeded settings row gets 15:45 (the schema default drizzle writes), not the DDL's 15:35", () => {
+  // v4.9.0 W0 (migration 0082): the schema default moved on to 15:50 with the
+  // 2026-12-07 F&O close; this file keeps 0075's own SQL behaviour, and
+  // tests/migration-0082-telegram-send-time.test.ts pins the current default.
+  it("a freshly seeded settings row gets the schema default drizzle writes (15:50 since 0082), not the DDL's 15:35", () => {
     const ddlDefault = (t.sqlite.prepare("PRAGMA table_info(settings)").all() as { name: string; dflt_value: string | null }[])
       .find((c) => c.name === "telegram_send_time")?.dflt_value;
     expect(ddlDefault, "the DDL default is 0053's and is deliberately NOT rebuilt").toBe("'15:35'");
-    expect(sendTime()).toBe("15:45");
+    expect(sendTime()).toBe("15:50");
   });
 
   it("moves a row still at the old default, and only that row's value", () => {
@@ -69,7 +72,7 @@ describe("migration 0075 — telegram_send_time past the F&O close", () => {
   });
 
   it("the schema default, the backup machine-blank and the calendar-derived fallback are one value", () => {
-    expect(DEFAULT_SEND_TIME).toBe("15:45");
+    expect(DEFAULT_SEND_TIME).toBe("15:50"); // 0082 moved all three together
     expect(SETTINGS_MACHINE_BLANKS.telegramSendTime).toBe(DEFAULT_SEND_TIME);
   });
 });

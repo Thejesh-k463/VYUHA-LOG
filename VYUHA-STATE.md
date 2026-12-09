@@ -77,9 +77,10 @@ A trade journal for Indian retail traders — desktop or web, the trader chooses
 product with per-buyer licensing, a 7-day offline full-Pro trial, and a free tier that never
 holds a user's own record hostage.
 
-The product's differentiator is *honesty*: computed statutory charges land within **0.69%**
-of a real broker report across 92 rows (STT, exchange, SEBI, stamp, IPFT, GST, DP, pledge),
-brokerage explicitly excluded from the claim because it is not derivable from the file.
+The product's differentiator is *honesty*. The old "within 0.69%" charges claim is NOT reproduced (v4.9.0 W0 LB-14):
+on tests/fixtures/dhan-gtr-real.csv (92 rows) the engine's statutory charges excluding brokerage are ₹32,691.25 against
+the broker's ₹27,483.96, +18.9% (STT +21.9%, stamp +15.4%; exchange transaction charge and SEBI fee within ₹0.02) —
+pinned in tests/lb14-statutory-claim.test.ts; the copy now states exactly that.
 Reports return "—" rather than invent a denominator.
 
 Positioning, pricing and the launch sequence live in `docs/owner/MONETIZATION_PLAN.md`.

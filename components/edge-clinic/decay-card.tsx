@@ -61,9 +61,9 @@ export function decayCardModel(decay: EdgeDecay, provenance: RProvenanceCounts, 
   const diff = recent.meanR - usual.meanR;
   return {
     alarmed,
-    usualLabel: `USUAL · first ${usual.n} trades`,
+    usualLabel: `USUAL · first ${usual.n.toLocaleString("en-IN")} trades`,
     usualValue,
-    recentLabel: alarmed ? `RECENT · since trade ${recent.fromTrade}` : `RECENT · last ${recent.n} trades`,
+    recentLabel: alarmed ? `RECENT · since trade ${recent.fromTrade.toLocaleString("en-IN")}` : `RECENT · last ${recent.n.toLocaleString("en-IN")} trades`,
     recentValue,
     recentIsLoss: alarmed && diff < 0,
     chip: alarmed ? `${fmtR(diff)}${unit} a trade` : "no drop detected",
@@ -75,8 +75,8 @@ export function decayCardModel(decay: EdgeDecay, provenance: RProvenanceCounts, 
         ? `Each point is the average of ${window} trades in a row. These figures are P&L in units of your per-trade cap, not of the risk you took.`
         : `Each point is the average of ${window} trades in a row. R = profit as a multiple of what you risked.`,
     ariaLabel: alarmed
-      ? `Average of ${window} trades in a row, trade by trade. Usual ${usualValue} over the first ${usual.n} trades; recent ${recentValue} since trade ${recent.fromTrade}, where a possible drop was flagged.`
-      : `Average of ${window} trades in a row, trade by trade. Usual ${usualValue} over the first ${usual.n} trades; recent ${recentValue} over the last ${recent.n} trades; no drop detected.`,
+      ? `Average of ${window} trades in a row, trade by trade. Usual ${usualValue} over the first ${usual.n.toLocaleString("en-IN")} trades; recent ${recentValue} since trade ${recent.fromTrade.toLocaleString("en-IN")}, where a possible drop was flagged.`
+      : `Average of ${window} trades in a row, trade by trade. Usual ${usualValue} over the first ${usual.n.toLocaleString("en-IN")} trades; recent ${recentValue} over the last ${recent.n.toLocaleString("en-IN")} trades; no drop detected.`,
   };
 }
 

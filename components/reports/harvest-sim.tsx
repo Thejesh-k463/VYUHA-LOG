@@ -20,6 +20,7 @@ import {
   ltcgExemptionHeadroom,
   partialLot,
   type OpenLot,
+  type RealisedCgBuckets,
 } from "@/lib/analytics/harvest";
 import { LTCG_THRESHOLD_CAVEAT } from "@/lib/analytics/tax-levers";
 import { inr } from "@/lib/format";
@@ -28,16 +29,25 @@ import { EmptyState } from "@/components/ui/empty-state";
 
 const statusBadge = { offsets: "profit", partial: "warning", carry: "secondary" } as const;
 
+/** "Est. tax saved" — a null saving (slab-rate gain, two lawful targets, an
+ *  uncited rate) renders "—", never ₹0 (invariant 6). */
+function TaxSavedCard({ saved, sub }: { saved: number | null; sub: string }) {
+  if (saved == null) {
+    return <KpiCard label="Est. tax saved" value="—" valueClassName="text-muted-foreground" sub={`${sub} — not stated: see the Tax Summary`} />;
+  }
+  return <KpiCard label="Est. tax saved" valueNum={saved} format="inr0" valueClassName={saved > 0 ? "text-profit" : "text-muted-foreground"} sub={sub} />;
+}
+
 export function HarvestSim({
   lots,
-  realisedStcg,
-  realisedLtcg,
+  gains,
   today,
   fyEnd,
 }: {
   lots: OpenLot[];
-  realisedStcg: number;
-  realisedLtcg: number;
+  /** This FY's realised gains per bucket (v4.9.0 D1) — the saving and the
+   *  headroom read them separately. */
+  gains: RealisedCgBuckets;
   today: string;
   fyEnd: string;
 }) {
@@ -49,8 +59,8 @@ export function HarvestSim({
 
   // Whole-book figures — identical to what the server used to render.
   const full = useMemo(
-    () => computeHarvest(lots, realisedStcg, realisedLtcg, today, fyEnd),
-    [lots, realisedStcg, realisedLtcg, today, fyEnd],
+    () => computeHarvest(lots, gains, today, fyEnd),
+    [lots, gains, today, fyEnd],
   );
 
   const selectedLots = useMemo(
@@ -64,13 +74,14 @@ export function HarvestSim({
 
   // The same pure function, on only what the user ticked.
   const sim = useMemo(
-    () => computeHarvest(selectedLots, realisedStcg, realisedLtcg, today, fyEnd),
-    [selectedLots, realisedStcg, realisedLtcg, today, fyEnd],
+    () => computeHarvest(selectedLots, gains, today, fyEnd),
+    [selectedLots, gains, today, fyEnd],
   );
   const anySelected = selectedLots.length > 0;
   const simOffsets = sim.stclVsStcg + sim.stclVsLtcg + sim.ltclVsLtcg;
 
-  const headroom = ltcgExemptionHeadroom(realisedLtcg, full.rates.ltcgExemption);
+  // The exemption is s.112A's: an s.112 (gold/silver/international) gain never spends it.
+  const headroom = ltcgExemptionHeadroom(gains.ltcg112A, full.rates.ltcgExemption);
   const lossCandidates = full.candidates;
 
   const toggle = (id: number, checked: boolean) => {
@@ -93,10 +104,10 @@ export function HarvestSim({
     <>
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <KpiCard label="Realised STCG (FY)" valueNum={full.realisedStcg} format="inr0" valueClassName={full.realisedStcg >= 0 ? "text-profit" : "text-loss"} sub="short-term" />
-        <KpiCard label="Realised LTCG (FY)" valueNum={full.realisedLtcg} format="inr0" valueClassName={full.realisedLtcg >= 0 ? "text-profit" : "text-loss"} sub={`${inr(full.rates.ltcgExemption, { decimals: 0 })} exempt`} />
+        <KpiCard label="Realised LTCG (FY)" valueNum={full.realisedLtcg} format="inr0" valueClassName={full.realisedLtcg >= 0 ? "text-profit" : "text-loss"} sub={`${inr(full.rates.ltcgExemption, { decimals: 0 })} exempt (S.112A gains only)`} />
         <KpiCard label="LTCG exemption headroom" valueNum={headroom} format="inr0" valueClassName={headroom > 0 ? "text-profit" : "text-muted-foreground"} sub="upper bound — see the note below" />
         <KpiCard label="Harvestable loss" valueNum={full.stLoss + full.ltLoss} format="inr0" valueClassName="text-loss" sub={`ST ${inr(full.stLoss, { decimals: 0 })} · LT ${inr(full.ltLoss, { decimals: 0 })}`} />
-        <KpiCard label="Est. tax saved" valueNum={full.taxSaved} format="inr0" valueClassName={full.taxSaved > 0 ? "text-profit" : "text-muted-foreground"} sub="if every loss were harvested now" />
+        <TaxSavedCard saved={full.taxSaved} sub="if every loss were harvested now" />
         <KpiCard label="Carries forward" valueNum={full.carryForward} format="inr0" sub="beyond this year's gains" />
       </section>
       <p className="text-[0.6875rem] text-muted-foreground">{LTCG_THRESHOLD_CAVEAT}</p>
@@ -181,7 +192,7 @@ export function HarvestSim({
                   <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                     <KpiCard label="Selected loss" valueNum={sim.stLoss + sim.ltLoss} format="inr0" valueClassName="text-loss" sub={`ST ${inr(sim.stLoss, { decimals: 0 })} · LT ${inr(sim.ltLoss, { decimals: 0 })}`} />
                     <KpiCard label="Offsets gains now" valueNum={simOffsets} format="inr0" sub="against this FY's realised gains" />
-                    <KpiCard label="Est. tax saved" valueNum={sim.taxSaved} format="inr0" valueClassName={sim.taxSaved > 0 ? "text-profit" : "text-muted-foreground"} sub="on the ticked lots alone" />
+                    <TaxSavedCard saved={sim.taxSaved} sub="on the ticked lots alone" />
                     <KpiCard label="Carries forward" valueNum={sim.carryForward} format="inr0" sub="loss beyond offsettable gains" />
                   </div>
                 ) : (

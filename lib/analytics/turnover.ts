@@ -43,15 +43,19 @@
  *
  * ── THE TRAP — read this before "fixing" anything here ────────────────────
  *
- * Option premium was REMOVED from turnover in the 8th edition (2022) and
- * REINSTATED in the 9th (2023), then carried unchanged through the 10th (2025)
- * and the 11th (2026). The widely repeated "turnover is absolute profit only,
- * premium never counts" is the 2022 position and has been WRONG SINCE 2023.
+ * v4.9.0 W0 D7 (owner ruling A6, 2026-12-09) — the edition history that stood
+ * here ("premium REMOVED in the 8th edition (2022), REINSTATED in the 9th") was
+ * FALSE. The 2022 Guidance Note (para 5.14(b)(ii)) INCLUDES the premium, as the
+ * 2023 edition does. What changed is the PROVISO's wording: 2022 and 2023 say
+ * "the same should not be separately included" (read as the premium, which
+ * gives the broker basis), while the 2025 exposure draft and the 11th edition
+ * quoted above say "such net profit should not be separately included" (which
+ * gives |difference| + premium). Read 2026-11-20 from the 2022 PDF, Taxmann's
+ * quote of 2023 and the 2025 draft (25-AMBITION-RESEARCH/30-EXPERT-TAX-CHARGES.md).
  *
- * A web search still returns the superseded answer confidently, across several
- * otherwise reputable sources. It was checked here against the Guidance Note
- * PDFs themselves (9th, 10th and 11th editions) on 2026-08-31. If you are about
- * to remove the premium term, read the PDF first — not a blog.
+ * Which formula is right is NOT settled here: both figures stay on screen,
+ * labelled (owner ruling 2026-09-01), and the formula goes to a CA (A6). Do not
+ * remove the premium term, and do not call either figure "the" turnover.
  *
  * ── What this is NOT ──────────────────────────────────────────────────────
  *

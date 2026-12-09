@@ -91,16 +91,17 @@ describe("computeKpis states null, never a fabricated ratio", () => {
     // Cash is untouched, and profitFactor keeps its own rule.
     expect(k.netPnl).toBe(25262);
     expect(k.charges).toBe(46);
-    expect(k.profitFactor).toBe(0);
+    // v4.9.0 W0 LB-11 moved this pin: no winner and no loser is null, not a fabricated 0.
+    expect(k.profitFactor).toBeNull();
     expect(k.wins).toBe(0);
   });
 
-  it("an empty book: five nulls, no NaN, profitFactor 0", () => {
+  it("an empty book: six nulls, no NaN (profitFactor null since v4.9.0 W0 LB-11)", () => {
     const k = computeKpis([]);
     expect([k.winRate, k.expectancy, k.avgWin, k.avgLoss, k.chargePctOfGross]).toEqual([
       null, null, null, null, null,
     ]);
-    expect(k.profitFactor).toBe(0);
+    expect(k.profitFactor).toBeNull();
     expect(k.closedCount).toBe(0);
     expect(k.netPnl).toBe(0);
   });
@@ -289,7 +290,7 @@ describe("profit factor drill-down reproduces its number (D6)", () => {
     expect(winners.label).toBe("Total from winners (after charges)");
     expect(losers.label).toBe("Total from losers (after charges)");
     expect(Math.round((rupees(winners.value) / rupees(losers.value)) * 100) / 100).toBe(k.profitFactor);
-    expect(rows.find((r) => r.label === "Profit factor")!.value).toBe(k.profitFactor.toFixed(2));
+    expect(rows.find((r) => r.label === "Profit factor")!.value).toBe(k.profitFactor!.toFixed(2));
     expect(PROFIT_FACTOR_TITLE).toBe("Profit factor — winners ÷ losers, after charges");
     expect(METRIC_HELP.profitFactor.title).toMatch(/after charges/);
     expect(METRIC_HELP.profitFactor.meaning).toMatch(/after charges/);

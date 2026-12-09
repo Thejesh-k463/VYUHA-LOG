@@ -3,12 +3,12 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { getHarvestTrades } from "@/lib/queries/trades";
-import { getRealisedRows } from "@/lib/queries/realised-rows";
+import { getFifoBook } from "@/lib/queries/realised-rows";
 import { needsPersonChoice, resolveTaxScope } from "@/lib/queries/tax-scope";
 import { TaxPersonLine, TaxPersonPicker } from "@/components/reports/tax-person-scope";
 import { getMtmMap } from "@/lib/queries/mtm";
 import { getSettings } from "@/lib/queries/settings";
-import { daysBetween, fyWindowFor, type OpenLot } from "@/lib/analytics/harvest";
+import { daysBetween, fyWindowFor, openLotsOf, type OpenLot, type RealisedCgBuckets } from "@/lib/analytics/harvest";
 import { closedOnOrAfter, fyDateOf } from "@/lib/analytics/tax";
 import { classifyGain, fmvTotalOf, MTF_NOT_DEDUCTED_NOTE } from "@/lib/analytics/capital-gains";
 import { assetClassFor, heldMoreThanMonths, holdingMonthsFor } from "@/lib/analytics/cg-heads";
@@ -65,7 +65,9 @@ export default async function HarvestPage({
   // OPEN-LOT half below deliberately keeps reading `trades`, because an open
   // lot IS the parent row's still-open quantity (`buyQty - sellQty`).
   // lib/analytics/realised-rows.ts owns the realised rule.
-  const realised = getRealisedRows(trades);
+  // v4.9.0 D5 (owner ruling A4) — the TAX basis: a staged row's realised cost
+  // and every open lot are FIFO tranches, not the moving average P&L uses.
+  const { realised, openTranches } = getFifoBook(trades);
   const mtm = getMtmMap();
   const settings = getSettings();
   const fyStartMonth = settings?.fyStartMonth ?? 4;
@@ -75,19 +77,20 @@ export default async function HarvestPage({
   const daysToFyEnd = daysBetween(today, fyEnd);
 
   // Open equity-delivery lots with an unrealised mark.
-  const lots: OpenLot[] = trades
-    .filter((t) => t.isOpen && EQUITY_SEGMENTS.has(t.segment))
-    .map((t) => {
-      const qty = Math.max(t.buyQty - t.sellQty, 0) || t.buyQty;
-      const price = mtm.get(t.symbol.toUpperCase()) ?? t.closingPrice ?? t.avgBuyPrice;
-      // v4.5.0 — CALENDAR months, and the holding period the ASSET CLASS needs:
-      // 12 for a share or an equity-oriented unit, 36 for a listed non-EOF unit
-      // transferred 11-07-2014..22-07-2024. The 365-day line this replaces was
-      // wrong by up to two days for every lot and by two YEARS for a gold ETF.
+  // v4.9.0 D5 — a staged ladder's open quantity is one lot per FIFO tranche.
+  const lots: OpenLot[] = openLotsOf(
+    trades.filter((t) => t.isOpen && EQUITY_SEGMENTS.has(t.segment)),
+    openTranches,
+    (t) => mtm.get(t.symbol.toUpperCase()) ?? t.closingPrice ?? t.avgBuyPrice,
+    // v4.5.0 — CALENDAR months, and the holding period the ASSET CLASS needs:
+    // 12 for a share or an equity-oriented unit, 36 for a listed non-EOF unit
+    // transferred 11-07-2014..22-07-2024. The 365-day line this replaces was
+    // wrong by up to two days for every lot and by two YEARS for a gold ETF.
+    (t, acquiredOn) => {
       const assetClass = assetClassFor({ segment: t.segment, isin: t.isin, symbol: t.symbol });
-      const term = heldMoreThanMonths(t.buyDate, today, holdingMonthsFor(assetClass, today)) ? "LT" : "ST";
-      return { id: t.id, symbol: t.symbol, qty, entry: t.avgBuyPrice, mtm: price, term, unrealised: (price - t.avgBuyPrice) * qty };
-    });
+      return heldMoreThanMonths(acquiredOn, today, holdingMonthsFor(assetClass, today)) ? "LT" : "ST";
+    },
+  );
 
   // Realised capital gains booked this FY (closed equity, by holding period).
   // NET (post-charge) P&L — the basis /reports/tax states and taxByFy/
@@ -95,8 +98,9 @@ export default async function HarvestPage({
   // realised-gain figures across the two tax surfaces. classifyGain also
   // applies the 31-Jan-2018 grandfathering (capped-FMV cost basis), so a
   // pre-2018 lot reads the same on both pages.
-  let realisedStcg = 0;
-  let realisedLtcg = 0;
+  // v4.9.0 D1 — PER BUCKET: an s.112 (gold/silver/international) gain never
+  // spends the 112A exemption and is taxed at its own rate (audit B1/B2).
+  const gains: RealisedCgBuckets = { stcg111A: 0, stcgOther: 0, ltcg112A: 0, ltcg112: 0 };
   // Realised gain this FY whose head this journal cannot determine. It is
   // EXCLUDED from both figures above and stated separately — folding it into
   // either one would make the harvesting arithmetic confidently wrong.
@@ -121,10 +125,10 @@ export default async function HarvestPage({
       // lib/queries/tax-itr.ts uses, so both tax surfaces agree.
       fmv31Jan2018: fmvTotalOf(t),
     });
-    if (g?.bucket === "ltcg112A" || g?.bucket === "ltcg112") realisedLtcg += g.taxableGain;
-    else if (g?.bucket === "stcg111A" || g?.bucket === "stcgOther") realisedStcg += g.taxableGain;
-    else if (g?.bucket === "cgUndetermined") realisedUndetermined += g.taxableGain;
+    if (g?.bucket === "cgUndetermined") realisedUndetermined += g.taxableGain;
+    else if (g && g.bucket in gains) gains[g.bucket as keyof RealisedCgBuckets] += g.taxableGain;
   }
+  const realisedCg = gains.stcg111A + gains.stcgOther + gains.ltcg112A + gains.ltcg112;
 
   // ── Tax levers (v3.3.0) ────────────────────────────────────────────────
   // Everything here is (A): computable exactly from executed trades. Nothing
@@ -152,7 +156,7 @@ export default async function HarvestPage({
     else if (FNO_SEGMENTS.has(t.segment)) fnoBusiness += t.netPnl;
   }
   const setOff = setOffAsymmetry(
-    { fnoBusiness, speculative, capitalGains: realisedStcg + realisedLtcg },
+    { fnoBusiness, speculative, capitalGains: realisedCg },
     currentFy,
   );
 
@@ -185,8 +189,7 @@ export default async function HarvestPage({
             the props are all serializable (advance-tax-calc pattern). */}
         <HarvestSim
           lots={lots}
-          realisedStcg={realisedStcg}
-          realisedLtcg={realisedLtcg}
+          gains={gains}
           today={today}
           fyEnd={fyEnd}
         />

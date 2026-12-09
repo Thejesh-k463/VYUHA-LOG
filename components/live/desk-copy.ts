@@ -66,6 +66,12 @@ export const DESK_COPY = {
   heatTitle: "Portfolio heat",
   heatNoCapital: "Capital is not set, so heat has no denominator.",
   heatNoStop: (n: number) => `${n} of these rows carry no stop, and are excluded from heat.`,
+  // v4.9.0 W0 LB-01 (owner A8): an all-unstopped book is unmeasured — "—", never 0.00 %.
+  heatNoStops: (n: number) => `0 of ${n} ${n === 1 ? "position has" : "positions have"} a stop, so heat is not measured.`,
+  /** Tag beside a heat figure that leaves some rows out: the true figure is at least this. */
+  heatLowerBound: "lower bound",
+  addStops: "Add stops",
+  addStopsHint: "Opens Edit levels on the first position without a stop — enter the stop you planned at entry.",
   concentrationTitle: "Exposure by sector",
   concentrationEmpty: "This book has no exposure to divide.",
   rotationCaveat: "Current classification, not point-in-time.",

@@ -4,12 +4,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AdvanceTaxCalc } from "@/components/reports/advance-tax-calc";
 import { ChallanEditor, type ChallanEditorRow } from "@/components/reports/challan-editor";
 import { getHarvestTrades } from "@/lib/queries/trades";
-import { getRealisedRows } from "@/lib/queries/realised-rows";
+import { getFifoBook } from "@/lib/queries/realised-rows";
 import { getMtmMap } from "@/lib/queries/mtm";
 import { classifyGain, fmvTotalOf, MTF_NOT_DEDUCTED_NOTE } from "@/lib/analytics/capital-gains";
 import { assetClassFor, heldMoreThanMonths, holdingMonthsFor } from "@/lib/analytics/cg-heads";
 import { getSettings } from "@/lib/queries/settings";
-import { computeHarvest, type OpenLot } from "@/lib/analytics/harvest";
+import { computeHarvest, openLotsOf, type OpenLot, type RealisedCgBuckets } from "@/lib/analytics/harvest";
 import { computeAdvanceTax } from "@/lib/analytics/advance-tax";
 import { closedOnOrAfter, fyDateOf } from "@/lib/analytics/tax";
 import { section } from "@/lib/analytics/statute";
@@ -73,7 +73,8 @@ export default async function AdvanceTaxPage({
   // STAGED ladder, the parent row for every other closed trade. The open-lot
   // construction below still reads `trades` (an open lot is the parent row's
   // still-open quantity). lib/analytics/realised-rows.ts owns the rule.
-  const realised = getRealisedRows(trades);
+  // v4.9.0 D5 (owner ruling A4) — the TAX basis, byte-identical to /reports/harvest.
+  const { realised, openTranches } = getFifoBook(trades);
 
   // Realised net P&L booked this FY (closed, dated trades) — all segments,
   // because the calculator estimates TOTAL tax, not capital gains alone.
@@ -87,22 +88,22 @@ export default async function AdvanceTaxPage({
   // headline harvestable-loss figure matches that page to the rupee. Only the
   // total crosses over; lot-level detail stays on /reports/harvest.
   const mtm = getMtmMap();
-  const lots: OpenLot[] = trades
-    .filter((t) => t.isOpen && EQUITY_SEGMENTS.has(t.segment))
-    .map((t) => {
-      const qty = Math.max(t.buyQty - t.sellQty, 0) || t.buyQty;
-      const price = mtm.get(t.symbol.toUpperCase()) ?? t.closingPrice ?? t.avgBuyPrice;
-      // v4.5.0 — calendar months, and the class-aware holding period. Kept
-      // byte-identical to /reports/harvest so the two pages cannot disagree.
+  // v4.5.0 — calendar months, and the class-aware holding period; v4.9.0 D5 —
+  // FIFO tranches. Kept byte-identical to /reports/harvest (one helper).
+  const lots: OpenLot[] = openLotsOf(
+    trades.filter((t) => t.isOpen && EQUITY_SEGMENTS.has(t.segment)),
+    openTranches,
+    (t) => mtm.get(t.symbol.toUpperCase()) ?? t.closingPrice ?? t.avgBuyPrice,
+    (t, acquiredOn) => {
       const assetClass = assetClassFor({ segment: t.segment, isin: t.isin, symbol: t.symbol });
-      const term = heldMoreThanMonths(t.buyDate, today, holdingMonthsFor(assetClass, today)) ? "LT" : "ST";
-      return { id: t.id, symbol: t.symbol, qty, entry: t.avgBuyPrice, mtm: price, term, unrealised: (price - t.avgBuyPrice) * qty };
-    });
+      return heldMoreThanMonths(acquiredOn, today, holdingMonthsFor(assetClass, today)) ? "LT" : "ST";
+    },
+  );
 
   // classifyGain keeps this loop identical to /reports/harvest — including
   // the 31-Jan-2018 grandfathering path — so the two pages state one figure.
-  let realisedStcg = 0;
-  let realisedLtcg = 0;
+  // v4.9.0 D1 — per bucket, byte-identical to /reports/harvest.
+  const gains: RealisedCgBuckets = { stcg111A: 0, stcgOther: 0, ltcg112A: 0, ltcg112: 0 };
   /** Realised this FY with NO determinable head — excluded from both, stated. */
   let realisedUndetermined = 0;
   for (const t of realised) {
@@ -124,12 +125,11 @@ export default async function AdvanceTaxPage({
       // scaling as tax-itr.ts and /reports/harvest.
       fmv31Jan2018: fmvTotalOf(t),
     });
-    if (g?.bucket === "ltcg112A" || g?.bucket === "ltcg112") realisedLtcg += g.taxableGain;
-    else if (g?.bucket === "stcg111A" || g?.bucket === "stcgOther") realisedStcg += g.taxableGain;
-    else if (g?.bucket === "cgUndetermined") realisedUndetermined += g.taxableGain;
+    if (g?.bucket === "cgUndetermined") realisedUndetermined += g.taxableGain;
+    else if (g && g.bucket in gains) gains[g.bucket as keyof RealisedCgBuckets] += g.taxableGain;
   }
 
-  const harvest = computeHarvest(lots, realisedStcg, realisedLtcg, today, fyEnd);
+  const harvest = computeHarvest(lots, gains, today, fyEnd);
   const harvestableLoss = harvest.stLoss + harvest.ltLoss;
 
   // ── Challan ledger (v3.7, WS4) ───────────────────────────────────────────

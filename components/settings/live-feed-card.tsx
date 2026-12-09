@@ -48,8 +48,11 @@ export const LIVE_FEED_COPY = {
    * session dies daily and has to be signed in again. It still names no
    * broker (every broker in India behaves this way) and still blames nobody.
    */
+  // v4.9.0 W0 LB-10 (owner Q24 wish, C-8): the rule now HAS its citation — NSE
+  // circular NSE/INVG/67858 (5 May 2025), Annexure A.8, verbatim below (research
+  // R9/R10, 23-BROKERS-OPENALGO-2026-09-25), so the sentence names it.
   dailyReauth:
-    "Your broker's API session expires every day and has to be signed in again; that is the broker's rule, not Vyuha's.",
+    "Your broker's API session expires every day and has to be signed in again — NSE's rule for API access (circular NSE/INVG/67858, 5 May 2025: \"All API sessions shall be compulsorily logged out every day\"), not Vyuha's.",
   /** The once-a-day prompt (owner answer Q24). Twenty seconds is the honest
    *  measure of the OpenAlgo flow: open the bridge, sign in, come back. */
   connect: "Connect your feed — 20 seconds",

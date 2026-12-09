@@ -13,6 +13,12 @@ const nextConfig: NextConfig = {
   // crawler would sit on the stub. Both layers derive from lib/domain/hubs.ts.
   // `permanent: false` → 307, never 308: 4.7.0 re-maps the Edge Clinic's
   // default tab and a browser-cached 308 would outlive that.
+  // v4.9.0 W0 SE-02: nosniff on every response, so no served body is ever
+  // re-interpreted as script/HTML by content sniffing. No CSP here — that is
+  // SE-07 (v5.0.0); the attachment route sets its own sandbox CSP.
+  async headers() {
+    return [{ source: "/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }] }];
+  },
   async redirects() {
     return HUBS.flatMap((hub) =>
       hub.tabs.map((tab) => ({ source: tab.legacyHref, destination: hubTabHref(hub, tab.id), permanent: false })),

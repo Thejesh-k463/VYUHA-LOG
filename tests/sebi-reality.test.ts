@@ -40,8 +40,10 @@ describe("computeFnoReality", () => {
     expect(r.profitable).toBe(false);
     expect(r.netPnl).toBe(-6000);
     expect(r.biggestLoss).toBe(-8000);
-    expect(r.verdict).toMatch(/91\.1%/);
+    // v4.9.0 W0 LB-03 (A10) moved this pin: FY26's 87.7 %, and a DESCRIPTIVE verdict.
+    expect(r.verdict).toMatch(/87\.7%/);
     expect(r.verdict).toMatch(/net negative/i);
+    expect(r.verdict).not.toMatch(/\b(cut|demand|step back|protect)\b/i);
   });
 
   it("recognises a profitable minority and computes profit factor", () => {
@@ -55,6 +57,7 @@ describe("computeFnoReality", () => {
     // gross win 16000 ÷ |loss| 4000 = 4
     expect(r.profitFactor).toBe(4);
     expect(r.verdict).toMatch(/minority/i);
+    expect(r.verdict).not.toMatch(/\b(cut|demand|step back|protect)\b/i);
   });
 
   it("reports charge drag relative to gross", () => {

@@ -272,7 +272,7 @@ export interface IvRankRow {
   id: number;
   symbol: string;
   entryIv: number;
-  /** 0–100 percentile within THIS underlying's own recorded entry IVs. */
+  /** 0–100 rank: where the entry sits between the lowest (0) and highest (100) entry IV recorded for THIS underlying. */
   ivRank: number | null;
   netPnl: number;
 }
@@ -291,7 +291,7 @@ export interface IvRankReport {
  * Where each entry sat within the IV this book has actually observed for that
  * underlying.
  *
- * Vyuha has no IV history feed, so "rank" here means a percentile among the
+ * Vyuha has no IV history feed, so "rank" here means where an entry sits between the lowest and highest of the
  * user's OWN recorded entry IVs for the same symbol — nothing more. An
  * underlying with fewer than MIN_IV_OBSERVATIONS entries is listed as
  * insufficient rather than ranked against three numbers.
@@ -321,7 +321,7 @@ export function ivRankReport(trades: SellerTrade[]): IvRankReport {
     const hi = ivs[ivs.length - 1];
     for (const t of ts) {
       // A flat history has no spread to rank within — say so instead of
-      // reporting everything as the 0th or 100th percentile.
+      // reporting everything at rank 0 or 100.
       const rank = hi > lo ? r2(((t.entryIv! - lo) / (hi - lo)) * 100) : null;
       rows.push({ id: t.id, symbol: t.symbol, entryIv: t.entryIv!, ivRank: rank, netPnl: t.netPnl });
     }
@@ -344,7 +344,7 @@ export function ivRankReport(trades: SellerTrade[]): IvRankReport {
     cheapHalf: half(cheap),
     comparable: rich.length >= MIN_SAMPLE && cheap.length >= MIN_SAMPLE,
     note:
-      "Rank is a percentile within this journal's own recorded entry IVs for the same underlying — not a market IV-rank feed. It moves as you record more trades.",
+      "Rank places each entry between the lowest (0) and highest (100) entry IV this journal has recorded for the same underlying — not a percentile, and not a market IV-rank feed. It moves as you record more trades.",
   };
 }
 

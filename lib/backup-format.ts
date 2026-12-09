@@ -182,8 +182,9 @@ export const SETTINGS_MACHINE_BLANKS: Readonly<Record<string, unknown>> = {
   // off; the send time blanks to its column default, not null.
   telegramEnabled: false,
   autoPullEnabled: false,
-  // '15:45' since v4.6.0 (migration 0075) — the schema default, past the F&O close.
-  telegramSendTime: "15:45",
+  // The schema default, past the F&O close: '15:45' from v4.6.0 (migration 0075),
+  // '15:50' from v4.9.0 (migration 0082, F&O to 15:45 since 2026-12-07).
+  telegramSendTime: "15:50",
   // v4.7.0 C5 (migration 0080): the alerts toggle is NOT NULL — a gate, so off.
   telegramAlertsEnabled: false,
 };

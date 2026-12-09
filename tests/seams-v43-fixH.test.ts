@@ -525,7 +525,8 @@ describe("H2 · an all-unpriced closed book: the null crosses computeKpis → to
     expect([k.winRate, k.expectancy, k.avgWin, k.avgLoss, k.chargePctOfGross], "an all-unpriced closed book states no rate").toEqual([
       null, null, null, null, 0.27,
     ]);
-    expect([k.closedCount, k.unpricedCount, k.netPnl, k.profitFactor], "…while the cash is real and profitFactor is out of the ruling").toEqual([2, 2, 2992, 0]);
+    // v4.9.0 W0 LB-11 moved the last value: no priced winner or loser → profitFactor null, not 0.
+    expect([k.closedCount, k.unpricedCount, k.netPnl, k.profitFactor], "…while the cash is real and profitFactor has no arm to divide").toEqual([2, 2, 2992, null]);
 
     // THE WIRE — the two licences, from the one producer.
     const pro = lensEdge.toLensRow(k, true);

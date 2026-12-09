@@ -533,6 +533,9 @@ describe("computeTaxTimeline — seeded pre-journal carry-forward lots", () => {
         taxDueBlankReasons: [],
         newCarryForward: [{ bucket: "stcl", fyIncurred: "2025-26", amount: 10000 }],
         usedCarryForward: [],
+        // v4.9.0 D2 — the shape gained the set-off alternatives (empty: no fork).
+        taxDueAlternatives: [],
+        carryForwardBlankReason: null,
       },
       {
         fy: "2026-27",
@@ -546,6 +549,8 @@ describe("computeTaxTimeline — seeded pre-journal carry-forward lots", () => {
         taxDueBlankReasons: [],
         newCarryForward: [],
         usedCarryForward: [{ bucket: "stcl", fyIncurred: "2025-26", amount: 10000 }],
+        taxDueAlternatives: [],
+        carryForwardBlankReason: null,
       },
     ]);
   });

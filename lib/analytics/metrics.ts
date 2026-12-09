@@ -79,9 +79,10 @@ export interface Kpis {
   losses: number;
   /** 0..1; null when no closed trade could be priced. */
   winRate: number | null;
-  /** NOT in the null family — its own Infinity (no losers) / 0 (nothing) rule.
+  /** Its own Infinity (winners, no loser) rule; null when BOTH arms are empty
+   *  (v4.9.0 W0 LB-11, invariant 6 — it was a fabricated 0).
    *  Always r2(winnersNet ÷ |losersNet|) when there is a loser — by construction. */
-  profitFactor: number;
+  profitFactor: number | null;
   /**
    * Σ net P&L of the PRICED winners / losers — after charges, after the
    * `edgeMeasurable` filter: exactly the two sums `profitFactor` divides, so a
@@ -138,6 +139,24 @@ export function closedSorted<T extends AnalyticsTrade>(trades: T[]): T[] {
         (a.exitTime ?? "").localeCompare(b.exitTime ?? "") ||
         (a.id ?? 0) - (b.id ?? 0),
     );
+}
+
+/**
+ * v4.9.0 W0 LB-06 (report 4.8.1 #8; 47 D3): how the charges line reads. A share
+ * OF a gross LOSS is not a share of anything ("380 % of gross"), so a gross loss
+ * states both rupee figures instead; gross exactly 0 has no denominator at all.
+ * `chargePctOfGross` itself is unchanged here: `lib/intelligence/rules/group.ts`
+ * reads it too, and moving it is routed to that file's owner.
+ */
+export type ChargeShare =
+  | { kind: "pct"; pct: number }
+  | { kind: "gross-loss"; charges: number; grossLoss: number }
+  | { kind: "gross-zero" };
+
+export function chargeShare(k: Pick<Kpis, "grossPnl" | "charges" | "chargePctOfGross">): ChargeShare {
+  if (k.grossPnl < 0) return { kind: "gross-loss", charges: k.charges, grossLoss: Math.abs(k.grossPnl) };
+  if (k.grossPnl === 0 || k.chargePctOfGross == null) return { kind: "gross-zero" };
+  return { kind: "pct", pct: k.chargePctOfGross };
 }
 
 export function computeKpis(trades: AnalyticsTrade[]): Kpis {
@@ -216,7 +235,7 @@ export function computeKpis(trades: AnalyticsTrade[]): Kpis {
     wins,
     losses,
     winRate: pricedCount ? wins / pricedCount : null,
-    profitFactor: losersNet !== 0 ? r2(winnersNet / Math.abs(losersNet)) : winnersNet > 0 ? Infinity : 0,
+    profitFactor: losersNet !== 0 ? r2(winnersNet / Math.abs(losersNet)) : winnersNet > 0 ? Infinity : null,
     winnersNet,
     losersNet,
     expectancy: pricedCount ? r2(pricedNetPnl / pricedCount) : null,

@@ -328,11 +328,13 @@ export const METRIC_HELP = {
     meaning:
       "How much you made or lost against the risk you planned to take on each trade — this is THE R figure on the card (Expectancy beside it is rupees, not R). R = net P&L ÷ the risk planned at entry.",
     formula:
-      "Sum of per-trade R ÷ count of trades with R recorded; a trade only earns an R when a stop-loss captured its planned risk.",
+      // v4.9.0 W0 LB-07: the population is every trade WITH an R — a stop, a typed
+      // risk, or the default per-trade cap (riskSource 'cap', lib/analytics/metrics.ts).
+      "Sum of per-trade R ÷ count of trades with an R. A trade carries an R from its stop-loss, a risk you typed, or the default per-trade cap, where that set the row's risk; the dashboard's Avg R popup says how many came from the cap.",
     healthyRange:
       "Above zero your average trade returned more than the risk it was planned with — arithmetic in R, not a target. A common Indian sizing rule puts that risk near 1% of capital a trade, ₹1,000 per lakh (@yashstocks, 2021). Commonly read with the sample line beside it, since it depends on how many trades carry a real stop rather than the default cap.",
     caveat:
-      "Only trades with a recorded SL participate, so a thin R sample can misrepresent the book — the dashboard's Avg R popup shows the sample size.",
+      "Trades with no R at all are left out, and an R from the default cap measures your cap, not a risk you planned — so a thin or cap-heavy sample can misrepresent the book. The dashboard's Avg R popup shows the sample and where its R came from.",
     whatToDo:
       "Traders historically record stops on every entry precisely so this number stops being a sample and becomes the book.",
   },
@@ -551,7 +553,9 @@ export const METRIC_HELP = {
   processPlanned: {
     title: "Planned — a stop or target recorded",
     meaning:
-      "The share of closed trades in the window that carry a stop-loss or a target written down before or at entry.",
+      // v4.9.0 W0 LB-08: process-score.ts:118 reads only that a level EXISTS; when
+      // it was written is not recorded until FE-01 stores the timestamp.
+      "The share of closed trades in the window that carry a stop-loss or a target on the record. Vyuha does not yet record when a level was written, so a level added after entry counts too.",
     formula:
       "Closed trades carrying a planned SL or a planned target, divided by every closed trade in the window. Either field alone counts, and a trade with both counts once.",
     healthyRange:

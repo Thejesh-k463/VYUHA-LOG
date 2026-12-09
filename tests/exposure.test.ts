@@ -79,6 +79,28 @@ describe("computeExposure", () => {
   });
 });
 
+// v4.9.0 W0 LB-01 (owner A8): /risk's "Open Risk @ SL" never prints 0.00 % on an unstopped book.
+describe("computeExposure — open risk on a book without stops", () => {
+  it("no position has a stop: openRiskPct is null with capital AND without (never 0)", () => {
+    for (const cap of [1_000_000, 0]) {
+      const e = computeExposure([pos({ qty: 100, entry: 100, mtm: 110 }), pos({ qty: 10, entry: 50, mtm: 40 })], cap);
+      expect(e.openRiskPct).toBeNull();
+      expect(e.openRiskLowerBound).toBe(false);
+      expect(e.unstoppedCount).toBe(2);
+    }
+  });
+
+  it("some positions have a stop: the sum is a LOWER BOUND, flagged", () => {
+    const e = computeExposure([pos({ qty: 100, entry: 100, mtm: 110, originalSl: 95 }), pos({ qty: 10, entry: 50, mtm: 40 })], 1_000_000);
+    expect(e.openRiskPct).toBeGreaterThan(0);
+    expect(e.openRiskLowerBound).toBe(true);
+  });
+
+  it("an empty book stays 0, not null — nothing is open", () => {
+    expect(computeExposure([], 1_000_000).openRiskPct).toBe(0);
+  });
+});
+
 describe("computeExposure — short (sell-to-open) positions", () => {
   const capital = 1_000_000;
   // A written (sold) option: entry = premium collected @ 100, SL @ 130 (above

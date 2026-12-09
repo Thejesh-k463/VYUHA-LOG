@@ -33,7 +33,8 @@ export interface SessionReview {
   coverage: string | null;
   maxTradesBreached: boolean;
   maxLossBreached: boolean;
-  adherencePct: number;
+  /** null when the plan states nothing measurable (v4.9.0 W0 LB-05) — never a free 100. */
+  adherencePct: number | null;
   findings: string[];
 }
 
@@ -66,7 +67,12 @@ export function reviewSession(plan: SessionPlanInput, trades: SessionTradeInput[
   const maxTradesBreached = plan.maxTrades != null && actual.length > plan.maxTrades;
   const maxLossBreached = plan.maxLoss != null && netPnl < -Math.abs(plan.maxLoss);
   const checks = [offPlanSymbols.length === 0, offPlanPlaybooks === 0, afterCutoff === 0, !maxTradesBreached, !maxLossBreached];
-  const adherencePct = Math.round(checks.filter(Boolean).length / checks.length * 100);
+  // v4.9.0 W0 LB-05 (L-3/U5): a plan with nothing measurable — no watchlist, no
+  // playbook, no cutoff, no trade cap, no loss budget — is not 100 % adherence;
+  // there is nothing to adhere to, so the score is null and the screen shows "—".
+  const measurable =
+    allowedSymbols.size > 0 || allowedPlaybooks.size > 0 || !!plan.cutoffTime || plan.maxTrades != null || plan.maxLoss != null;
+  const adherencePct = measurable ? Math.round(checks.filter(Boolean).length / checks.length * 100) : null;
   const findings: string[] = [];
   if (offPlanSymbols.length) findings.push(`${offPlanSymbols.join(", ")} traded outside the watchlist.`);
   if (offPlanPlaybooks) findings.push(`${offPlanPlaybooks} trade${offPlanPlaybooks === 1 ? "" : "s"} used an unplanned or untagged playbook.`);

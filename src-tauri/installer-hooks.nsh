@@ -90,7 +90,9 @@
 ; plain words what lives in the folder and that a copy is being made — Cancel
 ; ends the uninstall with nothing touched — and (3) copies the raw database
 ; files (*.sqlite plus any -wal/-shm/-journal sibling), the sidecar's own
-; backups\ folder of pre-migration snapshots, and attachments\ to
+; backups\ folder of pre-migration snapshots, attachments\, and vault.key —
+; without which the encrypted licence key in the copy cannot be read (v4.9.0
+; W0 SE-04; restore BOTH files, same Windows user, same PC) — to
 ; $DOCUMENTS\Vyuha-backup-<yyyy-mm-dd>\ (the user's Documents folder). The
 ; copy is made even when the checkbox is left unticked: it is cheap, and the
 ; alternative is trusting that a label which never says "journal" was read.
@@ -147,7 +149,7 @@
         StrCpy $8 "You ticked 'Delete the application data', so that folder will be ERASED once the copy is made."
       ${EndIf}
       ; OK jumps past the two cancel instructions (SetErrorLevel + Quit).
-      MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "Your journal database and your licence key live in:$\r$\n$APPDATA\${BUNDLEID}$\r$\n$\r$\n$8$\r$\n$\r$\nBefore anything is removed, Vyuha will copy the journal database (vyuha.sqlite) and your attachments to:$\r$\n$7$\r$\n$\r$\nOK continues the uninstall. Cancel keeps everything exactly as it is." /SD IDOK IDOK +3
+      MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "Your journal database and your licence key live in:$\r$\n$APPDATA\${BUNDLEID}$\r$\n$\r$\n$8$\r$\n$\r$\nBefore anything is removed, Vyuha will copy the journal database (vyuha.sqlite), the key that unlocks your licence (vault.key) and your attachments to:$\r$\n$7$\r$\n$\r$\nOK continues the uninstall. Cancel keeps everything exactly as it is." /SD IDOK IDOK +3
       SetErrorLevel 1
       Quit
       CreateDirectory "$7"
@@ -180,6 +182,23 @@
         CopyFiles /SILENT "$APPDATA\${BUNDLEID}\attachments\*.*" "$7\attachments"
         ${If} ${Errors}
           StrCpy $9 "the attachments could not be copied"
+        ${EndIf}
+      ${EndIf}
+      ; v4.9.0 W0 SE-04: the vault key. settings.license_key (and every other
+      ; secret) is vault CIPHERTEXT since 2026-08-12, sealed by vault.key beside
+      ; the database; a reinstall mints a NEW key, so a journal copied back
+      ; without THIS file can never decrypt the licence. The key is useless off
+      ; this machine (DPAPI CurrentUser, or scrypt over the machine id —
+      ; lib/vault.ts). Gated on the file: a pre-vault install has none, and a
+      ; missing key must never block the uninstall.
+      ${If} ${FileExists} "$APPDATA\${BUNDLEID}\vault.key"
+        ClearErrors
+        CopyFiles /SILENT "$APPDATA\${BUNDLEID}\vault.key" "$7"
+        ${If} ${Errors}
+          StrCpy $9 "the vault key (vault.key) could not be copied"
+        ${EndIf}
+        ${IfNot} ${FileExists} "$7\vault.key"
+          StrCpy $9 "the vault key (vault.key) did not arrive in the copy"
         ${EndIf}
       ${EndIf}
       ; The flag is the only signal CopyFiles gives and it is easy to lose, so

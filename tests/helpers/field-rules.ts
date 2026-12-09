@@ -58,7 +58,8 @@ export type RuleId =
   | "fmv-per-share"
   | "intra-range-split"
   | "tradingsymbol-pairing"
-  | "exec-bill-writer";
+  | "exec-bill-writer"
+  | "exemption-112a";
 
 export interface FieldRule {
   id: RuleId;
@@ -327,6 +328,36 @@ export const REGISTRY: FieldRule[] = [
       "so the un-join can subtract exactly the sale's half; a reader or writer spelling the prefix itself would diverge from " +
       "the two doors that undo a close.",
   },
+  {
+    id: "exemption-112a",
+    field: "exemption",
+    fields: ["exemption", "ltcgExemption"],
+    rule:
+      "A head's `exemption` and a year's `ltcgExemption` are s.112A's (s.198's) ₹1.25 L threshold: null or 0 means NO " +
+      "exemption (an s.112 / s.197 gain, or a year with no 112A gain). Nothing may fill it from a schedule outside the 112A bucket.",
+    forbidden:
+      "`x.exemption || …` / `x.ltcgExemption || …` (a 0 read as unset), and `x.exemption ?? <…>.ltcgExemption` (a schedule " +
+      "value borrowed for a head that states none) — outside the allowlisted 112A block",
+    allowed: "the value read as-is, `?? 0`, `== null` checks, `Math.max(…, exemption)` over 112A rows only",
+    // Only a file that READS the property can mis-read it.
+    triggers: [".exemption", ".ltcgExemption"],
+    roots: ["lib", "app", "components"],
+    provenance:
+      "v4.9.0 W0 D1 (audit M3 / test-integrity F1): lib/analytics/capital-gains.ts:306 at HEAD 560fe40, " +
+      "`ltcgExemption: r.exemption || fallbackRates.ltcgExemption`, exempted a lone ₹1 L gold-ETF LTCG — ₹0 tax shown, ₹12,500 due.",
+  },
+];
+
+/**
+ * Sites where a schedule fallback on the exemption is RIGHT, each with why. A
+ * read here sits inside the 112A bucket, where the share schedule IS the head's.
+ */
+export const EXEMPTION_ALLOWLIST: { file: string; expr: RegExp; reason: string }[] = [
+  {
+    file: "lib/analytics/itr-schedule.ts",
+    expr: /^head\?\.exemption \?\? rates\.ltcgExemption$/,
+    reason: "inside the `b.cg.ltcg112A` block: a 112A head without a stated figure takes the 112A schedule's own threshold.",
+  },
 ];
 
 /**
@@ -558,6 +589,28 @@ function collapsesNullOntoZero(sf: TS.SourceFile, read: TS.Node): boolean {
       isZero(p.right)
     );
   }
+}
+
+/** Rule `exemption-112a` — the exemption is read as stated, never filled from a schedule. */
+function scanExemption(sf: TS.SourceFile, file: string): Violation[] {
+  const out: Violation[] = [];
+  const isExemptionRead = (e: TS.Node): boolean => {
+    while (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isNonNullExpression(e)) e = e.expression;
+    return ts.isPropertyAccessExpression(e) && (e.name.text === "exemption" || e.name.text === "ltcgExemption");
+  };
+  walk(sf, (n) => {
+    if (!ts.isBinaryExpression(n) || !isExemptionRead(n.left)) return;
+    const op = n.operatorToken.kind;
+    let why: string | null = null;
+    if (op === ts.SyntaxKind.BarBarToken) why = "`||` reads a stated 0 (no exemption) as unset and substitutes a figure";
+    else if (op === ts.SyntaxKind.QuestionQuestionToken && /Exemption\b/.test(n.right.getText(sf)))
+      why = "`??` borrows a schedule's exemption for a head that states none (an s.112 gain has no exemption)";
+    if (!why) return;
+    const expr = oneLine(sf, n);
+    if (EXEMPTION_ALLOWLIST.some((a) => file.endsWith(a.file) && a.expr.test(expr))) return;
+    out.push({ rule: "exemption-112a", file, line: lineOf(sf, n), expr, why });
+  });
+  return out;
 }
 
 function scanFunded(sf: TS.SourceFile, file: string, field: string, rule: RuleId = "mtf-funded-0"): Violation[] {
@@ -1144,6 +1197,7 @@ export function scanSource(fileName: string, text: string, only?: RuleId[]): Vio
     if (r.id === "intra-range-split") out.push(...scanIntraRangeSplit(parse(), file));
     if (r.id === "tradingsymbol-pairing") out.push(...scanTradingsymbolPairing(parse(), file));
     if (r.id === "exec-bill-writer") out.push(...scanExecBill(parse(), file));
+    if (r.id === "exemption-112a") out.push(...scanExemption(parse(), file));
   }
   return out.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
 }

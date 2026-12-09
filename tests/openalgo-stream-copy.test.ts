@@ -45,9 +45,9 @@ describe("the OpenAlgo disclosure is AMENDED for the stream, never bumped (D-6)"
   const item3 = OPENALGO_FEED_ITEMS[2];
   const item5 = OPENALGO_FEED_ITEMS[4];
 
-  it('the version is still "5" — no install accepts "5" before v4.7.0 ships', () => {
-    // Literal on purpose: a test that followed the constant would go green on "6".
-    expect(OPENALGO_DISCLOSURE_VERSION).toBe("5");
+  it('the version is "6" — v4.9.0 W0 re-timed the close (15:46 mark, ~15:50 window); "5" shipped in v4.7.0–v4.8.0', () => {
+    // Literal on purpose: a test that followed the constant would go green on "7".
+    expect(OPENALGO_DISCLOSURE_VERSION).toBe("6");
   });
 
   it("item 2 leads with the stream and no longer claims 1–5 s as the primary cadence", () => {

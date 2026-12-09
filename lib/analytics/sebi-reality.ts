@@ -12,12 +12,17 @@ export interface SebiFacts {
   sourceNote: string;
 }
 
-// SEBI study on individual traders in equity F&O, published Sept 2024 (FY2024).
+// v4.9.0 W0 LB-03 (owner A10; audit M11): SEBI's Aug 2026 study, FY26, read from
+// the PDF (sebi.gov.in …/aug-2026/1787233506209.pdf, pdftotext lines 158-163).
+// MATCHED definitions: both figures are about NET loss-makers — 87.7 % of
+// individuals were net loss-making, and the average net loss AMONG LOSS-MAKERS
+// was ₹1.47 lakh (the ₹1.17 lakh figure is per individual, all traders — a
+// different population, so not used here). It was FY2024's 91.1 % / ₹1.2 L.
 export const SEBI_FNO_FACTS: SebiFacts = {
-  period: "FY2024",
-  lossMakingPct: 91.1,
-  avgNetLoss: 120000,
-  sourceNote: "SEBI study on individual traders in the equity F&O segment, Sept 2024.",
+  period: "FY2026",
+  lossMakingPct: 87.7,
+  avgNetLoss: 147000,
+  sourceNote: "SEBI, \"Profitability of Individual Traders in the Equity Derivatives Segment (FY25–FY26)\", Aug 2026.",
 };
 
 const FNO_SEGMENTS = new Set([
@@ -102,8 +107,9 @@ export function computeFnoReality(
     profitable,
     hasData: true,
     verdict: profitable
-      ? `Your F&O book is net positive — you're in the minority (~${r2(100 - facts.lossMakingPct)}%) SEBI found profitable. The edge is thin and costs compound; protect it with strict size and stops.`
-      : `Your F&O book is net negative — the same outcome SEBI found for ~${facts.lossMakingPct}% of individual traders. Cut size, demand an edge per trade, or step back from derivatives.`,
+      ? // LB-03 (A10): both verdicts DESCRIBE the record beside the study — no instruction.
+        `Your F&O book is net positive — the outcome SEBI found for the minority (~${r2(100 - facts.lossMakingPct)}%) of individual traders in ${facts.period}.`
+      : `Your F&O book is net negative — the outcome SEBI found for ~${facts.lossMakingPct}% of individual traders in ${facts.period}.`,
     facts,
   };
 }

@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { brokersWithNativeParser } from "@/lib/import/registry-meta";
+import { BROKER_LABELS } from "@/lib/domain/constants";
 
 /**
  * README.md is the GitHub landing page, and it has drifted from the product
@@ -67,6 +69,16 @@ describe("README importers line", () => {
     expect(importLine).not.toMatch(/charge breakdown\)\s*[—-]\s*plus\s+PDF/i);
     expect(importLine).not.toMatch(/\bplus PDF\b/i);
     expect(importLine).toMatch(/A broker PDF is read for its text only/);
+  });
+
+  // v4.9.0 W0 LB-15 (43-F3): the broker count and names DERIVE from the import
+  // registry — the literal below alone agreed with itself, never with the code.
+  it("the hero's auto-detected broker count and names come from the import registry", () => {
+    const brokers = brokersWithNativeParser();
+    const hero = readme.match(/\*(\d+) auto-detected brokers \(([^)]*)\)/);
+    expect(hero, "the hero line's broker clause").not.toBeNull();
+    expect(Number(hero![1]), "README's count vs brokersWithNativeParser()").toBe(brokers.length);
+    expect(hero![2].split(", ").sort()).toEqual(brokers.map((b) => BROKER_LABELS[b]).sort());
   });
 
   it("the hero line separates auto-detected formats, the column mapper and API pulls", () => {

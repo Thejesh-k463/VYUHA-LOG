@@ -28,8 +28,10 @@ it is gone — including from us, because we never had it.
 
 Ticking the uninstaller's "Delete the application data" checkbox erases that folder, so
 before it can, a non-update uninstall first writes an unencrypted copy of the journal to
-`Documents\Vyuha-backup-<date>` (your licence key is inside it only in encrypted form, which
-that copy cannot unlock, so keep your purchase message to re-enter the key after a reinstall)
+`Documents\Vyuha-backup-<date>` (your licence key is inside it in encrypted form, and the copy
+also carries `vault.key`, the key that unlocks it — which works only for the same Windows user
+on the same PC. To restore after a reinstall, close the app and copy BOTH `vyuha.sqlite` and
+`vault.key` back; keep your purchase message anyway, in case you move to another machine)
 — still on your own machine, but a Documents
 folder redirected to OneDrive (or any other sync client) will sync that copy along with
 everything else, so move or delete it if you would rather it did not.
@@ -99,7 +101,7 @@ Exactly four kinds, and only one of them is automatic:
    interval you set in Settings → Live feed (1–5 seconds) only for a symbol the
    stream has not priced for 30 seconds — or for every symbol while the stream
    is unavailable. Both stop when the desk closes or goes to the background and
-   at the end of the live window (about 15:45 IST); the streaming connection
+   at the end of the live window (about 15:50 IST); the streaming connection
    itself closes within 30 seconds of the desk closing. Each request carries the
    trading symbols and exchanges of the positions you have open and nothing else
    about them — no quantity, no entry price, no P&L, no account — and the stream
@@ -128,7 +130,7 @@ Exactly four kinds, and only one of them is automatic:
    (`http://127.0.0.1:5000`) unless you enter another address, and the prices
    it shows are never written to your journal as ticks: one mark per position
    per day is saved — written by the app itself once the desk reconnects at
-   15:36 IST while it is open, or the next time you open it that day, and never
+   15:46 IST while it is open, or the next time you open it that day, and never
    at the weekend or on an exchange holiday. A price you type yourself is that day's mark: the automatic close-of-session mark does
    not overwrite it, and typing after the close replaces the
    automatic one; any bhavcopy applied for that day — the Auto-MTM job if you have switched it on, a file you drop or paste yourself, or the history backfill — replaces it with the exchange close.
@@ -266,7 +268,7 @@ Exactly four kinds, and only one of them is automatic:
     • the close-of-session mark   app/api/live/stream/route.ts writes it through
                                   shouldPersistMark()/persistDailyMarks() when the desk's stream
                                   connects after the day's official close; the desk reconnects once
-                                  at 15:36 IST. Already-marked is per symbol per IST day.
+                                  at 15:46 IST. Already-marked is per symbol per IST day.
     • loopback default            lib/domain/openalgo-disclosure.ts OPENALGO_DEFAULT_HOST,
                                   isLocalOpenAlgoHost(); the poll's only host is
                                   normalizeHost(creds.host), lib/quotes/openalgo.ts:317-320

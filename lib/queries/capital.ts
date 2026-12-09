@@ -41,7 +41,8 @@ export function getCapitalSummary(): CapitalSummary {
   // ladder and the parent row unchanged for everything else, with the money
   // apportioned by quantity; see lib/analytics/realised-rows.ts. Scope is
   // unchanged: it reads only the ids `getTrades()` already returned.
-  const closed = getRealisedRows(getTrades());
+  // v4.9.0 D5 (A4): capital is P&L — the moving-average basis, never FIFO.
+  const closed = getRealisedRows(getTrades(), "average");
   const account = getSelectedAccount();
   const cap = getBucketCapital();
   const equityClosed = closed.filter((t) => t.bucket === "equity");

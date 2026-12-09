@@ -123,7 +123,7 @@ describe("segmentDepth", () => {
     const groups = bySegment(book);
     const depth = segmentDepth(book.map((x) => ({ ...x, basisKnown: edgeMeasurable(x) })));
     const table = segmentEdgeRows(groups);
-    const lensPf = (pf: number) => (Number.isFinite(pf) ? pf : null);
+    const lensPf = (pf: number | null) => (pf != null && Number.isFinite(pf) ? pf : null);
     for (const seg of ["eq_delivery", "eq_intraday", "index_option", "stock_option"] as const) {
       const own = book.filter((x) => x.segment === seg);
       const k = computeKpis(own);

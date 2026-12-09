@@ -706,17 +706,18 @@ describe("S12 — every card's 'How this works' href exists as an anchor in the 
 describe("S15 — the SEBI line is derived on both surfaces and names no host", () => {
   const line = sebiRealityLine(SEBI_FNO_FACTS);
 
-  it("the sentence carries 91.1, the FY2024 note and the loss in lakh", () => {
-    expect(line).toContain("91.1%");
-    expect(line).toContain("FY2024");
-    expect(line).toContain("₹1.2 L");
-    expect(line).toContain("Sept 2024");
+  // v4.9.0 W0 LB-03 (A10) moved these: SEBI's Aug 2026 FY26 study.
+  it("the sentence carries 87.7, the FY2026 note and the loss in lakh", () => {
+    expect(line).toContain("87.7%");
+    expect(line).toContain("FY2026");
+    expect(line).toContain("₹1.5 L");
+    expect(line).toContain("Aug 2026");
   });
 
   it("the rendered /strategies page prints it", () => {
     const text = textOf(renderPage());
-    expect(text).toContain("91.1% of them net loss-making in FY2024");
-    expect(text).toContain("₹1.2 L per loss-making trader");
+    expect(text).toContain("87.7% of them net loss-making in FY2026");
+    expect(text).toContain("₹1.5 L per loss-making trader");
   });
 
   it("the rendered help desk prints the same sentence", () => {
@@ -725,8 +726,8 @@ describe("S15 — the SEBI line is derived on both surfaces and names no host", 
         React.createElement(HelpDesk, { entries: HELP_ENTRIES, groups: [], options: OPTIONS_HELP }),
       ),
     );
-    expect(text).toContain("91.1% of them net loss-making in FY2024");
-    expect(text).toContain("₹1.2 L per loss-making trader");
+    expect(text).toContain("87.7% of them net loss-making in FY2026");
+    expect(text).toContain("₹1.5 L per loss-making trader");
   });
 
   it("neither surface puts a URL in front of the reader (egress by copy is still egress)", () => {

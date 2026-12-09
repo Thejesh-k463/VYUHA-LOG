@@ -14,7 +14,7 @@
  * cannot present its shares as summing to the group.
  */
 
-import { computeKpis, type Kpis } from "@/lib/analytics/metrics";
+import { chargeShare, computeKpis, type Kpis } from "@/lib/analytics/metrics";
 import { fmtDate, inr, num, pct } from "@/lib/format";
 import type { Insight, InsightRule } from "@/lib/intelligence/insight";
 
@@ -190,16 +190,19 @@ export const GROUP_RULES: InsightRule<GroupRuleInput>[] = [
       // this rule refuses while /reports/edge EXCLUDES — two different answers to
       // a 0 denominator, deliberately not unified.
       if (kpis.grossPnl === 0) return null;
-      if (kpis.chargePctOfGross == null) return null;
-      if (kpis.chargePctOfGross <= CHARGE_DRAG_PCT) return null;
+      // v4.9.0 W0 LB-06: a % OF a gross LOSS is no share ("380 % of gross") —
+      // `chargeShare` states rupees there, and this rule (a % claim) refuses.
+      const share = chargeShare(kpis);
+      if (share.kind !== "pct") return null;
+      if (share.pct <= CHARGE_DRAG_PCT) return null;
       const insight: Insight = {
         id: "charge-drag",
         tone: "warn",
-        headline: `Charges in ${label} come to ${pct(kpis.chargePctOfGross, 0)} of its gross P&L — past the ${CHARGE_DRAG_PCT}% drag line.`,
+        headline: `Charges in ${label} come to ${pct(share.pct, 0)} of its gross P&L — past the ${CHARGE_DRAG_PCT}% drag line.`,
         evidence: [
           { label: "charges", value: inr(kpis.charges, { decimals: 0 }), tone: "warn" },
           { label: "gross P&L", value: inr(kpis.grossPnl, { decimals: 0 }) },
-          { label: "drag", value: pct(kpis.chargePctOfGross, 1) },
+          { label: "drag", value: pct(share.pct, 1) },
         ],
         sampleSize: kpis.closedCount,
       };
@@ -346,9 +349,10 @@ function fx(netPnl: number, over: Partial<FixtureMember> = {}): FixtureMember {
 
 const d2 = (n: number) => String(n).padStart(2, "0");
 
-// Fires setup-concentration, top-loser-share, charge-drag, streak-note and
-// holding-skew at once: four 10-day winners, then twelve 2-day losers in a
-// row, with "breakout" (and its ₹50k single worst trade) owning the loss.
+// Fires setup-concentration, top-loser-share, streak-note and holding-skew at
+// once (charge-drag refuses here since LB-06 — the group's gross is a loss):
+// four 10-day winners, then twelve 2-day losers in a row, with "breakout" (and
+// its ₹50k single worst trade) owning the loss.
 const fixtureA: FixtureMember[] = [
   ...Array.from({ length: 4 }, (_, i) =>
     fx(2000, { setupTag: "trend", buyDate: "2026-01-01", sellDate: `2026-01-${d2(11 + i)}` }),
@@ -372,7 +376,13 @@ const fixtureB: FixtureMember[] = [
   ),
 ];
 
+// Fires charge-drag (v4.9.0 W0 LB-06): fixture A's gross is a LOSS, so the rule
+// now refuses there. Twelve small winners, gross ₹100 and charges ₹40 each —
+// a 40 % drag on a gross PROFIT.
+const fixtureC: FixtureMember[] = Array.from({ length: 12 }, () => fx(60, { chargesTotal: 40 }));
+
 export const CONTRACT_FIXTURES: GroupRuleInput[] = [
   { label: "Zerodha", kpis: computeKpis(fixtureA), members: fixtureA },
   { label: "Feb 2026", kpis: computeKpis(fixtureB), members: fixtureB },
+  { label: "Dhan", kpis: computeKpis(fixtureC), members: fixtureC },
 ];

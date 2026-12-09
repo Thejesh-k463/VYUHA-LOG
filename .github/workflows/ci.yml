@@ -24,6 +24,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # v4.9.0 IN-03: fail fast on a retired runner label in any workflow, or a build-time
+      # network fetch (next/font/google) in the source, before the slow steps run.
+      - name: Scan workflows and build-time fetches
+        run: npx vitest run tests/ci-workflow-scan.test.ts
+
       - name: Lint
         run: npm run lint
 

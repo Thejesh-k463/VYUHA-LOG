@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isSameOrigin } from "@/lib/security/same-origin";
 import { istClock, liveWindowOn } from "@/lib/domain/market-calendar";
 import { getSelectedAccountId } from "@/lib/queries/accounts";
 import { getTrackerTrades } from "@/lib/queries/trades";
@@ -11,9 +12,11 @@ import { positionKeys } from "@/lib/live/position-keys";
 /**
  * `GET /api/live/stream` — the Live Desk's one Server-Sent Events channel.
  *
- * WHY SSE FROM THE SIDECAR AND NOT A SOCKET FROM THE PAGE: Tauri v2 serves the
- * app from `https://tauri.localhost`, so a `ws://` connection opened by the
- * WebView is blocked as mixed content (03D §2.10). Every provider therefore
+ * WHY SSE FROM THE SIDECAR AND NOT A SOCKET FROM THE PAGE: 03D §2.10 assumed
+ * the WebView was served from `https://tauri.localhost` (mixed content); in fact
+ * the shell navigates to the sidecar at `http://127.0.0.1:{PORT}`
+ * (src-tauri/src/lib.rs — corrected v4.9.0 W0). Keeping providers server-side
+ * still keeps broker sockets and tokens out of the page. Every provider therefore
  * lives server-side and the UI holds one `EventSource`. This is also exactly
  * the code path the hosted web product needs, which is why it is a route and
  * not a Tauri IPC call — the app layer holds zero IPC by design.
@@ -39,30 +42,6 @@ export const dynamic = "force-dynamic";
 const COALESCE_MS = 250;
 /** Idle keep-alive. Under any proxy's 30–60 s idle timeout. */
 const HEARTBEAT_MS = 25_000;
-/** The desktop shell and the dev server; anything else must match the host. */
-const LOCAL_ORIGINS = /^(?:tauri\.localhost|localhost|127\.0\.0\.1|\[::1\]|::1)$/i;
-
-/**
- * Same-origin guard. There is no shared helper in this repo to reuse — grep
- * `assertSameOrigin` and nothing comes back — so the check lives here, and it
- * is deliberately a DENY of the known-cross-origin case rather than an allow
- * of a fixed origin: a browser sends no `Origin` header on a same-origin
- * `EventSource` GET, so requiring one would break the desk itself.
- */
-function isSameOrigin(req: Request): boolean {
-  const site = req.headers.get("sec-fetch-site");
-  if (site && site !== "same-origin" && site !== "none") return false;
-  const origin = req.headers.get("origin");
-  if (!origin) return true;
-  try {
-    const url = new URL(origin);
-    const host = req.headers.get("host");
-    if (host && url.host.toLowerCase() === host.toLowerCase()) return true;
-    return LOCAL_ORIGINS.test(url.hostname);
-  } catch {
-    return false;
-  }
-}
 
 /**
  * The open positions of the SELECTED account, as provider keys. The rule itself
@@ -228,7 +207,7 @@ export async function GET(req: Request): Promise<Response> {
       });
 
       // Streaming providers only, and only inside the live window (`liveWindowOn`,
-      // ~15:45 IST at its latest; the window-end timer below ends it). A polled
+      // ~15:50 IST at its latest; the window-end timer below ends it). A polled
       // or end-of-day provider reports streaming:false and is never started,
       // so the desk can never call a stale print "live".
       if (provider.capabilities.streaming && marketOpen && keys.length > 0) {

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isSameOrigin } from "@/lib/security/same-origin";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { brokerConnections, settings } from "@/lib/db/schema";
@@ -37,30 +38,6 @@ import { ANGELONE_FEED_ENABLED, OPENALGO_FEED_ENABLED, UPSTOX_FEED_ENABLED } fro
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** The desktop shell and the dev server; anything else must match the host. */
-const LOCAL_ORIGINS = /^(?:tauri\.localhost|localhost|127\.0\.0\.1|\[::1\]|::1)$/i;
-
-/**
- * Same-origin guard. There is still no shared helper in this repo (grep
- * `assertSameOrigin`), so this mirrors `app/api/live/stream/route.ts`
- * deliberately: a DENY of the known-cross-origin case rather than an allow of
- * a fixed origin, because a same-origin request may legitimately carry no
- * `Origin` header at all.
- */
-function isSameOrigin(req: Request): boolean {
-  const site = req.headers.get("sec-fetch-site");
-  if (site && site !== "same-origin" && site !== "none") return false;
-  const origin = req.headers.get("origin");
-  if (!origin) return true;
-  try {
-    const url = new URL(origin);
-    const host = req.headers.get("host");
-    if (host && url.host.toLowerCase() === host.toLowerCase()) return true;
-    return LOCAL_ORIGINS.test(url.hostname);
-  } catch {
-    return false;
-  }
-}
 
 /**
  * What a user may pick. `mock` is an e2e/dev pin, never a choice, and

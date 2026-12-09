@@ -104,6 +104,38 @@ const FILES = [
     ref: "NSE/FAOP/68747", issued: "2025-06-25", url: null },
   { id: "nse-fo-preopen-faq", item: "s-4", names: ["Annexure_FAQs for Pre-Open Session in Equity Derivatives (F&O) Segment.pdf"],
     required: false, supporting: true, ref: "NSE member FAQ, pre-open in equity derivatives, v1.0 (Nov 2025)", issued: null, url: null },
+  // v4.9.0 W0 (B-CAL, CR-01..03) — the 7 Dec 2026 regime. The folder's MANIFEST.md names each file's URL and hash.
+  // A dated F&O snapshot keeps CAS membership effective-dated (Q50): the 2026-09-24 list answers
+  // 2026-09-24 .. the day before the next snapshot. Its date comes from the file NAME.
+  { id: "nse-fo-underlyings-2026-09-24", item: "7-2026-09-24", names: ["fo_mktlots-2026-09-24.csv"], required: false,
+    snapshotAsOf: "2026-09-24", ref: "NSE F&O market lots (one row per underlying), snapshot of 2026-09-24", issued: null,
+    url: "https://nsearchives.nseindia.com/content/fo/fo_mktlots.csv" },
+  { id: "sebi-cas-review-2026", item: 11, names: ["11-sebi-cas-review-2026-10-15.pdf"], required: true,
+    ref: "SEBI/HO/47/11/11(3)2025-MRD-POD2/I/23843/2026", issued: "2026-10-15",
+    url: "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792079571420.pdf" },
+  { id: "nse-cas-review-cover", item: 12, names: ["12-nse-CMTR76963-cas-review-cover-2026-10-16.pdf"], required: false, supporting: true,
+    ref: "NSE/CMTR/76963", issued: "2026-10-16", url: "https://nsearchives.nseindia.com/content/circulars/CMTR76963.zip" },
+  { id: "nse-cas2-sop", item: 13, names: ["13-nse-CMTR77355-cas2-sop-cash-2026-11-06.pdf"], required: true,
+    ref: "NSE/CMTR/77355", issued: "2026-11-06", url: "https://nsearchives.nseindia.com/content/circulars/CMTR77355.zip" },
+  // Hashed, never anchored: the build reads no xlsx text.
+  { id: "nse-cas2-sop-annex-a", item: "13a", names: ["13a-nse-CMTR77355-annexA-data-dissemination.xlsx"], required: false, supporting: true,
+    binary: true, ref: "NSE/CMTR/77355 Annexure A (data dissemination)", issued: "2026-11-06", url: "https://nsearchives.nseindia.com/content/circulars/CMTR77355.zip" },
+  { id: "nse-cas2-faq", item: "13b", names: ["13b-nse-CMTR77355-annexB-cas2-faq.pdf"], required: false, supporting: true,
+    ref: "NSE/CMTR/77355 Annexure B (CAS 2.0 FAQ)", issued: "2026-11-06", url: "https://nsearchives.nseindia.com/content/circulars/CMTR77355.zip" },
+  { id: "nse-fo-timings-2026-12", item: 14, names: ["14-nse-FAOP77356-fo-timings-2026-11-06.pdf"], required: true,
+    ref: "NSE/FAOP/77356", issued: "2026-11-06", url: "https://nsearchives.nseindia.com/content/circulars/FAOP77356.zip" },
+  { id: "nse-cas2-golive", item: 15, names: ["15-nse-CMTR77754-cas2-golive-mock-2026-12-03.pdf"], required: false, supporting: true,
+    ref: "NSE/CMTR/77754", issued: "2026-12-03", url: "https://nsearchives.nseindia.com/content/circulars/CMTR77754.pdf" },
+  { id: "nse-muhurat-2026-cash", item: 16, names: ["16-nse-CMTR76941-muhurat-2026-cash.pdf"], required: false, supporting: true,
+    ref: "NSE/CMTR/76941", issued: "2026-10-19", url: "https://nsearchives.nseindia.com/content/circulars/CMTR76941.pdf" },
+  { id: "nse-muhurat-2026-fo", item: 17, names: ["17-nse-FAOP76940-muhurat-2026-fo.pdf"], required: false, supporting: true,
+    ref: "NSE/FAOP/76940", issued: "2026-10-19", url: "https://nsearchives.nseindia.com/content/circulars/FAOP76940.pdf" },
+  // CR-03: provenance ONLY. 76657 revises STOCK lots; it names no index and no SENSEX, so no index lot moves
+  // (lib/domain/index-contracts.ts). Per-expiry stock lots are a later wave.
+  { id: "nse-lot-revision-2026-09", item: 18, names: ["18-nse-FAOP76657-lot-revision-2026-09-30.pdf"], required: false, supporting: true,
+    ref: "NSE/FAOP/76657", issued: "2026-09-30", url: "https://nsearchives.nseindia.com/content/circulars/FAOP76657.zip" },
+  { id: "nse-lot-revision-2026-09-annex", item: "18a", names: ["18a-nse-FAOP76657-annexure.xlsx"], required: false, supporting: true,
+    binary: true, ref: "NSE/FAOP/76657 annexure (per-stock lot tables)", issued: "2026-09-30", url: "https://nsearchives.nseindia.com/content/circulars/FAOP76657.zip" },
 ];
 const IGNORED = new Set(["DOWNLOAD-LIST.md", "MANIFEST.md", "README.md"]);
 
@@ -168,8 +200,10 @@ for (const spec of FILES) {
   }
   const buf = fs.readFileSync(got.abs);
   const sha256 = crypto.createHash("sha256").update(buf).digest("hex");
-  const raw = got.name.toLowerCase().endsWith(".pdf") ? await pdfText(buf) : buf.toString("utf8");
-  text.set(spec.id, fold(raw));
+  if (!spec.binary) {
+    const raw = got.name.toLowerCase().endsWith(".pdf") ? await pdfText(buf) : buf.toString("utf8");
+    text.set(spec.id, fold(raw));
+  }
   provenance.push({
     id: spec.id,
     item: spec.item,
@@ -217,6 +251,28 @@ anchor("nse-holidays-2026", ["order matching & trade confirmation period: 15:30 
 anchor("nse-cas-sop", ["nse/cmtr/73362", "3:15 p.m. to 3:40 p.m."], "CAS SOP (supporting)");
 anchor("nse-cas-sop-update", ["nse/cmtr/76170", "with effect from september 7, 2026"], "CAS SOP update (supporting)");
 anchor("nse-expiry-day", ["nse/faop/68747", "last tuesday of expiry month"], "expiry-day revision (supporting)");
+// The 7 Dec 2026 regime (SEBI 15 Oct 2026 + NSE's two SOPs). Phrases confirmed against the folded text (MANIFEST.md).
+const CAS2_FROM = "2026-12-07";
+anchor("sebi-cas-review-2026", ["3:30 p.m. to 3:40 p.m.", "random close in the last 2 minutes 3:36 p.m.",
+  "trading in index derivatives contracts shall continue until 3:45 p.m. on all trading days, except on expiry days when trading in expiring index derivatives contracts shall cease at 3:30 p.m.",
+  "trading in stock derivatives contracts shall continue until 3:45 p.m. on all trading days, including on expiry days",
+  "the post close session in the cash segment shall operate between 3:50 p.m. to 4:00 p.m.",
+  "last 30 minutes", "december 07, 2026", "february 08, 2027"], "CAS review: timings, F&O close, effective date");
+anchor("sebi-cas-review-2026", ["based on the closing prices determined under the cas framework"], "expiry settlement on the CAS close (the Jan 2026 regime)");
+anchor("nse-cas2-sop", ["nse/cmtr/77355", "10 minutes from 3:30 pm to 3:40 pm", "03:30 pm - 03:31 pm", "order entry period 03:31 pm -03:36 pm",
+  "03:36 pm -03:40 pm", "03:40 pm -03:45 pm", "transition period 03:45 pm - 03:50 pm", "post close session 03:50pm - 04:00 pm",
+  "with effect from december 07, 2026"], "NSE CAS 2.0 SOP session table");
+anchor("nse-fo-timings-2026-12", ["nse/faop/77356", "normal market close time 15:45 hrs",
+  "trading in expiring index derivatives contracts shall cease at 15:30 hrs", "applicable with effect from december 07, 2026",
+  "pre-open session close time * system driven random closure in last 2 minute 09:10 hrs",
+  "vwap of the underlying stock during the last 30 minutes of the cts in the cash segment i.e from 03:00 pm to 03:30 pm"], "NSE F&O timings from 7 Dec 2026");
+anchor("nse-cas-review-cover", ["nse/cmtr/76963"], "CAS review cover (supporting)");
+anchor("nse-cas2-faq", ["december 07, 2026", "3:45 p.m."], "CAS 2.0 FAQ (supporting)");
+anchor("nse-cas2-golive", ["nse/cmtr/77754", "december 07, 2026", "nse/cmtr/76963"], "CAS 2.0 go-live (supporting)");
+anchor("nse-muhurat-2026-cash", ["nse/cmtr/76941", "sunday, november 08, 2026", "normal market (continuous trading session - cts) open time 14:20",
+  "normal market close time only for closing auction session (cas) securities - 15:15", "normal market close time for non- cas securities - 15:30"], "Muhurat 2026, cash (supporting; hours not yet modelled)");
+anchor("nse-muhurat-2026-fo", ["nse/faop/76940", "normal market (continuous trading session - cts) 14:20 15:40"], "Muhurat 2026, F&O (supporting; hours not yet modelled)");
+anchor("nse-lot-revision-2026-09", ["nse/faop/76657", "october 28, 2026"], "stock lot revision (provenance only)");
 
 /**
  * Session rows. `from`/`to` are IST wall clock; ranges are half-open [from, to).
@@ -236,7 +292,7 @@ for (const market of ["NSE_CM", "BSE_CM"]) {
     phases: [preopenCash("2000-01-01"), { key: "continuous", from: "09:15", to: "15:30" }],
     officialCloseAt: "15:30", closeMethod: "vwap-last-30-min",
   });
-  for (const [from, to] of [[CAS_FROM, "2026-09-06"], [PREOPEN_V2_FROM, null]]) {
+  for (const [from, to] of [[CAS_FROM, "2026-09-06"], [PREOPEN_V2_FROM, "2026-12-06"]]) {
     cashRows.push({
       market, class: "cas_stock", effectiveFrom: from, effectiveTo: to, source: src_, sourceKind: kind,
       preopenSource: "sebi-cas-2026",
@@ -257,6 +313,30 @@ for (const market of ["NSE_CM", "BSE_CM"]) {
       officialCloseAt: "15:30", closeMethod: "vwap-last-30-min",
     });
   }
+  // CAS 2.0 from 2026-12-07 (SEBI 15 Oct 2026 §4.2; NSE/CMTR/77355 §2): continuous trading runs to 15:30
+  // for every stock, the auction is 15:30–15:40, matching 15:40–15:45 — the close EXISTS at 15:45.
+  // SEBI's circular sets no matching window, so BSE's 15:40–15:45 is NSE's SOP assumed for BSE (secondary).
+  const nse = market === "NSE_CM";
+  const cas2 = { source: nse ? "nse-cas2-sop" : "sebi-cas-review-2026", sourceKind: nse ? "primary" : "secondary",
+    ...(nse ? {} : { note: "SEBI's 15 Oct 2026 circular sets the 15:30–15:40 auction but no matching window; the 15:40–15:45 matching and the 15:45 close are NSE's (NSE/CMTR/77355), assumed for BSE until BSE's own notice is bundled." }) };
+  cashRows.push({
+    market, class: "cas_stock", effectiveFrom: CAS2_FROM, effectiveTo: null, ...cas2, preopenSource: "sebi-cas-2026",
+    phases: [
+      preopenCash(CAS2_FROM),
+      { key: "continuous", from: "09:15", to: "15:30" },
+      { key: "cas_reference", from: "15:30", to: "15:31" },
+      { key: "cas_entry", from: "15:31", to: "15:40", randomCloseFrom: "15:38" },
+      { key: "cas_match", from: "15:40", to: "15:45" },
+      { key: "transition", from: "15:45", to: "15:50" },
+      { key: "postclose", from: "15:50", to: "16:00" },
+    ],
+    officialCloseAt: "15:45", closeMethod: "cas-equilibrium",
+  });
+  cashRows.push({
+    market, class: "equity", effectiveFrom: CAS2_FROM, effectiveTo: null, source: nse ? "nse-cas2-sop" : "sebi-cas-review-2026", sourceKind: "primary",
+    phases: [preopenCash(CAS2_FROM), { key: "continuous", from: "09:15", to: "15:30" }, { key: "postclose", from: "15:50", to: "16:00" }],
+    officialCloseAt: "15:30", closeMethod: "vwap-last-30-min",
+  });
 }
 const foRows = [];
 for (const market of ["NSE_FO", "BSE_FO"]) {
@@ -269,9 +349,17 @@ for (const market of ["NSE_FO", "BSE_FO"]) {
     foRows.push({ market, class: "derivative", effectiveFrom: FO_PREOPEN_FROM, effectiveTo: "2026-08-02", source: "nse-fo-preopen", sourceKind: "primary",
       phases: [...pre, { key: "continuous", from: "09:15", to: "15:30" }], officialCloseAt: "15:30", closeMethod: "exchange-close-price" });
   }
-  foRows.push({ market, class: "derivative", effectiveFrom: CAS_FROM, effectiveTo: null, source: nse ? "nse-cas-page" : "sebi-cas-2026", sourceKind: "primary",
+  foRows.push({ market, class: "derivative", effectiveFrom: CAS_FROM, effectiveTo: "2026-12-06", source: nse ? "nse-cas-page" : "sebi-cas-2026", sourceKind: "primary",
     phases: [...pre, { key: "continuous", from: "09:15", to: "15:30" }, { key: "fno_extension", from: "15:30", to: "15:40" }],
     officialCloseAt: "15:40", closeMethod: "exchange-close-price" });
+  // From 2026-12-07 (SEBI 15 Oct 2026 §4.2.4–4.2.5; NSE/FAOP/77356 §1): every derivative trades to 15:45,
+  // expiry days included — EXCEPT an expiring INDEX contract on its expiry day, which ceases at 15:30
+  // (a per-contract rule: `expiringIndexCeaseAt`, read by `derivativeTradingEndsAt`). F&O pre-open order
+  // entry now closes at 09:10 (77356).
+  const pre2 = nse ? [{ ...pre[0], orderEntryEnds: "09:10" }] : [];
+  foRows.push({ market, class: "derivative", effectiveFrom: CAS2_FROM, effectiveTo: null, source: nse ? "nse-fo-timings-2026-12" : "sebi-cas-review-2026", sourceKind: "primary",
+    phases: [...pre2, { key: "continuous", from: "09:15", to: "15:30" }, { key: "fno_extension", from: "15:30", to: "15:45" }],
+    officialCloseAt: "15:45", expiringIndexCeaseAt: "15:30", closeMethod: "exchange-close-price" });
 }
 // MCX — SECONDARY unless item 10 is supplied (it was not on 2026-09-24).
 const mcxKind = present.has("mcx-timings") ? "primary" : "secondary";
@@ -335,27 +423,50 @@ const listedHolidays = holidays.filter((h) => !specialSessions.some((s) => s.dat
 
 /* ───────────────────────── CAS membership (item 7) ────────────────────── */
 
-const fo = fs.readFileSync(present.get("nse-fo-underlyings").abs, "utf8").split(/\r?\n/);
-const stockHeader = fo.findIndex((l) => /^\s*derivatives on individual securities\s*,/i.test(l));
-if (stockHeader < 0) {
-  console.error("✗ the F&O file has no 'Derivatives on Individual Securities' header row — not NSE's fo_mktlots layout. Refusing to build.");
-  process.exit(1);
-}
-const members = new Set();
-for (const line of fo.slice(stockHeader + 1)) {
-  const cells = line.split(",");
-  const sym = (cells[1] ?? "").trim().toUpperCase();
-  if (!sym) continue;
-  if (!/^[A-Z0-9&-]{1,20}$/.test(sym)) {
-    console.error(`✗ unreadable F&O symbol ${JSON.stringify(sym)} — refusing to build`);
+/** The F&O stock underlyings in one fo_mktlots file. */
+function readMembers(abs) {
+  const fo = fs.readFileSync(abs, "utf8").split(/\r?\n/);
+  const stockHeader = fo.findIndex((l) => /^\s*derivatives on individual securities\s*,/i.test(l));
+  if (stockHeader < 0) {
+    console.error(`✗ ${path.basename(abs)} has no 'Derivatives on Individual Securities' header row — not NSE's fo_mktlots layout. Refusing to build.`);
     process.exit(1);
   }
-  members.add(sym);
+  const members = new Set();
+  for (const line of fo.slice(stockHeader + 1)) {
+    const cells = line.split(",");
+    const sym = (cells[1] ?? "").trim().toUpperCase();
+    if (!sym) continue;
+    if (!/^[A-Z0-9&-]{1,20}$/.test(sym)) {
+      console.error(`✗ unreadable F&O symbol ${JSON.stringify(sym)} — refusing to build`);
+      process.exit(1);
+    }
+    members.add(sym);
+  }
+  if (members.size < 100) {
+    console.error(`✗ only ${members.size} F&O stocks read from ${path.basename(abs)} — NSE lists ~200. Refusing to build.`);
+    process.exit(1);
+  }
+  return members;
 }
-if (members.size < 100) {
-  console.error(`✗ only ${members.size} F&O stocks read — NSE lists ~200. Refusing to build.`);
-  process.exit(1);
-}
+// Effective-dated (Q50): each snapshot answers from its own date to the day before the next one.
+// The undated item-7 file is the folder's own date; a dated copy carries its date in its name.
+const casSnapshots = FILES.filter((f) => f.id.startsWith("nse-fo-underlyings") && present.has(f.id))
+  .map((f) => {
+    const members = readMembers(present.get(f.id).abs);
+    return { asOf: f.snapshotAsOf ?? asOf, source: f.id, count: members.size, symbols: [...members].sort() };
+  })
+  .sort((a, b) => a.asOf.localeCompare(b.asOf));
+const members = new Set(casSnapshots[casSnapshots.length - 1].symbols);
+
+/* ─────────────────────── expiry-day settlement regimes ────────────────── */
+
+// SEBI moved expiry settlement onto the CAS close from 2026-08-03 and back to the cash VWAP of
+// 15:00–15:30 from 2026-12-07 (15 Oct 2026 §4.9; NSE/FAOP/77356 §5). Read by `expirySettlementOn`.
+const expirySettlement = [
+  { effectiveFrom: null, effectiveTo: "2026-08-02", method: "vwap-last-30-min", window: { from: "15:00", to: "15:30" }, source: "sebi-cas-2026" },
+  { effectiveFrom: CAS_FROM, effectiveTo: "2026-12-06", method: "cas-close", window: null, source: "sebi-cas-review-2026" },
+  { effectiveFrom: CAS2_FROM, effectiveTo: null, method: "vwap-last-30-min", window: { from: "15:00", to: "15:30" }, source: "nse-fo-timings-2026-12" },
+];
 
 /* ──────────────────────────────── write ──────────────────────────────── */
 
@@ -378,7 +489,8 @@ const out = {
   sessions,
   holidays: listedHolidays,
   specialSessions,
-  casMembers: { asOf, effectiveFrom: CAS_FROM, source: "nse-fo-underlyings", count: members.size, symbols: [...members].sort() },
+  expirySettlement,
+  casMembers: { effectiveFrom: CAS_FROM, snapshots: casSnapshots },
 };
 
 const dest = path.resolve(outPath);

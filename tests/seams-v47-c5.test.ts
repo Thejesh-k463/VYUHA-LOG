@@ -66,7 +66,7 @@ import { positionKeys } from "@/lib/live/position-keys";
  *
  * BOUNDARIES WITH NO CASE HERE (named, with why):
  *   - app/layout.tsx → runner mount condition (`enabled && alertsEnabled`) and the strip props: the
- *     layout cannot be imported under vitest (next/font/google + globals.css). S4 drives the strip's
+ *     layout cannot be imported under vitest (next/font/local + globals.css). S4 drives the strip's
  *     pure condition with the layout's own read (`getSettings()`); the mount itself is e2e-only
  *     (e2e/z-telegram-alerts.spec.ts).
  *   - layout `alertsKey` remount-on-save: same reason; no unit can observe a React key.

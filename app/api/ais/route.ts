@@ -97,7 +97,7 @@ export async function POST(req: Request) {
   // lib/analytics/realised-rows.ts. `purchaseCounted` still carries the
   // PARENT id: TAX-IPO-LINK keys the counted-once rule on the trade.
   const deliveryTrades = getTrades(scope.accountIds).filter((t) => DELIVERY.has(t.segment));
-  const { realised, purchases } = getRealisedAndPurchaseRows(deliveryTrades);
+  const { realised, purchases } = getRealisedAndPurchaseRows(deliveryTrades, "fifo"); // v4.9.0 D5: tax basis
   const realisedByTrade = new Map<number, { sellDate: string | null; sellValue: number }[]>();
   for (const r of realised) {
     const arr = realisedByTrade.get(r.id) ?? [];

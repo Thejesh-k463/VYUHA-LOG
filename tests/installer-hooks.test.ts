@@ -122,6 +122,22 @@ describe("installer-hooks.nsh pre-uninstall guard", () => {
     expect(body).toMatch(/CreateDirectory "\$7\\backups"/);
   });
 
+  it("copies vault.key (SE-04) only when it exists, with ClearErrors, its own error read and an arrival check", () => {
+    // Without vault.key the copied journal's licence ciphertext can never be
+    // decrypted after a reinstall (a fresh key is minted). A pre-vault install
+    // has no key file, and that must never block the uninstall.
+    const VAULT_GATE = '${If} ${FileExists} "$APPDATA\\${BUNDLEID}\\vault.key"';
+    const copy = nested.find((n) => n.line === 'CopyFiles /SILENT "$APPDATA\\${BUNDLEID}\\vault.key" "$7"');
+    expect(copy, "no vault.key CopyFiles").toBeDefined();
+    expect(copy!.stack.at(-1), "the vault.key copy must sit directly under its own FileExists gate").toBe(VAULT_GATE);
+    expect(copy!.stack).toContain(JOURNAL_GATE);
+    const arrival = nested.find((n) => n.stack.at(-1) === '${IfNot} ${FileExists} "$7\\vault.key"');
+    expect(arrival, "no vault.key arrival check").toBeDefined();
+    expect(arrival!.stack, "the arrival check must be inside the vault gate").toContain(VAULT_GATE);
+    expect(arrival!.line).toMatch(/^StrCpy \$9 "[^"]*vault\.key[^"]*"$/);
+    expect(messageBox(body), "the OK/Cancel box names the file").toMatch(/vault\.key/);
+  });
+
   it("copies the attachments folder recursively beside the database", () => {
     expect(body).toMatch(/CopyFiles \/SILENT "\$APPDATA\\\$\{BUNDLEID\}\\attachments\\\*\.\*" "\$7\\attachments"/);
   });
@@ -155,7 +171,8 @@ describe("installer-hooks.nsh pre-uninstall guard", () => {
         n.stack.includes(FAILURE_GATE) ||
         n.stack.includes(ARRIVAL_CHECK),
     );
-    expect(guarded.length, "3 copies + the OK/Cancel box + STOP box, SetErrorLevel, Quit under the failure gate + 1 under the arrival check").toBe(8);
+    // v4.9.0 W0 SE-04: 4 copies (vault.key joined) — was 8.
+    expect(guarded.length, "4 copies + the OK/Cancel box + STOP box, SetErrorLevel, Quit under the failure gate + 1 under the arrival check").toBe(9);
     for (const n of guarded) {
       expect(n.stack, `not under the journal gate: ${n.line.slice(0, 60)}`).toContain(JOURNAL_GATE);
     }

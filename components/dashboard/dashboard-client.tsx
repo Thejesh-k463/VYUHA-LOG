@@ -23,6 +23,7 @@ import { PROFIT_FACTOR_TITLE, profitFactorRows, segmentEdgeRows, type SegmentEdg
 import { BROKERS, BROKER_LABELS, BUCKETS, BUCKET_LABELS, SEGMENTS, SEGMENT_LABELS, type Segment } from "@/lib/domain/constants";
 import { defaultBucket, type Workspace } from "@/lib/domain/workspace";
 import { rProvenanceFromKpis, rProvenanceLine } from "@/lib/analytics/win-loss";
+import { chargeShare } from "@/lib/analytics/metrics";
 import {
   isLotSegment, perLotSecondLine, perLotUnknownNote, rPerLotLabel,
   type PerLotAggregate,
@@ -249,13 +250,20 @@ export function DashboardClient({
           label="Total charges"
           value={<CountUp value={k.charges} />}
           valueClassName="text-grad-gold"
-          sub={k.chargePctOfGross == null ? "gross P&L is exactly zero" : `${pct(k.chargePctOfGross, 2)} of gross`}
+          sub={(() => {
+            const s = chargeShare(k);
+            return s.kind === "pct"
+              ? `${pct(s.pct, 2)} of gross`
+              : s.kind === "gross-loss"
+                ? `Charges ${inr(s.charges, { decimals: 0 })} on a gross loss of ${inr(s.grossLoss, { decimals: 0 })}`
+                : "gross P&L is exactly zero";
+          })()}
           detail={{
             title: "Charges — the silent tax on your edge",
             summary: "Computed per broker × segment × exchange from your editable rate table.",
             rows: [
               { label: "Total charges", value: inr(k.charges, { decimals: 0 }), tone: "loss" },
-              { label: "As % of gross P&L", value: pct(k.chargePctOfGross, 2), hint: "past ~30% costs are eating the edge" },
+              { label: "As % of gross P&L", value: k.grossPnl > 0 ? pct(k.chargePctOfGross, 2) : "—", hint: k.grossPnl < 0 ? "no share of a gross loss" : "past ~30% costs are eating the edge" },
               { label: "Avg per closed trade", value: k.closedCount ? inr(k.charges / k.closedCount, { decimals: 0 }) : "—" },
               { label: "Gross P&L before charges", value: inr(k.grossPnl, { decimals: 0 }), tone: k.grossPnl >= 0 ? "profit" : "loss" },
               { label: "What you kept", value: inr(k.netPnl, { decimals: 0 }), tone: k.netPnl >= 0 ? "profit" : "loss" },
@@ -287,7 +295,7 @@ export function DashboardClient({
         />
         <KpiCard
           label="Profit factor"
-          value={k.profitFactor === Infinity ? "∞" : <CountUp value={k.profitFactor} decimals={2} format="plain" />}
+          value={k.profitFactor == null ? "—" : k.profitFactor === Infinity ? "∞" : <CountUp value={k.profitFactor} decimals={2} format="plain" />}
           sub={`Expectancy ${inrCompact(k.expectancy)}`}
           detail={{
             title: PROFIT_FACTOR_TITLE,
@@ -440,7 +448,13 @@ export function DashboardClient({
       <section className="grid gap-4 sm:grid-cols-3">
         <KpiCard label="Current streak" value={k.currentStreak === 0 ? "—" : `${Math.abs(k.currentStreak)} ${k.currentStreak > 0 ? "wins" : "losses"}`} valueClassName={k.currentStreak > 0 ? "text-profit" : k.currentStreak < 0 ? "text-loss" : ""} sub={`Best ${k.maxWinStreak}W · Worst ${k.maxLossStreak}L`} />
         <KpiCard label="Avg win / loss" value={`${inrCompact(k.avgWin)} / ${inrCompact(k.avgLoss)}`} sub="per closed trade" />
-        <KpiCard label="Charges leak" value={pct(k.chargePctOfGross, 2)} valueClassName="text-grad-gold" sub={`${inr(k.charges, { decimals: 0 })} paid`} />
+        {/* v4.9.0 W0 LB-06: no % of a gross loss — the line states both rupee figures. */}
+        <KpiCard
+          label="Charges leak"
+          value={chargeShare(k).kind === "pct" ? pct(k.chargePctOfGross, 2) : "—"}
+          valueClassName="text-grad-gold"
+          sub={k.grossPnl < 0 ? `Charges ${inr(k.charges, { decimals: 0 })} on a gross loss of ${inr(Math.abs(k.grossPnl), { decimals: 0 })}` : `${inr(k.charges, { decimals: 0 })} paid`}
+        />
       </section>
       </Section>
       </SectionStack>

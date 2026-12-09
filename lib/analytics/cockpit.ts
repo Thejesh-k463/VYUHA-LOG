@@ -21,7 +21,7 @@
  *    winners" is an observation. It is never phrased as "you should".
  */
 
-import { tradingBandsOn } from "@/lib/domain/market-calendar";
+import { casContinuousEndOn, tradingBandsOn } from "@/lib/domain/market-calendar";
 import { runRules } from "@/lib/intelligence/insight";
 import { COCKPIT_RULES, toFinding, type CockpitRuleInput } from "@/lib/intelligence/rules/cockpit";
 
@@ -131,6 +131,18 @@ export interface SessionBand {
  * that fills at 09:15:00 exactly is indistinguishable from a regular opening
  * fill and lands in "open".
  */
+/**
+ * The closing-hour note, from the calendar: while a CAS stock's continuous
+ * trading ended BEFORE everyone else's (15:15, 2026-08-03 .. 2026-12-06) the
+ * note says so; from 2026-12-07 every stock trades continuously to the same end.
+ */
+function closeNote(date: string | null, continuousEnd: string): string {
+  const cas = casContinuousEndOn(date);
+  return cas && cas < continuousEnd
+    ? `squaring off; F&O stocks trade continuously only to ${cas}, then the closing auction`
+    : "squaring off before the close";
+}
+
 export function sessionsOn(date: string | null): SessionBand[] {
   const b = tradingBandsOn(date);
   const bands: SessionBand[] = [
@@ -139,10 +151,10 @@ export function sessionsOn(date: string | null): SessionBand[] {
     { key: "morning", label: "Morning trend", from: "09:45", to: "11:30", note: "the cleanest trending window" },
     { key: "midday", label: "Midday chop", from: "11:30", to: "14:00", note: "lowest volume, widest noise" },
     { key: "afternoon", label: "Afternoon push", from: "14:00", to: "15:00", note: "positioning for the close" },
-    { key: "close", label: "Closing hour", from: "15:00", to: b.continuousEnd, note: "squaring off; F&O stocks trade continuously only to 15:15 since the closing auction" },
+    { key: "close", label: "Closing hour", from: "15:00", to: b.continuousEnd, note: closeNote(date, b.continuousEnd) },
   ];
   if (b.auction) {
-    bands.push({ key: "auction", label: "Closing auction / F&O close", from: b.auction.from, to: b.auction.to, note: "closing-auction prints of F&O stocks and the F&O extension" });
+    bands.push({ key: "auction", label: "Closing auction / F&O close", from: b.auction.from, to: b.auction.to, note: `closing-auction prints of F&O stocks and F&O trading to ${b.auction.to}` });
   }
   if (b.postclose) {
     bands.push({ key: "postclose", label: "Post-close", from: b.postclose.from, to: b.postclose.to, note: "trades at the day's closing price" });
@@ -177,8 +189,9 @@ export function entryDateOf(t: { buyDate: string | null; sellDate: string | null
 
 /**
  * The time the bands cover, as the "outside … belongs to no session" copy states
- * it: contiguous runs joined — "09:00–15:40 or 15:50–16:00" since CAS (the
- * 15:40–15:50 transition belongs to no band), "09:00–15:30" before it.
+ * it: contiguous runs joined — "09:00–15:45 or 15:50–16:00" from 2026-12-07,
+ * "09:00–15:40 or 15:50–16:00" from CAS's start (the transition to 15:50 belongs
+ * to no band), "09:00–15:30" before it.
  */
 export function sessionSpanLabel(date: string | null = null): string {
   const runs: { from: string; to: string }[] = [];

@@ -786,18 +786,20 @@ Most journals tell you your P&L. **Vyuha tells you why.**
 
 | | | |
 |:--:|:--:|:--:|
-| **10,501** | **7** | **0.69%** |
-| per-stock MTF margins bundled | brokers' MTF lists compared<br/>(Sahi has none — it offers no MTF delivery; Fyers' and Nuvama's lists are not bundled yet) | charge-engine error vs a real broker report |
+| **10,501** | **7** | **₹0.02** |
+| per-stock MTF margins bundled | brokers' MTF lists compared<br/>(Sahi has none — it offers no MTF delivery; Fyers' and Nuvama's lists are not bundled yet) | exchange + SEBI charges off a real Dhan report (STT and stamp: see below) |
 | **13475** | **45** | **0** |
 | tests, 205 end-to-end flows | screens in the desktop app | bytes of *your data* uploaded without your say-so |
 
 </div>
 
-> **Read that third number again.** On a real 92-row broker report, Vyuha's computed statutory
-> charges land within **0.69%** of the broker's own — STT, exchange, SEBI, stamp, IPFT, GST, DP and
-> pledge, per broker × plan × segment × exchange, in integer paise with statutory rounding. Brokerage is
-> excluded from that claim because it isn't derivable from the file. We say so rather than pad the
-> number.
+> **Read that third number again.** On a real 92-row Dhan report (79 trades), Vyuha's computed exchange
+> transaction charges and SEBI fee land within **₹0.02** of the broker's own, per broker × plan × segment ×
+> exchange, in integer paise with statutory rounding. STT and stamp duty do NOT match yet: the engine's
+> come out 21.9% and 15.4% higher than Dhan's, because the two classify some same-day trades differently —
+> the error overstates your costs, never flatters them, and `tests/lb14-statutory-claim.test.ts` pins it
+> until it is fixed. Brokerage is excluded because it isn't derivable from the file. We say so rather than
+> pad the number.
 >
 > And it keeps being re-proven: on 2026-08-27 a live Dhan API pull was reconciled against the
 > broker's **signed contract note** — all 9 contracts matched to the 4th decimal, STT to the exact
@@ -1155,7 +1157,7 @@ lib/
   queries/   the ONLY layer that touches the database (server-only)
   domain/    shared constants and vocabulary
 drizzle/     migrations, applied in order at startup
-tests/       13475 unit + integration tests across 566 files (+ tests/load: 16 load cases, run separately)
+tests/       13475 unit + integration tests across 581 files (+ tests/load: 16 load cases, run separately)
 e2e/         205 Playwright flows through the real app, in 43 specs
 docs/
   client/    what a BUYER gets — install guide, getting-started deck

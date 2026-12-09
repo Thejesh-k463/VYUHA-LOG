@@ -575,6 +575,13 @@
       "when": 1788801500000,
       "tag": "0081_clinic-card-summary",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "6",
+      "when": 1788801600000,
+      "tag": "0082_telegram-send-time-after-fo-close-2",
+      "breakpoints": true
     }
   ]
 }

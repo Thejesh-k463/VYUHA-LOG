@@ -649,8 +649,8 @@ export interface RiskLensSummary {
    * Σ max(riskAtStopP, 0) over the rows the lens was GIVEN — the denominator of
    * every `heatSharePpm` below (C4 fix 2: a filtered view's shares are of the
    * filtered Σ, so this, not `heat.openRiskP`, is the figure printed beside a
-   * share). null when no row carries a risk figure and `heat` is null (free);
-   * 0 for an entitled book whose rows carry no stop risk.
+   * share). null when no row carries a risk figure (v4.9.0 W0 LB-01: entitled
+   * or not — it was 0 for an entitled book, which printed ₹0 beside "—").
    */
   openRiskP: Paise | null;
   /** Stops on the loss side of entry. */
@@ -706,6 +706,7 @@ export function riskLensSummary(
     if ((a.givesBackP === null) !== (b.givesBackP === null)) return a.givesBackP === null ? 1 : -1;
     return (b.givesBackP ?? 0) - (a.givesBackP ?? 0) || a.symbol.localeCompare(b.symbol) || a.id - b.id;
   });
-  const openRiskP = anyRisk ? riskSum : heat !== null ? 0 : null;
+  // v4.9.0 W0 LB-01: rows with no stop measure nothing — null, never ₹0, entitled or not.
+  const openRiskP = anyRisk ? riskSum : null;
   return { heatPpm: heat?.heatPpm ?? null, openRiskP, withRisk, lockedIn, atEntry, excluded, ranked };
 }

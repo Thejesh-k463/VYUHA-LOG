@@ -85,8 +85,16 @@ import { OPENALGO_WS_PORT } from "@/lib/import/api/openalgo";
  * address, on OpenAlgo's WS port or the instance's own WS address (item 5).
  * The "ticks are never written" item is unchanged and still true — the socket
  * module has no database access. Once v4.7.0 is published, "5" is frozen.
+ *
+ * "5" → "6" (v4.9.0 W0, B-CAL): SEBI's CAS review moved the sessions on
+ * 2026-12-07 — the auction's close now exists at 15:45, so an F&O stock's
+ * close-of-session mark is written from 15:46 (was 15:36), and the live window
+ * ends at about 15:50 (was 15:45, F&O now trades to 15:45). Two accepted
+ * sentences stopped being true about WHEN the app writes and requests — the
+ * second arm of the rule. The bump re-prompts every install and closes the
+ * OpenAlgo import pull until the user re-accepts (the "5" precedent).
  */
-export const OPENALGO_DISCLOSURE_VERSION = "5";
+export const OPENALGO_DISCLOSURE_VERSION = "6";
 
 /** Where the user gets OpenAlgo. Shown as text, never auto-opened. */
 export const OPENALGO_SITE = "https://openalgo.in";
@@ -202,7 +210,7 @@ export const OPENALGO_FEED_ITEMS: DisclosureItem[] = [
       //   app/api/live/stream/route.ts, owner answer Q4), the same calendar
       //   answer `isWithinLiveWindow()` gives (`liveWindowOn()` in
       //   lib/domain/market-calendar.ts — its end is the latest official-close
-      //   availability, 15:45 IST on a normal day).
+      //   availability, 15:50 IST on a normal day from 2026-12-07).
       // • "within 30 seconds of the desk closing": `STREAM_CLOSE_GRACE_MS`
       //   (30_000) — zero held keys closes the socket after that grace, so a
       //   reload inside it reuses the connection without a fresh sign-in.
@@ -235,7 +243,7 @@ export const OPENALGO_FEED_ITEMS: DisclosureItem[] = [
       // that file, enforced by `createRateGuard()` in lib/quotes/rate-guard.ts
       // (re-exported by the adapter; its `take(now)` returns false past the
       // limit), which REFUSES rather than queues.
-      "During market hours, while the Live Desk is open, the desk holds one streaming connection to your bridge and receives prices as they change. A symbol with no streamed price for 30 seconds — and every symbol while the stream is unavailable — is asked for the old way, at the interval you set on the slider in Settings → Live feed; anything outside 1 to 5 seconds is clamped to it in code, and Vyuha refuses more than 10 requests a second to your bridge whatever the slider says. The stream and the asking start when the Live Desk opens and stop when it closes or when its tab goes to the background, and at the end of the live window (about 15:45 IST on a normal day); the streaming connection itself closes within 30 seconds of the desk closing. Outside the live window nothing streams and nothing repeats: the desk asks for the last prices once each time it connects. Only if you turn on Telegram stop/target alerts (Pro), Vyuha also asks the bridge for the prices of your open positions about once a minute during market hours while Vyuha is open on any screen, minimised included (more often while the Live Desk is open). With more than one account, every account's checked symbols go through one bridge connection: the one already open, which is the one the Live Desk last used, or else the selected account's.",
+      "During market hours, while the Live Desk is open, the desk holds one streaming connection to your bridge and receives prices as they change. A symbol with no streamed price for 30 seconds — and every symbol while the stream is unavailable — is asked for the old way, at the interval you set on the slider in Settings → Live feed; anything outside 1 to 5 seconds is clamped to it in code, and Vyuha refuses more than 10 requests a second to your bridge whatever the slider says. The stream and the asking start when the Live Desk opens and stop when it closes or when its tab goes to the background, and at the end of the live window (about 15:50 IST on a normal day); the streaming connection itself closes within 30 seconds of the desk closing. Outside the live window nothing streams and nothing repeats: the desk asks for the last prices once each time it connects. Only if you turn on Telegram stop/target alerts (Pro), Vyuha also asks the bridge for the prices of your open positions about once a minute during market hours while Vyuha is open on any screen, minimised included (more often while the Live Desk is open). With more than one account, every account's checked symbols go through one bridge connection: the one already open, which is the one the Live Desk last used, or else the selected account's.",
   },
   {
     title: "Each request, and the stream, carries your symbols and nothing about your book",
@@ -375,7 +383,7 @@ export const OPENALGO_FEED_ITEMS: DisclosureItem[] = [
       // `shouldPersistMark()` refuses it with code "holiday" — and a consent
       // sentence that has become false about what is written to the journal is
       // a new version, not a copy fix (see the constant's own note).
-      "Ticks are never written to your journal. One mark per position per day is saved — from the last price of the session, or from the price when you press Save today's mark, whichever comes first. Vyuha writes the close-of-session one itself: each position's mark is written once that day's official close is in — from 15:31 IST for most stocks, from 15:36 IST for F&O stocks, whose close is struck in the closing auction — when the desk connects: it reconnects its price stream once at 15:36 IST while it is open, or the mark is written the next time you open the desk that day. A price you type yourself is that day's mark: the automatic close-of-session mark does not overwrite it, and typing after the close replaces the automatic one; any bhavcopy applied for that day — the Auto-MTM job if you have switched it on, a file you drop or paste yourself, or the history backfill — replaces it with the exchange close. Whether a mark already exists is decided per symbol per IST day, so a second account's open positions get their own mark on the same day. On a weekend the button refuses — there is no session to close (a special weekend session the exchange announces, such as the Budget-day Sunday, is a session); on an exchange holiday it refuses for the same reason, from the NSE holiday list bundled with this release, so the previous session's price is never stored under a day the market was shut. Every figure derived from that mark is dated to the day it belongs to.",
+      "Ticks are never written to your journal. One mark per position per day is saved — from the last price of the session, or from the price when you press Save today's mark, whichever comes first. Vyuha writes the close-of-session one itself: each position's mark is written once that day's official close is in — from 15:31 IST for most stocks, from 15:46 IST for F&O stocks, whose close is struck in the closing auction — when the desk connects: it reconnects its price stream once at 15:46 IST while it is open, or the mark is written the next time you open the desk that day. A price you type yourself is that day's mark: the automatic close-of-session mark does not overwrite it, and typing after the close replaces the automatic one; any bhavcopy applied for that day — the Auto-MTM job if you have switched it on, a file you drop or paste yourself, or the history backfill — replaces it with the exchange close. Whether a mark already exists is decided per symbol per IST day, so a second account's open positions get their own mark on the same day. On a weekend the button refuses — there is no session to close (a special weekend session the exchange announces, such as the Budget-day Sunday, is a session); on an exchange holiday it refuses for the same reason, from the NSE holiday list bundled with this release, so the previous session's price is never stored under a day the market was shut. Every figure derived from that mark is dated to the day it belongs to.",
   },
   {
     title: "Your broker's API session expires every day",

@@ -57,11 +57,21 @@ export async function GET(req: Request) {
       const thumbPath = filePathFor(`thumb-${row.storedName}`);
       const useThumb = wantThumb && fs.existsSync(thumbPath);
       const bytes = fs.readFileSync(useThumb ? thumbPath : filePathFor(row.storedName));
+      // v4.9.0 W0 SE-02: a RESTORED row's mime is whatever the backup said
+      // (restore applies no ALLOWED_MIME rule), so `text/html` or a forged
+      // `image/svg+xml` served inline would run script on the app's origin.
+      // Inline ONLY for the four upload types (never `image/*`); anything else
+      // downloads as octet-stream. nosniff + a sandbox CSP on EVERY attachment
+      // response cover a planted `thumb-*` (always served as image/jpeg).
+      const mime = useThumb ? "image/jpeg" : row.mime;
+      const inline = Object.hasOwn(ALLOWED_MIME, mime);
       return new NextResponse(new Uint8Array(bytes), {
         headers: {
-          "Content-Type": useThumb ? "image/jpeg" : row.mime,
-          "Content-Disposition": `inline; filename="${row.fileName.replace(/[^\w.\- ]/g, "_")}"`,
+          "Content-Type": inline ? mime : "application/octet-stream",
+          "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${row.fileName.replace(/[^\w.\- ]/g, "_")}"`,
           "Cache-Control": "private, max-age=3600",
+          "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "sandbox; default-src 'none'",
         },
       });
     } catch {

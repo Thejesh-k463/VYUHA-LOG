@@ -35,8 +35,8 @@ export function profitFactorRows(k: Pick<Kpis, "winnersNet" | "losersNet" | "pro
     { label: "Total from losers (after charges)", value: `−${inr(Math.abs(k.losersNet), { decimals: 0 })}`, tone: "loss" },
     {
       label: "Profit factor",
-      value: k.profitFactor === Infinity ? "∞" : k.profitFactor.toFixed(2),
-      tone: k.profitFactor >= 1 ? "profit" : "loss",
+      value: k.profitFactor == null ? "—" : k.profitFactor === Infinity ? "∞" : k.profitFactor.toFixed(2),
+      tone: k.profitFactor == null ? "neutral" : k.profitFactor >= 1 ? "profit" : "loss",
     },
   ];
 }

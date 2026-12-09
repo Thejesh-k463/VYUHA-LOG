@@ -616,17 +616,14 @@ describe("the daily re-sign-in line names the right broker, or nobody", () => {
     expect(src.split("LIVE_FEED_COPY.dailyReauth").length - 1, "a second copy of the generic sentence").toBe(1);
   });
 
-  it("the two sentences really are different, and neither names a regulator", () => {
+  it("the two sentences really are different; only the OpenAlgo one cites a rule, and it is the cited circular", () => {
     expect(ANGELONE_FEED_COPY.dailyReauth).not.toBe(LIVE_FEED_COPY.dailyReauth);
     expect(ANGELONE_FEED_COPY.dailyReauth).toContain("5 AM IST");
-    for (const line of [ANGELONE_FEED_COPY.dailyReauth, LIVE_FEED_COPY.dailyReauth]) {
-      expect(/\b(SEBI|exchange|exchanges|circular|regulat\w*)\b/i.test(line), line).toBe(false);
-    }
-    // The OpenAlgo sentence is unchanged byte for byte — it is the one feed the
-    // wording was ever true of.
-    expect(LIVE_FEED_COPY.dailyReauth).toBe(
-      "Your broker's API session expires every day and has to be signed in again; that is the broker's rule, not Vyuha's.",
-    );
+    expect(/\b(SEBI|exchange|exchanges|circular|regulat\w*)\b/i.test(ANGELONE_FEED_COPY.dailyReauth)).toBe(false);
+    // v4.9.0 W0 LB-10 moved this pin (owner Q24 wish, C-8): the OpenAlgo sentence
+    // now names NSE/INVG/67858 A.8, quoted — never SEBI, never an uncited rule.
+    expect(LIVE_FEED_COPY.dailyReauth).toContain("circular NSE/INVG/67858");
+    expect(/\b(SEBI|exchanges|regulat\w*)\b/i.test(LIVE_FEED_COPY.dailyReauth)).toBe(false);
   });
 });
 

@@ -388,7 +388,7 @@ ZMQ_PORT=5556</code></pre></li>
     • the close-of-session    app/api/live/stream/route.ts writes it through
       mark                    shouldPersistMark()/persistDailyMarks() on a connect at
                               after the official close; the desk reconnects once at
-                              15:36 IST while it is open. Already-marked is
+                              15:46 IST while it is open. Already-marked is
                               decided per symbol per IST day.
     • loopback default        lib/domain/openalgo-disclosure.ts
                               OPENALGO_DEFAULT_HOST; the poll's only host is
@@ -427,7 +427,7 @@ separate switch from the trade pull, and it is off until you turn it on.</p>
     streamed price for 30 seconds — and every symbol while the stream is unavailable — is asked for
     the old way, at the interval on the slider in Settings → Live feed (<b>1 to 5 seconds</b>; anything
     outside that range is clamped to it in code). The stream and the asking stop when you leave the
-    screen and at the end of the live window (about 15:45 IST); the streaming connection itself closes
+    screen and at the end of the live window (about 15:50 IST); the streaming connection itself closes
     within 30 seconds of the desk closing. Outside the live window the desk asks for the last prices
     once each time it connects, and nothing repeats. Vyuha refuses more than 10 requests a second to
     your bridge whatever the slider says. Only if you turn on
@@ -462,7 +462,7 @@ separate switch from the trade pull, and it is off until you turn it on.</p>
   <li><b>What is stored.</b> Prices refresh on screen only. Ticks are never written to your journal;
     <b>one mark per position per day</b> is saved — written once by itself after the close, or when
     you press <b>Save today's mark</b>, whichever comes first. The desk writes the close-of-session
-    one by reconnecting its price stream once at <b>15:36 IST</b> (after the closing auction) while it is open, or the next time
+    one by reconnecting its price stream once at <b>15:46 IST</b> (after the closing auction) while it is open, or the next time
     you open the desk that day. A price you type yourself is that day's mark: the automatic close-of-session mark does not
     overwrite it, and typing after the close replaces the automatic one; any bhavcopy applied for that day — the Auto-MTM job if you have switched it on, a file you drop or paste yourself, or the history backfill — replaces it with the exchange close.
     Whether a mark already exists is decided per symbol per IST day, so

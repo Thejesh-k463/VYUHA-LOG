@@ -5,6 +5,7 @@ import { bfLossLots, trades } from "@/lib/db/schema";
 import type { CarryForwardLot, LossBucket } from "@/lib/analytics/capital-gains";
 import { lossExpiryFy } from "@/lib/analytics/capital-gains";
 import { currentFy } from "@/lib/analytics/tax";
+import { fyOf } from "@/lib/domain/trading-day";
 import { getSelectedAccountId } from "./accounts";
 import { accountScopeWhere } from "./tax-scope";
 import { getSettings } from "./settings";
@@ -61,16 +62,9 @@ export function isValidFy(fy: string): boolean {
   return fy.slice(5) === String((start + 1) % 100).padStart(2, "0");
 }
 
-/** FY label of an ISO date under the journal's FY convention. */
-function fyOfDate(dateStr: string, fyStartMonth: number): string {
-  const d = new Date(dateStr + "T00:00:00");
-  const start = d.getMonth() + 1 >= fyStartMonth ? d.getFullYear() : d.getFullYear() - 1;
-  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
-}
-
 /**
  * The EARLIEST FY the journal itself covers for the current scope, or null on
- * an empty journal. One cheap aggregate (min sell_date + a closed count over
+ * an empty journal. A closed count plus the DISTINCT sell dates over
  * the invariant-8 scope), so the write path can call it per request: from this
  * FY onward, losses come out of the imported trades via computeTaxTimeline —
  * a hand-entered lot for such an FY would be counted twice. Undated closed
@@ -85,17 +79,21 @@ export function earliestJournalledFy(
 ): string | null {
   const cond = eq(trades.isOpen, false);
   const scope = accountScopeWhere(trades.accountId, accountIds);
-  const agg = db
-    .select({ minSell: sql<string | null>`min(${trades.sellDate})`, closed: sql<number>`count(*)` })
-    .from(trades)
-    .where(scope ? and(cond, scope) : cond)
-    .get();
+  const where = scope ? and(cond, scope) : cond;
+  const agg = db.select({ closed: sql<number>`count(*)` }).from(trades).where(where).get();
   if (!agg || agg.closed === 0) return null;
   const fyStartMonth = getSettings()?.fyStartMonth ?? 4;
   const cur = currentFy(fyStartMonth);
-  if (agg.minSell == null) return cur; // only undated closed trades — they land in today's FY
-  const fy = fyOfDate(agg.minSell, fyStartMonth);
-  return fy < cur ? fy : cur;
+  // v4.9.0 D3 — NOT `min(sell_date)` in SQL: that compares raw strings, and a
+  // legacy "20-02-2026" sorts before every ISO date. Each DISTINCT sell date is
+  // bucketed by THE one rule; an undated or unreadable one lands in today's FY
+  // (the tax page's own fallback), so its presence still journals the current FY.
+  let earliest = cur;
+  for (const { d } of db.selectDistinct({ d: trades.sellDate }).from(trades).where(where).all()) {
+    const fy = fyOf(d, fyStartMonth, cur);
+    if (fy < earliest) earliest = fy;
+  }
+  return earliest;
 }
 
 /**

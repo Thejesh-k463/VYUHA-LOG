@@ -91,12 +91,12 @@ vi.mock("@/components/layout/use-stored-value", async (orig) => ({
   useStoredValue: (k: string) => stored.map.get(k) ?? null,
 }));
 
-// next/font/google is a build-time loader; under vitest it is the one thing that keeps
-// app/layout.tsx from importing. A font is a class name here — nothing S4c reads.
-vi.mock("next/font/google", () => {
-  const font = () => ({ className: "", variable: "", style: {} });
-  return { Inter: font, JetBrains_Mono: font, Space_Grotesk: font };
-});
+// next/font/local is a build-time loader; under vitest it is the one thing that keeps
+// app/layout.tsx (via app/fonts/fonts.ts) from importing. A font is a class name here —
+// nothing S4c reads.
+vi.mock("next/font/local", () => ({
+  default: () => ({ className: "", variable: "", style: {} }),
+}));
 
 // React's useState, RECORDED while `cap.on` (only around one BrokerConnect call): the value a
 // hook returns can be overridden by ordinal (the state React would hold after earlier events),

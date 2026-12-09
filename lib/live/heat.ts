@@ -48,8 +48,12 @@ export interface HeatRow {
 export interface HeatView {
   /** Σ floor(max(riskP_i, 0) / capitalP). null when capital is unconfigured. */
   heatPpm: Ppm | null;
-  /** Σ max(riskAtStopP, 0) over the rows that HAVE a stop. Never null. */
-  openRiskP: Paise;
+  /**
+   * Σ max(riskAtStopP, 0) over the rows that HAVE a stop. null when the book has
+   * rows and NONE carries a stop (v4.9.0 W0 LB-01): ₹0 there would read "nothing
+   * at risk" about a book whose risk is simply unmeasured.
+   */
+  openRiskP: Paise | null;
   /**
    * Σ max(−riskAtStopP, 0): the rows whose stop already sits beyond entry.
    *
@@ -74,7 +78,18 @@ export interface HeatView {
    * not "low heat", it is an incomplete measurement, and the strip says so.
    */
   rowsWithoutStop: number;
+  /** Rows WITH a stop — `rowsCounted − rowsWithoutStop`; the "0 of N have a stop" numerator. */
+  stoppedRows: number;
+  /**
+   * v4.9.0 W0 LB-01 (owner A8): what kind of measurement heat is.
+   * `complete` — every row has a stop (an empty book included: 0 is TRUE of it);
+   * `lower-bound` — some rows have none, so heat is at least this much;
+   * `no-stops` — rows exist and none has a stop: heat and open risk are null.
+   */
+  basis: HeatBasis;
 }
+
+export type HeatBasis = "complete" | "lower-bound" | "no-stops";
 
 /**
  * Portfolio heat: the fraction of capital at risk if every open stop fills.
@@ -111,18 +126,28 @@ export function portfolioHeat(rows: readonly HeatRow[], capitalP: Paise | null, 
   }
 
   const exposure: Ratio = { ppm: ppmFloor(exposureP, capital), denominator: capital };
+  const stoppedRows = rows.length - rowsWithoutStop;
+  const basis: HeatBasis =
+    rows.length > 0 && stoppedRows === 0 ? "no-stops" : rowsWithoutStop > 0 ? "lower-bound" : "complete";
+  // No stop anywhere: nothing was measured, so neither figure is 0 (invariant 6).
+  const heat = basis === "no-stops" ? null : heatPpm;
+  // A lower bound can prove the ceiling crossed, never that it was not.
+  const overCeiling =
+    heat === null || ceilingPpm === null ? null : heat > ceilingPpm ? true : basis === "lower-bound" ? null : false;
 
   return {
-    heatPpm,
-    openRiskP,
+    heatPpm: heat,
+    openRiskP: basis === "no-stops" ? null : openRiskP,
     lockedInProfitP,
     exposureP,
     exposure,
     capitalP: capital,
     ceilingPpm,
-    overCeiling: heatPpm === null || ceilingPpm === null ? null : heatPpm > ceilingPpm,
+    overCeiling,
     rowsCounted: rows.length,
     rowsWithoutStop,
+    stoppedRows,
+    basis,
   };
 }
 

@@ -14,6 +14,13 @@
  * 15:30 and filed every fill after 15:30 as "outside the session". Twenty-one
  * call sites each held their own copy of 15:30 (research R4 Part 2).
  *
+ * SEBI's review (15 Oct 2026, live 2026-12-07; NSE/CMTR/77355, NSE/FAOP/77356)
+ * moved it again: every stock trades continuously to 15:30, the auction runs
+ * 15:30–15:40 with matching to 15:45 (so a CAS stock's mark waits to 15:46), and
+ * derivatives trade to 15:45 (mark 15:50) — an expiring index contract ceases at
+ * 15:30 on its expiry day. The minutes in this header are the rows of their own
+ * dates; the rows, not this comment, are the answer.
+ *
  * ── Where the facts come from ─────────────────────────────────────────────
  *
  * `lib/data/market-calendar.json`, built by `scripts/build-market-calendar.mjs`
@@ -30,8 +37,9 @@
  *    another equity, a derivative, a commodity. Membership is known only from
  *    the F&O list's own date onward; before it (from CAS's start) it is
  *    UNKNOWN, and the answer says so rather than guessing (`casMembership`).
- * 3. Marks wait for the official close (K3): CAS stocks from 15:36, other
- *    equities from 15:31, derivatives from 15:45 — the close plus
+ * 3. Marks wait for the official close (K3): CAS stocks from 15:36 (15:46 from
+ *    2026-12-07), other equities from 15:31, derivatives from 15:45 (15:50 from
+ *    2026-12-07) — the close plus
  *    `MARK_MARGIN_MIN`, derived, never typed at a call site.
  * 4. Special sessions are trading days (Budget Sunday 2026-02-01, Muhurat
  *    2026-11-08). A special session whose hours are not bundled has NO session
@@ -80,7 +88,24 @@ export interface SessionRow {
   sourceKind: "primary" | "supporting" | "secondary";
   phases: SessionPhase[];
   officialCloseAt: string;
+  /** Derivative rows from 2026-12-07: an EXPIRING index contract stops here on its expiry day. */
+  expiringIndexCeaseAt?: string;
   closeMethod: string;
+}
+
+/** How expiring derivatives settle, effective-dated (`expirySettlementOn`). */
+export interface ExpirySettlementRow {
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
+  /** "vwap-last-30-min" = the cash VWAP over `window`; "cas-close" = the day's CAS close. */
+  method: "vwap-last-30-min" | "cas-close";
+  window: { from: string; to: string } | null;
+  source: string;
+}
+
+interface CasSnapshot {
+  asOf: string;
+  symbols: string[];
 }
 
 interface Holiday {
@@ -115,7 +140,9 @@ interface CalendarFile {
   sessions?: SessionRow[];
   holidays?: Holiday[];
   specialSessions?: SpecialSession[];
-  casMembers?: { asOf?: string; effectiveFrom?: string; symbols?: string[] };
+  expirySettlement?: ExpirySettlementRow[];
+  /** Effective-dated F&O underlyings snapshots (Q50), oldest first. */
+  casMembers?: { effectiveFrom?: string; snapshots?: CasSnapshot[] };
 }
 
 // An EMPTY snapshot must never throw (spec §1): every read below defaults, and
@@ -125,7 +152,11 @@ const CAL = calendar as unknown as CalendarFile;
 const SESSIONS: readonly SessionRow[] = CAL.sessions ?? [];
 const HOLIDAYS: readonly Holiday[] = CAL.holidays ?? [];
 const SPECIALS: readonly SpecialSession[] = CAL.specialSessions ?? [];
-const CAS_SET: ReadonlySet<string> = new Set((CAL.casMembers?.symbols ?? []).map((s) => s.toUpperCase()));
+const SETTLEMENT: readonly ExpirySettlementRow[] = CAL.expirySettlement ?? [];
+/** Oldest first; each answers from its own date to the day before the next one. */
+const CAS_SNAPSHOTS: readonly { asOf: string; set: ReadonlySet<string> }[] = [...(CAL.casMembers?.snapshots ?? [])]
+  .sort((a, b) => a.asOf.localeCompare(b.asOf))
+  .map((s) => ({ asOf: s.asOf, set: new Set(s.symbols.map((x) => x.toUpperCase())) }));
 
 export const CALENDAR_AS_OF: string = CAL.asOf ?? "";
 export const CALENDAR_CAPTURED_AT: string = CAL.capturedAt ?? "";
@@ -140,9 +171,10 @@ export const CALENDAR_SOURCES_SHA256: string = CAL.sourcesSha256 ?? "";
 export const CALENDAR_PROVENANCE: readonly ProvenanceRow[] = CAL.provenance ?? [];
 /** The day SEBI's CAS began in the cash segment. */
 export const CAS_EFFECTIVE_FROM: string = CAL.casMembers?.effectiveFrom ?? "";
-/** The date of the F&O underlyings snapshot; CAS membership is known from here on. */
-export const CAS_MEMBERS_AS_OF: string = CAL.casMembers?.asOf ?? "";
-export const CAS_MEMBER_COUNT: number = CAS_SET.size;
+/** The date of the FIRST F&O underlyings snapshot; CAS membership is known from here on. */
+export const CAS_MEMBERS_AS_OF: string = CAS_SNAPSHOTS[0]?.asOf ?? "";
+/** The member count of the NEWEST snapshot (what /instruments shows). */
+export const CAS_MEMBER_COUNT: number = CAS_SNAPSHOTS[CAS_SNAPSHOTS.length - 1]?.set.size ?? 0;
 
 /**
  * K3 (owner, 2026-09-24): how long after the official close a mark may be
@@ -338,12 +370,16 @@ export function annualisationNote(b: AnnualisationBasis): string {
  * Is this cash stock in the Closing Auction Session on this date? CAS applies
  * to "stocks in the cash segment on which derivative contracts are available"
  * (SEBI para 4.1.1) — the F&O underlyings list. Before CAS began: never. From
- * the list's own date: known. In between: UNKNOWN (spec W1, rule 2).
+ * the first list's own date: known, from the NEWEST snapshot dated on or before
+ * the date asked about (Q50 — a 2026-10 fill is judged by the 2026-09-24 list,
+ * not by today's). In between: UNKNOWN (spec W1, rule 2).
  */
 export function casMembership(symbol: string, isoDate: string): CasMembership {
   if (!CAS_EFFECTIVE_FROM || isoDate < CAS_EFFECTIVE_FROM) return "not-cas";
-  if (!CAS_MEMBERS_AS_OF || isoDate < CAS_MEMBERS_AS_OF) return "unknown";
-  return CAS_SET.has(symbol.trim().toUpperCase()) ? "cas" : "not-cas";
+  let snap: (typeof CAS_SNAPSHOTS)[number] | null = null;
+  for (const s of CAS_SNAPSHOTS) if (s.asOf <= isoDate) snap = s;
+  if (!snap) return "unknown";
+  return snap.set.has(symbol.trim().toUpperCase()) ? "cas" : "not-cas";
 }
 
 /**
@@ -431,14 +467,14 @@ export function isOpen(now: Date, market: Market, cls: SessionClass): boolean {
 
 /**
  * THE headline "is the market open" — NSE cash continuous trading OR NSE equity
- * derivatives: 09:15–15:40 since 2026-08-03 (09:15–15:30 before). What the
+ * derivatives: 09:15–15:45 from 2026-12-07, 09:15–15:40 from 2026-08-03, 09:15–15:30 before. What the
  * sidebar dot and the Live Desk clock show; one answer, so they cannot disagree.
  */
 export function isMarketOpen(now: Date): boolean {
   return isOpen(now, "NSE_CM", "equity") || isOpen(now, "NSE_FO", "derivative");
 }
 
-/** "HH:MM" when the day's official close EXISTS (15:35 CAS, 15:30 other, 15:40 F&O). */
+/** "HH:MM" when the day's official close EXISTS (from 2026-12-07: 15:45 CAS, 15:30 other, 15:45 F&O). */
 export function officialCloseAt(isoDate: string, market: Market, cls: SessionClass): string | null {
   return sessionFor(isoDate, market, cls)?.officialCloseAt ?? null;
 }
@@ -477,7 +513,7 @@ export function closeInstantIso(isoDate: string, market: Market, cls: SessionCla
 /**
  * The window a streaming provider may run in on a date: from the earliest
  * pre-open of NSE cash / F&O to the LAST mark-availability instant of the day
- * (F&O close + margin: 15:45 since 2026-08-03). Null on a non-trading day or a
+ * (F&O close + margin: 15:45 from 2026-08-03, 15:50 from 2026-12-07). Null on a non-trading day or a
  * special session without bundled hours. Derived (R4 rule 3), never typed.
  */
 export function liveWindowOn(isoDate: string): { startMin: number; endMin: number } | null {
@@ -498,7 +534,7 @@ export function liveWindowOn(isoDate: string): { startMin: number; endMin: numbe
 
 /**
  * When an open desk should reconnect once so the close door writes the day's
- * CASH marks: the latest cash mark-availability minute (15:36 since CAS — a CAS
+ * CASH marks: the latest cash mark-availability minute (15:36 from CAS, 15:46 from 2026-12-07 — a CAS
  * stock's close; a non-CAS stock's 15:31 has passed by then). Derivatives are
  * never persisted as marks (`isCashKey`), so they do not move this.
  */
@@ -517,8 +553,9 @@ export interface TradingBands {
   /** When continuous trading ends for a non-CAS stock and (before CAS) everyone. */
   continuousEnd: string;
   /**
-   * From CAS's start: the UNION band after continuous trading — CAS prints
-   * (F&O stocks, 15:30–15:35) and the F&O extension (to 15:40). It claims
+   * From CAS's start: the UNION band after continuous trading — CAS prints of
+   * F&O stocks and the F&O extension, to the later of the two (15:30–15:40
+   * before 2026-12-07, 15:30–15:45 from it). It claims
    * neither CAS nor non-CAS, because a fill row does not always say which (rule 2).
    */
   auction: { from: string; to: string } | null;
@@ -542,14 +579,58 @@ export function tradingBandsOn(isoDate: string | null): TradingBands {
   const pre = phase(eq, "preopen");
   const cont = phase(eq, "continuous");
   const match = cas && cas.class === "cas_stock" ? phase(cas, "cas_match") : null;
-  const ext = phase(fo, "fno_extension");
   const post = phase(eq, "postclose");
+  const continuousEnd = cont?.to ?? eq?.officialCloseAt ?? "15:30";
+  // The union band runs from the end of continuous trading to whichever ends
+  // LATER — the auction's matching or the derivatives close (15:40 before
+  // 2026-12-07, 15:45 from it). Cut at `cas_match.from` it left 15:32–15:39 of
+  // a 2026-12-08 auction in no band.
+  const auctionEnd = [match?.to, fo?.officialCloseAt].filter((x): x is string => !!x).sort().pop();
   return {
     preopen: { from: pre?.from ?? "09:00", to: pre?.to ?? cont?.from ?? "09:15" },
-    continuousEnd: cont?.to ?? eq?.officialCloseAt ?? "15:30",
-    auction: match ? { from: match.from, to: ext?.to ?? match.to } : null,
+    continuousEnd,
+    auction: match && auctionEnd ? { from: continuousEnd, to: auctionEnd } : null,
     postclose: post ? { from: post.from, to: post.to } : null,
   };
+}
+
+/**
+ * When continuous trading ends for a CAS stock on a date (null = the rules in
+ * force now): 15:15 from 2026-08-03, 15:30 from 2026-12-07; null before CAS.
+ */
+export function casContinuousEndOn(isoDate: string | null): string | null {
+  const d = isoDate && ISO_RE.test(isoDate) ? isoDate : LATEST;
+  const cas = SESSIONS.find((r) => r.market === "NSE_CM" && r.class === "cas_stock" && inRange(d, r));
+  return cas?.phases.find((p) => p.key === "continuous")?.to ?? null;
+}
+
+/* ─────────────────────────── derivatives (7 Dec 2026) ────────────────────── */
+
+/**
+ * "HH:MM" when trading in a derivative ENDS on a date: the row's close, except an
+ * expiring INDEX contract on its expiry day, which ceases at `expiringIndexCeaseAt`
+ * (15:30 from 2026-12-07; SEBI 15 Oct 2026 §4.2.4, NSE/FAOP/77356). A per-contract
+ * rule, so it is a question about a contract, not a session class. No app reader
+ * yet (W0): `QuoteKey` and the alert positions carry no expiry flag. Null on a day
+ * with no session.
+ */
+export function derivativeTradingEndsAt(
+  isoDate: string,
+  market: Market,
+  contract: { index: boolean; expiresToday: boolean },
+): string | null {
+  const row = sessionFor(isoDate, market, "derivative");
+  if (!row) return null;
+  return contract.index && contract.expiresToday && row.expiringIndexCeaseAt ? row.expiringIndexCeaseAt : row.officialCloseAt;
+}
+
+/**
+ * How expiring stock and index derivatives settle on a date: the cash VWAP of
+ * 15:00–15:30 before 2026-08-03, the CAS close 2026-08-03 .. 2026-12-06, the
+ * 15:00–15:30 VWAP again from 2026-12-07. Null when no row covers it.
+ */
+export function expirySettlementOn(isoDate: string): ExpirySettlementRow | null {
+  return ISO_RE.test(isoDate) ? (SETTLEMENT.find((r) => inRange(isoDate, r)) ?? null) : null;
 }
 
 /* ──────────────────────────────── coverage ────────────────────────────── */

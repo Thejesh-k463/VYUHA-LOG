@@ -119,7 +119,7 @@ function snapshotForSelectedAccount() {
   // v4.6.0 fix wave: the page's realised book (one row per fill of a staged
   // ladder), windowed by the CLOSING leg (`closedOnOrAfter`), classified by
   // asset class and summed on the five heads — the page's own rules.
-  for (const t of getRealisedRows(harvest)) {
+  for (const t of getRealisedRows(harvest, "fifo")) { // v4.9.0 W0 D5: tax rows are FIFO
     if (t.isOpen || !EQUITY_SEGMENTS.has(t.segment) || !closedOnOrAfter(t, fyStart)) continue;
     const g = classifyGain({
       segment: t.segment, assetClass: assetClassFor({ segment: t.segment, isin: t.isin, symbol: t.symbol }),

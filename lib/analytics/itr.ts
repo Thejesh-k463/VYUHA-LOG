@@ -15,12 +15,13 @@
 // ICAI Guidance Note (11th edition, 2026) para 5.11(b): differences PLUS premium
 // received on the sale of options.
 //
-// This file previously used the 8th-edition (2022) method — absolute P&L only,
-// no premium — and described the premium method as "the older 2012 method". That
-// was wrong: premium was removed in the 8th edition and REINSTATED in the 9th
-// (2023), and has been in every edition since. Because this figure feeds
+// This file previously used absolute P&L only, no premium, and called the
+// premium method "the older 2012 method". Because this figure feeds
 // `auditVerdict`, an options seller could be told an audit was not required on a
-// book far above the threshold. Corrected 2026-08-31 against the PDFs.
+// book far above the threshold. (v4.9.0 D7, owner ruling A6: the 2026-08-31 note
+// that premium was "removed in 2022 and reinstated in 2023" was itself false —
+// every edition read includes premium; only the proviso's wording changed. See
+// lib/analytics/turnover.ts.)
 
 import {
   BROKER_TURNOVER_BASIS,
@@ -35,6 +36,7 @@ import { assetClassFor, bucketFor, resolveCgHead, type CgAssetClass } from "./cg
 import { currentFy, fyDateOf, type TaxTrade } from "./tax";
 import { fmvTotalOf, type CapitalGainsTrade } from "./capital-gains";
 import type { ItrScheduleTrade } from "./itr-schedule";
+import { fyOf } from "@/lib/domain/trading-day";
 
 export { TURNOVER_BASIS, BROKER_TURNOVER_BASIS };
 
@@ -53,7 +55,7 @@ export interface ItrTrade {
   sellValue: number;
   chargesTotal: number;
   /** Added back in the capital-gains buckets only — proviso to S.48. */
-  sttCtt?: number;
+  sttCtt?: number | null; // v4.9.0 D8: null states nothing, adds nothing back
   /** Added back in the capital-gains buckets only (dossier §G2). */
   mtfInterest?: number;
   pledgeCharges?: number;
@@ -118,12 +120,6 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const FNO = FNO_SEGMENTS;
 const DELIVERY = DELIVERY_SEGMENTS;
 
-function fyOf(dateStr: string | null, fyStartMonth: number, fallback: string): string {
-  if (!dateStr) return fallback;
-  const d = new Date(dateStr + "T00:00:00");
-  const start = d.getMonth() + 1 >= fyStartMonth ? d.getFullYear() : d.getFullYear() - 1;
-  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
-}
 
 // The 365-day `isLongTerm` copy that stood here is DELETED, not adjusted — the
 // holding period is a calendar-month rule with ONE home, lib/analytics/cg-heads.ts.
@@ -363,6 +359,9 @@ export function ipoCgTrade(r: TaxTrade): CapitalGainsTrade {
     buyValue: r.buyValue,
     sellValue: r.sellValue,
     netPnl: r.netPnl,
+    // v4.9.0 D8 (TX-10) — the exit's STT is added back like any delivery sale's
+    // (proviso to S.48): an IPO's netPnl is net of it. Null stays null.
+    sttCtt: r.sttCtt ?? null,
     fmv31Jan2018: null,
   };
 }

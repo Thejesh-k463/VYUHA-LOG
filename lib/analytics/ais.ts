@@ -15,6 +15,8 @@
 // "purchase"/"SFT-17", "interest". FY accepts "2026-27", "FY 2026-27" or any
 // ISO/DD-MM-YYYY date (converted to the FY it falls in).
 
+import { fyOf } from "@/lib/domain/trading-day";
+
 export type AisRowType = "dividend" | "sale" | "purchase" | "interest" | "other";
 
 export interface AisRow {
@@ -77,12 +79,10 @@ export function withinTolerance(a: number, b: number): boolean {
   return Math.abs(a - b) <= tol;
 }
 
+/** v4.9.0 D3 — delegates to THE one bucketer: DD-MM-YYYY, DD/MM/YYYY and ISO
+ *  all read; an unreadable date states no FY (null). */
 export function fyOfDate(dateStr: string, fyStartMonth = 4): string | null {
-  const d = new Date(dateStr.length === 10 && dateStr[2] === "-" ? dateStr.split("-").reverse().join("-") : dateStr);
-  if (Number.isNaN(d.getTime())) return null;
-  const y = d.getFullYear();
-  const start = d.getMonth() + 1 >= fyStartMonth ? y : y - 1;
-  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
+  return fyOf(dateStr, fyStartMonth, null);
 }
 
 function parseFy(token: string, fyStartMonth: number): string | null {

@@ -99,19 +99,21 @@ describe("the Live feed card never prompts a transaction", () => {
 describe("the daily re-authentication note (owner answer Q24)", () => {
   it("is pinned VERBATIM — the sentence a user reads about their broker cannot drift silently", () => {
     expect(LIVE_FEED_COPY.dailyReauth).toBe(
-      "Your broker's API session expires every day and has to be signed in again; that is the broker's rule, not Vyuha's.",
+      "Your broker's API session expires every day and has to be signed in again — NSE's rule for API access (circular NSE/INVG/67858, 5 May 2025: \"All API sessions shall be compulsorily logged out every day\"), not Vyuha's.",
     );
   });
 
-  it("states an ATTRIBUTABLE fact and attributes it to nobody it cannot", () => {
+  it("states an ATTRIBUTABLE fact and attributes it only to the rule it CITES", () => {
     expect(LIVE_FEED_COPY.dailyReauth).toMatch(/expires every day/);
     expect(LIVE_FEED_COPY.dailyReauth).toMatch(/signed in again/);
-    expect(LIVE_FEED_COPY.dailyReauth).toMatch(/the broker's rule, not Vyuha's/);
-    // No regulator is invoked. The earlier wording said exchanges and SEBI
-    // REQUIRE the daily re-authentication, and no circular saying so is cited
-    // anywhere in this tree — an unverified claim about a regulator is exactly
-    // the kind of sentence that ships as fact and cannot be defended.
-    expect(LIVE_FEED_COPY.dailyReauth).not.toMatch(/\b(SEBI|exchange|exchanges|circular|regulat\w*)\b/i);
+    // v4.9.0 W0 LB-10 moved this pin (owner Q24 wish, C-8). The earlier ban on
+    // naming a regulator existed because no circular was cited anywhere in the
+    // tree; NSE/INVG/67858 A.8 is now cited verbatim, so the sentence names THAT
+    // rule — and still no SEBI claim and no uncited "exchanges require".
+    expect(LIVE_FEED_COPY.dailyReauth).toMatch(/NSE\/INVG\/67858/);
+    expect(LIVE_FEED_COPY.dailyReauth).toMatch(/"All API sessions shall be compulsorily logged out every day"/);
+    expect(LIVE_FEED_COPY.dailyReauth).toMatch(/not Vyuha's/);
+    expect(LIVE_FEED_COPY.dailyReauth).not.toMatch(/\b(SEBI|exchanges|regulat\w*)\b/i);
     // Still not an accusation, and still not about one broker: every broker in
     // India is in the same position.
     expect(LIVE_FEED_COPY.dailyReauth).not.toMatch(/your broker (forces|makes|refuses)/i);
@@ -464,10 +466,9 @@ describe("the broker-feed controls are gated on the release flag (D-7)", () => {
     // wave): no SEBI circular exists to cite, so no regulatory attribution
     // ships. Pinned verbatim here as well as above, because this is the test
     // that proves it is on screen rather than merely defined.
-    expect(LIVE_FEED_COPY.dailyReauth).toBe(
-      "Your broker's API session expires every day and has to be signed in again; that is the broker's rule, not Vyuha's.",
-    );
-    expect(LIVE_FEED_COPY.dailyReauth).not.toMatch(/\b(SEBI|exchange|exchanges|circular|regulat\w*)\b/i);
+    // v4.9.0 W0 LB-10: the sentence now cites NSE/INVG/67858 (pinned verbatim above).
+    expect(LIVE_FEED_COPY.dailyReauth).toMatch(/^Your broker's API session expires every day and has to be signed in again — NSE's rule/);
+    expect(LIVE_FEED_COPY.dailyReauth).not.toMatch(/\b(SEBI|exchanges|regulat\w*)\b/i);
   });
 });
 

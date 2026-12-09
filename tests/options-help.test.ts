@@ -244,9 +244,10 @@ describe("the SEBI line is computed from SEBI_FNO_FACTS, never typed out", () =>
     expect(line).toContain(rupeesInLakh(SEBI_FNO_FACTS.avgNetLoss));
     expect(line).toContain(SEBI_FNO_FACTS.sourceNote);
     // What the record actually holds today, so a silent edit to it is visible here.
-    expect(line).toContain("91.1%");
-    expect(line).toContain("₹1.2 L");
-    expect(line).toContain("FY2024");
+    // v4.9.0 W0 LB-03 (A10) moved these: SEBI's FY26 study, net loss-makers both.
+    expect(line).toContain("87.7%");
+    expect(line).toContain("₹1.5 L");
+    expect(line).toContain("FY2026");
   });
 
   it("moves with the record — a revised study rewrites the sentence", () => {
@@ -259,8 +260,8 @@ describe("the SEBI line is computed from SEBI_FNO_FACTS, never typed out", () =>
     expect(moved).toContain("12.5%");
     expect(moved).toContain("₹2.5 L");
     expect(moved).toContain("FY2031");
-    expect(moved, "a literal survived the record change").not.toContain("91.1");
-    expect(moved, "a literal survived the record change").not.toContain("1.2 L");
+    expect(moved, "a literal survived the record change").not.toContain("87.7");
+    expect(moved, "a literal survived the record change").not.toContain("1.5 L");
   });
 
   it("the desk renders that function, not a copy of its numbers", () => {

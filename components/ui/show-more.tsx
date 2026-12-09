@@ -58,7 +58,7 @@ export function ShowMore({
   return (
     <div className="flex items-center justify-between gap-3 px-2.5 py-2 text-xs text-muted-foreground">
       <span>
-        Showing {total - hidden} of {total} {noun}.
+        Showing {(total - hidden).toLocaleString("en-IN")} of {total.toLocaleString("en-IN")} {noun}.
       </span>
       <Button size="sm" variant="secondary" onClick={onClick}>
         Show {Math.min(hidden, WINDOW_STEP)} more

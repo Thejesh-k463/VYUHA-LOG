@@ -268,10 +268,13 @@ Leaving that checkbox unticked is what keeps the key.
 **Uninstalling.** The uninstaller offers a "Delete the application data" checkbox — at
 uninstall, and mid-upgrade if you choose to uninstall the old version first. Ticking it erases
 the whole data folder: journal, licence key and attachments. Before it runs, Vyuha copies your
-journal database (`vyuha.sqlite`), the pre-migration backups it took for you and your
-attachments to `Documents\Vyuha-backup-<date>` and asks you to confirm. The licence key inside
-that copy is encrypted to this installation and cannot be unlocked after a reinstall, so keep
-your key email to enter it again;
+journal database (`vyuha.sqlite`), the pre-migration backups it took for you, your
+attachments and `vault.key` to `Documents\Vyuha-backup-<date>` and asks you to confirm. The
+licence key inside the journal is encrypted, and `vault.key` is what unlocks it — for the same
+Windows user on the same PC only. To restore after a reinstall, close the app and copy BOTH
+`vyuha.sqlite` and `vault.key` back into the data folder (copying only the journal leaves the
+licence unreadable, because the reinstall made a new key); on another machine, keep your key
+email to enter it again;
 Cancel keeps everything in place, and if that copy cannot be made — a full disk, or a
 files-on-demand placeholder OneDrive will not hydrate — the uninstall stops with nothing
 removed. Leave the box unticked to keep the data where it is.

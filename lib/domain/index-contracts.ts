@@ -18,6 +18,11 @@
 //   3. the lot-size field stays editable — a typed value always wins.
 // Refresh by re-verifying against the current NSE/BSE circulars and updating
 // the literals + AS_OF together; never edit one without the other.
+//
+// Checked 2026-12-09 (v4.9.0 W0, B-CAL CR-03): NSE/FAOP/76657 (2026-09-30, its
+// sha256 in lib/data/market-calendar.json provenance) revises STOCK lots only —
+// it names no index and no SENSEX — so nothing here moves; SENSEX stays 20 (a
+// broker notice alone is not a source). Per-expiry stock lots are a later wave.
 
 import { BSE_INDEX_UNDERLYINGS, INDEX_UNDERLYINGS } from "@/lib/domain/constants";
 

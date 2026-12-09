@@ -31,6 +31,8 @@ const BUCKET_ORDER: Record<LossBucket, number> = { stcl: 0, ltcl: 1, speculative
 export function buildLossLedger(timeline: FySetOffResult[]): LossLedgerRow[] {
   if (timeline.length === 0) return [];
   const last = timeline[timeline.length - 1];
+  // v4.9.0 D2 — the surviving vintages depend on a set-off choice: state none.
+  if (last.carryForwardBlankReason != null) return [];
   return last.newCarryForward
     .map((lot) => {
       const absorbed = timeline.reduce(

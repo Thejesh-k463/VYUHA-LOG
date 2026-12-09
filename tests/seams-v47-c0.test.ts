@@ -201,7 +201,7 @@ async function assertSeam(where: string, accountId: number, person: string | und
 
 describe("C0 · /reports/itr carries exited IPOs exactly as the tax pack does (the oracle book)", () => {
   // P1 = accounts 1 + 2; P2 = account 3; All over two persons = no figure.
-  const P1 = () => r2(6829.42 + book.ipoNet.loose);
+  const P1 = () => r2(6829.42 + book.ipoNet.loose + book.ipoStt.loose); // v4.9.0 W0 D8: STT on an IPO exit is added back
   it.each([
     ["account 1", ORACLE_A1, undefined, "p1"],
     ["account 2", ORACLE_A2, undefined, "p1"],
@@ -268,9 +268,10 @@ describe("C0 · the three IPO shapes the oracle book does not hold", () => {
   ] as const)("%s: every identity holds with the three shapes in the book", async (where, accountId, person) => {
     const { tax, base } = await assertSeam(where, accountId, person);
     const net = (name: string) => r2(base.exitedIpos.find((r) => r.name === name)!.netPnl);
+    const stt = (name: string) => r2(base.exitedIpos.find((r) => r.name === name)!.chargeBreakdown?.sttCtt ?? 0);
     // Undated → today's FY on BOTH surfaces (the page passes deriveCurrentFy, as
     // /reports/tax does), head undetermined; the page's schedule STATES it there.
-    expect(tax[CFY], `${where}: the undated exit files in ${CFY}, head undetermined`).toEqual({ ...ZERO, cgUndetermined: net("C0-UNDATED") });
+    expect(tax[CFY], `${where}: the undated exit files in ${CFY}, head undetermined`).toEqual({ ...ZERO, cgUndetermined: r2(net("C0-UNDATED") + stt("C0-UNDATED")) });
     const tree = await itrPage({ searchParams: Promise.resolve(person ? { person } : {}) });
     const stated = exportRows(tree, "vyuha-itr-schedules")
       .filter((r) => r.fy === CFY && r.schedule === "Schedule CG" && String(r.label).includes("cannot determine"));
@@ -278,8 +279,8 @@ describe("C0 · the three IPO shapes the oracle book does not hold", () => {
       .toEqual([["1 realised trade(s) whose capital-gains head this journal cannot determine", ""]]);
     // Later FY → the exit's FY, never the allotment's, as a 112A long-term gain.
     expect(tax["2024-25"], `${where}: nothing files in the allotment's FY`).toBeUndefined();
-    expect(tax[ORACLE_FY].ltcg112A, `${where}: the later exit is LTCG 112A in ${ORACLE_FY}`).toBe(net("C0-LATER"));
-    expect(tax[ORACLE_FY].stcg111A, `${where}: the oracle's short-term book is unchanged`).toBe(r2(6829.42 + book.ipoNet.loose));
+    expect(tax[ORACLE_FY].ltcg112A, `${where}: the later exit is LTCG 112A in ${ORACLE_FY}`).toBe(r2(net("C0-LATER") + stt("C0-LATER")));
+    expect(tax[ORACLE_FY].stcg111A, `${where}: the oracle's short-term book is unchanged`).toBe(r2(6829.42 + book.ipoNet.loose + book.ipoStt.loose));
     // Held → absent from both.
     expect(base.exitedIpos.some((r) => r.name === "C0-HELD"), `${where}: a held allotment realises nothing`).toBe(false);
     expect(taxItr.getItrPageInputs(person).capitalGains.length, `${where}: nor does the page count it`).toBe(base.cgTrades.length);

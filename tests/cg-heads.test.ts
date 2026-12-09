@@ -81,7 +81,8 @@ const MATRIX: Row[] = [
   { n: 21, why: "held 53 months — S.112 on an INDEXED cost, no CII bundled", assetClass: "otherUnit", acquired: "2019-01-01", transferred: "2023-06-01", cell: "O-LT-a", head: "ltcg112", ratePct: null, exemption: null },
   { n: 22, why: "transferred ON 10-7-2014, the last 12-month day for a listed unit — LONG-term", assetClass: "debtUnit", acquired: "2013-01-01", transferred: "2014-07-10", cell: "O-LT-a", head: "ltcg112", ratePct: null, exemption: null },
   { n: 23, why: "12.5% WITHOUT indexation from 23-7-2024, Finance (No. 2) Act 2024", assetClass: "otherUnit", acquired: "2013-01-01", transferred: "2024-07-23", cell: "O-LT-b", head: "ltcg112", ratePct: 0.125, exemption: null },
-  { n: 24, why: "s.197 of the 2025 Act governs it and NO rate for s.197 is in the source set — BLANK, not carried over", assetClass: "otherUnit", acquired: "2020-01-01", transferred: "2026-06-01", cell: "O-LT-c", head: "ltcg112", ratePct: null, exemption: null },
+  // v4.9.0 D6 — owner ruling A5 supersedes DECISIONS:8413: s.197(1)(b) states 12.5% (2025 Act, as amended by FA 2026).
+  { n: 24, why: "s.197(1)(b) of the 2025 Act: 12.5% on a long-term non-equity gain, no exemption", assetClass: "otherUnit", acquired: "2020-01-01", transferred: "2026-06-01", cell: "O-LT-c", head: "ltcg112", ratePct: 0.125, exemption: null },
 
   // ── Blank by construction ────────────────────────────────────────────────
   { n: 25, why: "the journal cannot say what was transferred — no head, no rate", assetClass: "undetermined", acquired: "2024-01-01", transferred: "2025-06-01", cell: "UNDET", head: "undetermined", ratePct: null, exemption: null },
@@ -118,8 +119,9 @@ describe("resolveCgHead — the transfer-date band table (dossier §G1)", () => 
     expect(isGrandfatherEligible(EPOCH_GRANDFATHER)).toBe(false);
   });
 
-  it("rows 18 and 24 state an AMOUNT with no rate — the two shapes that blank a year", () => {
-    for (const n of [18, 24]) {
+  // v4.9.0 D6 (A5) — row 24 (s.197) now states 12.5%, so it left this list.
+  it("row 18 states an AMOUNT with no rate — the shape that blanks a year", () => {
+    for (const n of [18]) {
       const r = MATRIX.find((x) => x.n === n)!;
       const h = resolveCgHead({ assetClass: r.assetClass, acquiredOn: r.acquired, transferredOn: r.transferred });
       expect(h.ratePct).toBeNull();

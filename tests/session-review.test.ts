@@ -64,7 +64,10 @@ describe("session review — watchlist", () => {
     // An empty watchlist is "no plan", not "nothing is allowed".
     const r = reviewSession(plan(), [trade({ symbol: "ANYTHING" })]);
     expect(r.offPlanSymbols).toEqual([]);
-    expect(r.adherencePct).toBe(100);
+    // v4.9.0 W0 LB-05 moved this pin: a plan with nothing measurable scores null ("—"), not 100.
+    expect(r.adherencePct).toBeNull();
+    // One measurable part is enough to score again.
+    expect(reviewSession(plan({ maxTrades: 3 }), [trade({ symbol: "ANYTHING" })]).adherencePct).toBe(100);
   });
 
   it("does not convict an alias of its own planned ticker (the v3.4 latent bug)", () => {

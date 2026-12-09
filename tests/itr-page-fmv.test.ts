@@ -58,7 +58,7 @@ describe("MO-3 · a grandfathered lot states ONE LTCG on /reports/tax and /repor
     const taxFy = aggregateTradesByFy(cgTrades, 4, FY).find((f) => f.fy === FY);
     expect(taxFy?.ltcg112A, "/reports/tax").toBe(5_000);
 
-    const realised = realisedQ.getRealisedRows(tradesQ.getTrades([1]));
+    const realised = realisedQ.getRealisedRows(tradesQ.getTrades([1]), "fifo");
     const inputs = itrPageInputs(realised);
     const itrFy = aggregateTradesByFy(inputs.capitalGains, 4, FY).find((f) => f.fy === FY);
     expect(itrFy?.ltcg112A, "/reports/itr set-off engine").toBe(5_000);

@@ -66,7 +66,7 @@ describe("the gate", () => {
       expect(g.reason).toMatch(/changed since you accepted/i);
       expect(isAckCurrent(stale), "isAckCurrent must agree with the gate").toBe(false);
     }
-    expect(OPENALGO_DISCLOSURE_VERSION).toBe("5");
+    expect(OPENALGO_DISCLOSURE_VERSION).toBe("6");
   });
 
   it("allows only when the switch is on AND the acceptance is current", () => {
@@ -234,7 +234,7 @@ describe("the live price feed disclosure (v2)", () => {
     expect(all, "the disclosure still says holidays are not modelled").not.toMatch(/not modelled/i);
     // A changed consent SENTENCE is a new consent VERSION (the constant's own
     // rule). Literal, so it cannot silently follow the module back down.
-    expect(OPENALGO_DISCLOSURE_VERSION).toBe("5");
+    expect(OPENALGO_DISCLOSURE_VERSION).toBe("6");
   });
 
   it("v5 states the Telegram alert cadence and drops the promise it broke (C5)", () => {
@@ -334,8 +334,8 @@ describe("the disclosure's evidence comments cite names the code still has", () 
     expect(src).toMatch(/`isLocalOpenAlgoHost\(\)`/);
   });
 
-  it("no evidence comment claims the version still 'stays \"2\"' — it is \"5\"", () => {
-    expect(OPENALGO_DISCLOSURE_VERSION).toBe("5");
+  it("no evidence comment claims the version still 'stays \"2\"' — it is \"6\"", () => {
+    expect(OPENALGO_DISCLOSURE_VERSION).toBe("6");
     expect(src).not.toMatch(/OPENALGO_DISCLOSURE_VERSION stays "2"/);
   });
 });

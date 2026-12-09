@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isSameOrigin } from "@/lib/security/same-origin";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -36,30 +37,6 @@ export const runtime = "nodejs";
  * the value.
  */
 
-/** The desktop shell and the dev server; anything else must match the host. */
-const LOCAL_ORIGINS = /^(?:tauri\.localhost|localhost|127\.0\.0\.1|\[::1\]|::1)$/i;
-
-/**
- * Same-origin guard, copied in shape from `app/api/live/stream/route.ts`
- * (there is still no shared helper — grep `assertSameOrigin`). It DENIES the
- * known-cross-origin case rather than allowing one fixed origin: a same-origin
- * `fetch` from the desktop webview sends no `Origin` header at all, so
- * requiring one would refuse the app itself.
- */
-function isSameOrigin(req: Request): boolean {
-  const site = req.headers.get("sec-fetch-site");
-  if (site && site !== "same-origin" && site !== "none") return false;
-  const origin = req.headers.get("origin");
-  if (!origin) return true;
-  try {
-    const url = new URL(origin);
-    const host = req.headers.get("host");
-    if (host && url.host.toLowerCase() === host.toLowerCase()) return true;
-    return LOCAL_ORIGINS.test(url.hostname);
-  } catch {
-    return false;
-  }
-}
 
 class FieldError extends Error {}
 

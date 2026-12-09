@@ -343,7 +343,11 @@ export function setOffAsymmetry(p: SetOffPosition, fy: string): SetOffFinding {
   const rule = `A current-year non-speculative business loss (F&O) can be set off against other heads including capital gains (${interHead}) — but NEVER against salary. Once carried forward it can only meet business income (${cfBusiness}), for eight years. A speculative loss (intraday) meets speculative profit only, in-year and forward, for four (${speculationLoss}).`;
 
   const fnoLoss = p.fnoBusiness < 0 ? -p.fnoBusiness : 0;
-  const absorbableNow = r2(Math.min(fnoLoss, Math.max(0, p.capitalGains)));
+  // v4.9.0 D2 (audit M2) — s.70(1): the F&O loss meets the SAME head's
+  // speculative profit first; only the business head's net loss reaches
+  // capital gains (s.71).
+  const netBusinessLoss = Math.max(0, fnoLoss - Math.max(0, p.speculative));
+  const absorbableNow = r2(Math.min(netBusinessLoss, Math.max(0, p.capitalGains)));
 
   let finding: string | null = null;
   if (fnoLoss > 0 && p.capitalGains > 0) {

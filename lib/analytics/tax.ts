@@ -12,7 +12,7 @@ import {
 } from "./turnover";
 import { bucketFor, resolveCgHead, type CgAssetClass } from "./cg-heads";
 import { entryDateOf, exitDateOf, type SideInput } from "@/lib/domain/side";
-import { normalizeDate } from "@/lib/domain/trading-day";
+import { normalizeDate, fyOf } from "@/lib/domain/trading-day";
 
 export interface TaxTrade {
   segment: string;
@@ -35,8 +35,9 @@ export interface TaxTrade {
   buyValue: number;
   sellValue: number;
   chargesTotal: number;
-  /** Added back in the capital-gains buckets only — proviso to S.48. */
-  sttCtt?: number;
+  /** Added back in the capital-gains buckets only — proviso to S.48. Null (an
+   *  IPO with no charge breakdown) states nothing and adds nothing back. */
+  sttCtt?: number | null;
   /** Added back in the capital-gains buckets only — financing cost, not
    *  transfer expenditure (dossier §G2). */
   mtfInterest?: number;
@@ -71,14 +72,6 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const FNO = FNO_SEGMENTS;
 const DELIVERY = DELIVERY_SEGMENTS;
 
-function fyOf(dateStr: string | null, fyStartMonth: number, fallback: string): string {
-  if (!dateStr) return fallback;
-  const d = new Date(dateStr + "T00:00:00");
-  const y = d.getFullYear();
-  const m = d.getMonth() + 1;
-  const start = m >= fyStartMonth ? y : y - 1;
-  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
-}
 
 // The 365-day `isLongTerm` copy that stood here is DELETED, not adjusted. The
 // holding-period rule lives once, in `lib/analytics/cg-heads.ts`, and it is a

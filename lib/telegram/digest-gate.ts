@@ -49,6 +49,9 @@ export interface DigestGateResult {
  * migration 0075 (owner ruling 2026-09-25) the stored default follows it: rows
  * still at 0053's '15:35' moved to '15:45' and the schema default is '15:45'.
  * Any other stored value is the user's own choice and is honoured as typed.
+ * From 2026-12-07 (SEBI's CAS review) F&O trades to 15:45, so the rules in
+ * force now give 15:50; migration 0082 moved rows still at '15:45' to '15:50'
+ * and the schema default followed (v4.9.0 W0, same ruling as 0075).
  */
 export const DEFAULT_SEND_TIME: string = hhmmOf(markMinuteInForce("NSE_FO", "derivative") ?? parseSendTime("15:35")!);
 
@@ -75,10 +78,13 @@ export function shouldSendDigest(state: DigestGateState, now: Date): DigestGateR
   const specialWithHours = tradingDayStatus(today).reason === "special" && sessionFor(today, "NSE_CM", "equity") != null;
   if ((weekday === 0 || weekday === 6) && !specialWithHours) return no(`No digest on a weekend (${today}).`);
 
-  const sendMinutes = parseSendTime(state.sendTime) ?? parseSendTime(DEFAULT_SEND_TIME)!;
+  // The fallback is the F&O mark minute OF TODAY's row (15:45 before 2026-12-07,
+  // 15:50 from it), so an unreadable stored time never sends while F&O settles.
+  const sendMinutes = parseSendTime(state.sendTime) ?? markMinuteInForce("NSE_FO", "derivative", today) ?? parseSendTime(DEFAULT_SEND_TIME)!;
   const nowMinutes = ist.getUTCHours() * 60 + ist.getUTCMinutes();
   if (nowMinutes < sendMinutes) {
-    return no(`Before today's send time (${state.sendTime || DEFAULT_SEND_TIME} IST).`);
+    // v4.9.0 W0 seam S1g: name the minute the gate USED (the fallback is the day's own F&O mark).
+    return no(`Before today's send time (${hhmmOf(sendMinutes)} IST).`);
   }
   if (state.lastSentDate != null && state.lastSentDate >= today) {
     return no(`Already sent the ${state.lastSentDate} digest.`);

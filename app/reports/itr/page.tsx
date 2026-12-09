@@ -102,8 +102,10 @@ export default async function ItrPackPage({
     byFy,
     toSeedLots(getBfLossRows(scope.accountIds), { journalledFys: new Set(byFy.map((f) => f.fy)), currentFy: deriveCurrentFy(fyStartMonth) }),
   );
-  const carryForwardByFy = new Map<string, CarryForwardLot[]>(
-    timeline.map((r) => [r.fy, r.newCarryForward]),
+  // v4.9.0 D2 — a carry-out that depends on a set-off choice is null: Schedule
+  // CFL prints it blank, never the default order's lots.
+  const carryForwardByFy = new Map<string, CarryForwardLot[] | null>(
+    timeline.map((r) => [r.fy, r.carryForwardBlankReason == null ? r.newCarryForward : null]),
   );
 
   const schedules = itrScheduleByFy(

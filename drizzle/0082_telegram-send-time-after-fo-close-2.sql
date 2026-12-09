@@ -1,0 +1,22 @@
+-- v4.9.0 W0 (B-CAL, CR-01/02) — the Telegram digest's stored send time moves past
+-- the F&O close again.
+--
+-- SEBI's review of the Closing Auction Session (circular of 2026-10-15, live
+-- 2026-12-07; NSE/FAOP/77356) moved the equity-derivatives close from 15:40 to
+-- 15:45. The digest's derived fallback (`DEFAULT_SEND_TIME` in
+-- lib/telegram/digest-gate.ts = the F&O close plus its mark margin) follows the
+-- calendar to 15:50 by itself; the STORED default does not, so an "end of day"
+-- digest at 15:45 would go out the minute F&O stops trading, before its mark.
+--
+-- The rule is migration 0075's (owner ruling 2026-09-25): move ONLY rows still
+-- equal to the old default. A time the user typed is theirs and is never touched;
+-- a user who deliberately typed 15:45 cannot be told apart from one who never
+-- chose — accepted by that ruling.
+--
+-- The DDL default stays 0053's '15:35' (SQLite changes a column default only by
+-- rebuilding the table; every insert goes through drizzle, which writes the
+-- SCHEMA's default, now '15:50' in lib/db/schema.ts). Idempotent: a second run
+-- finds no '15:45' row to move.
+--
+-- Hand-written, no drizzle-kit snapshot (AGENTS.md: 0027+), journal entry added.
+UPDATE `settings` SET `telegram_send_time` = '15:50' WHERE `telegram_send_time` = '15:45';

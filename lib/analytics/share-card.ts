@@ -12,7 +12,8 @@ export interface ShareStats {
   netPnl: number;
   /** null = no priced closed trade to measure a rate over (Kpis' rule). */
   winRatePct: number | null;
-  profitFactor: number;
+  /** null when the book has neither a winner nor a loser (Kpis' rule, v4.9.0 W0 LB-11). */
+  profitFactor: number | null;
   avgR: number | null;
   /** v4.4.0 D2 — `rProvenanceLine` for the SAME population avgR was taken over.
    *  It is printed on the card itself (and in the exported PNG): a cap-unit R
@@ -107,12 +108,12 @@ export function buildShareCard(stats: ShareStats, opts: ShareCardOptions): Share
     if (meta.kind === "ratio" || meta.kind === "count") {
       const display =
         id === "winRate" ? (stats.winRatePct == null ? "—" : `${stats.winRatePct.toFixed(1)}%`)
-        : id === "profitFactor" ? (Number.isFinite(stats.profitFactor) ? stats.profitFactor.toFixed(2) : "∞")
+        : id === "profitFactor" ? (stats.profitFactor == null ? "—" : Number.isFinite(stats.profitFactor) ? stats.profitFactor.toFixed(2) : "∞")
         : id === "avgR" ? (stats.avgR == null ? "—" : `${stats.avgR.toFixed(2)}R`)
         : `${stats.trades}`;
       const tone: ShareCardValue["tone"] =
         id === "avgR" && stats.avgR != null ? toneOf(stats.avgR)
-        : id === "profitFactor" ? toneOf(stats.profitFactor - 1)
+        : id === "profitFactor" && stats.profitFactor != null ? toneOf(stats.profitFactor - 1)
         : "neutral";
       const sub = id === "avgR" && stats.avgRSplit ? stats.avgRSplit : undefined;
       out.push({ id, label: meta.label, display, tone, ...(sub ? { sub } : {}) });

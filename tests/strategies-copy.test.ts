@@ -357,8 +357,9 @@ describe("the drawer button states the count once, and every count is the catalo
 describe("the SEBI line", () => {
   it("is B5's computed sentence, printed once, with no invented URL", () => {
     const line = sebiRealityLine(SEBI_FNO_FACTS);
-    expect(line).toContain("91.1%");
-    expect(line).toContain("FY2024");
+    // v4.9.0 W0 LB-03 (A10): SEBI's FY26 study.
+    expect(line).toContain("87.7%");
+    expect(line).toContain("FY2026");
     expect(line).not.toMatch(/https?:\/\//);
     const page = fs.readFileSync(path.join(ROOT, "app/strategies/page.tsx"), "utf8");
     expect(page).toContain("sebiRealityLine");

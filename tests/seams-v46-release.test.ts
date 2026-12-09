@@ -343,7 +343,7 @@ describe("2 · W6 side → the readers of a closed short (W9 Fyers parser → W6
     expect(fys(taxByFy(base.taxRows, 4, "2026-27")), "taxByFy").toEqual(["2026-27"]);
     expect(fys(aggregateTradesByFy(base.cgTrades, 4, "2026-27")), "set-off engine").toEqual(["2026-27"]);
     // /reports/itr — the page's own mapping into all three builders.
-    const inputs = itrPageInputs(realisedQ.getRealisedRows(trades.getTrades([FYERS_ACC])));
+    const inputs = itrPageInputs(realisedQ.getRealisedRows(trades.getTrades([FYERS_ACC]), "fifo"));
     const packs = itrPackByFy(inputs.pack, 4, "2026-27");
     expect(fys(packs), "ITR pack").toEqual(["2026-27"]);
     expect(fys(aggregateTradesByFy(inputs.capitalGains, 4, "2026-27")), "ITR set-off").toEqual(["2026-27"]);
@@ -443,7 +443,7 @@ describe("3 · W7 purchase rows through POST /api/ais, beside the realised sale 
     expect(r2((totals["2025-26 purchase"] ?? 0) + (totals["2026-27 purchase"] ?? 0))).toBe(parent.bv);
     // The purchase and the realised rows come from ONE staged-views batch.
     const tr = trades.getTrades([1]).filter((x) => x.id === id);
-    const { realised, purchases } = realisedQ.getRealisedAndPurchaseRows(tr);
+    const { realised, purchases } = realisedQ.getRealisedAndPurchaseRows(tr, "fifo");
     expect(purchases.map((p) => [p.buyDate, p.buyValue])).toEqual([["2026-03-20", 2000], ["2026-04-10", 840]]);
     expect(realised.map((r) => [r.buyDate, r.sellDate, r.realisedQty])).toEqual([["2026-03-20", "2026-04-20", 60]]);
   });
@@ -478,7 +478,7 @@ describe("3 · W7 purchase rows through POST /api/ais, beside the realised sale 
     const legQty = (t.sqlite.prepare("SELECT SUM(qty) AS q FROM trade_legs WHERE trade_id = ? AND kind = 'entry'").get(id) as { q: number }).q;
     const parent = t.sqlite.prepare("SELECT buy_qty AS q, buy_value_paise / 100.0 AS v, buy_date AS d FROM trades WHERE id = ?").get(id) as { q: number; v: number; d: string };
     const totals = await aisTotals();
-    const realised = realisedQ.getRealisedRows(trades.getTrades([BASIS_ACC]).filter((x) => x.id === id));
+    const realised = realisedQ.getRealisedRows(trades.getTrades([BASIS_ACC]).filter((x) => x.id === id), "fifo");
     // What the readers see on HEAD (quoted in the report): res.ok true; parent
     // {q:50, v:7500, d:"2024-01-15"}; legs 100; AIS {"2023-24 purchase": 7500};
     // realised [{buyValue: 5000, buyDate: "2025-03-10"}].
@@ -842,7 +842,7 @@ describe("9 · MO-4: every Paytm and Groww ladder states its parent, through com
   ])("9b · %s: a closed ladder's realised rows sum to the parent's sellValue, and Data Quality lists no ladder mismatch", (_b, acc) => {
     const closed = trades.getTrades([acc]).filter((r) => r.staged && !r.isOpen);
     expect(closed.length).toBeGreaterThan(0);
-    const rows = realisedQ.getRealisedRows(closed);
+    const rows = realisedQ.getRealisedRows(closed, "fifo");
     const off: string[] = [];
     for (const p of closed) {
       const s = r2(sum(rows.filter((x) => x.id === p.id).map((x) => x.sellValue)));

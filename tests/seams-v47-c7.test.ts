@@ -873,15 +873,15 @@ describe("S5 — every number the consent / PRIVACY / setup guide states is the 
     expect(range, "the 1–5 s range is not stated").not.toBeNull();
     const [lo, hi] = range![1] ? [range![1], range![2]] : [range![3], range![4]];
     expect([Number(lo), Number(hi)]).toEqual([REFRESH_SECONDS_MIN, REFRESH_SECONDS_MAX]);
-    const w = liveWindowOn(TODAY)!;
+    const w = liveWindowOn("2026-12-09")!;
     const said = one(text, /about (\d\d:\d\d) IST/, "the window end");
     const [h, m] = said.split(":").map(Number);
     expect(Math.abs(h * 60 + m - w.endMin), `"about ${said} IST" vs the calendar's window end ${hhmm(w.endMin)}`).toBeLessThanOrEqual(1);
   });
 
-  it(`the consent's request ceiling is RATE_LIMIT_PER_SECOND; the version is still "5" (D-6, amended never bumped)`, () => {
+  it(`the consent's request ceiling is RATE_LIMIT_PER_SECOND; the version is "6" (v4.9.0 W0: the 2026-12-07 close times; "5" shipped, so a bump — D-6 amends only unreleased text)`, () => {
     expect(Number(one(item2, /more than (\d+) requests a second/, "the ceiling"))).toBe(RATE_LIMIT_PER_SECOND);
-    expect(OPENALGO_DISCLOSURE_VERSION).toBe("5");
+    expect(OPENALGO_DISCLOSURE_VERSION).toBe("6");
   });
 
   // The BEHAVIOUR cases are timed by the number the CONSENT states, not by the constant: a

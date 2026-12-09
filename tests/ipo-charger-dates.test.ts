@@ -279,9 +279,9 @@ describe("IPO-EXITDATE · an unreadable exit date is refused on the way in and s
   });
   const named = (name: string) => t.db.select().from(t.schema.ipos).all().filter((r) => r.name === name);
 
-  it("fyOfDate fabricates a financial year for an unreadable date — the behaviour the AIS guard exists for", async () => {
+  it("fyOfDate refuses an impossible date (v4.9.0 W0 D3: one FY bucketer) and keeps a readable year-202 date", async () => {
     const { fyOfDate } = await import("@/lib/analytics/ais");
-    expect(["0202-06-15", "0002-06-15", "2026-02-30", "20111-06-15"].map((d) => fyOfDate(d, 4))).toEqual(["202-03", "2-03", "2025-26", "20111-12"]);
+    expect(["0202-06-15", "0002-06-15", "2026-02-30", "20111-06-15"].map((d) => fyOfDate(d, 4))).toEqual(["202-03", null, null, null]);
     expect(fyOfDate("garbage", 4)).toBeNull();
   });
 

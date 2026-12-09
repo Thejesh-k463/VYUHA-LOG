@@ -229,6 +229,8 @@ export function PositionsTab({
   const cohort = cohortConcentration(order, cohortLevel);
   const shareById = new Map(lens.ranked.map((r) => [r.id, r.heatSharePpm]));
   const noStopRows = order.filter((r) => stopState(r) === null);
+  /** LB-01 Add stops: the first row in view with no stop opens Edit levels (the planned stop, `originalSl`). */
+  const firstNoStop = noStopRows[0] ?? null;
   const qtySum = order.reduce((s, r) => s + r.qty, 0);
   // A filter narrows the rows but not `heat` (the whole book's) — say so wherever both show.
   const filtered = order.length !== rows.length;
@@ -361,6 +363,9 @@ export function PositionsTab({
               <p className="flex flex-wrap items-baseline gap-3">
                 <span className="font-mono text-3xl font-semibold tabular-nums">{fmt.pct(heat.heatPpm)}</span>
                 <span className="font-mono text-[13px] tabular-nums text-loss">{fmt.money(heat.openRiskP)}</span>
+                {heat.basis === "lower-bound" && (
+                  <span className="text-[11px] text-muted-foreground">{DESK_COPY.heatLowerBound}</span>
+                )}
               </p>
               <div className="relative h-1 rounded-full bg-muted/20">
                 <div
@@ -368,6 +373,25 @@ export function PositionsTab({
                   style={{ width: `${pctBar(heat.heatPpm, heat.ceilingPpm ?? 1_000_000)}%` }}
                 />
               </div>
+              {/* LB-01: judged BEFORE the capital branch (owner A8). */}
+              {heat.basis === "no-stops" && (
+                <p className="flex flex-wrap items-center gap-3 text-[12px] text-muted-foreground">
+                  {DESK_COPY.heatNoStops(heat.rowsCounted)}
+                  {firstNoStop !== null && (
+                    <button
+                      type="button"
+                      title={DESK_COPY.addStopsHint}
+                      onClick={() => {
+                        openRow(firstNoStop.id);
+                        setEditOpen(true);
+                      }}
+                      className="inline-flex h-[30px] items-center rounded-[var(--radius)] border border-border px-3 text-[13px] font-medium text-foreground hover:bg-card-hover"
+                    >
+                      {DESK_COPY.addStops}
+                    </button>
+                  )}
+                </p>
+              )}
               <p className="text-[12px] text-muted-foreground">
                 {heat.capitalP === null
                   ? DESK_COPY.heatNoCapital
@@ -938,7 +962,12 @@ function LensBody({
     <div className="grid gap-6 border-t border-border p-4 text-[13px] md:grid-cols-[1.4fr_1fr]">
       <div className="flex flex-col gap-3">
         <p className="font-mono text-xl font-semibold tabular-nums">
-          {POSITIONS_COPY.lensHeat(fmt.pct(heat.heatPpm), fmt.money(heat.openRiskP), fmt.money(heat.capitalP))}
+          {heat.basis === "no-stops"
+            ? DESK_COPY.heatNoStops(heat.rowsCounted)
+            : POSITIONS_COPY.lensHeat(fmt.pct(heat.heatPpm), fmt.money(heat.openRiskP), fmt.money(heat.capitalP))}
+          {heat.basis === "lower-bound" && (
+            <span className="font-sans text-[13px] font-normal text-muted-foreground">{` · ${DESK_COPY.heatLowerBound}`}</span>
+          )}
           {filtered && <span className="font-sans text-[13px] font-normal text-muted-foreground">{` · ${SCOPE_COPY.wholeBook}`}</span>}
         </p>
         {/* The shares below are of the rows IN VIEW (the lens's own Σ); unfiltered that Σ is the heat's. */}

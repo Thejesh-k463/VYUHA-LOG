@@ -499,9 +499,13 @@ describe("riskLensSummary — the collapsed line and the ranked list", () => {
     expect(sub.ranked[0].heatSharePpm).toBe(1_000_000);
   });
 
-  it("openRiskP: null on the free wire, 0 for an entitled book with no stop risk", () => {
+  // v4.9.0 W0 LB-01 (owner A8) moved this pin: an entitled book with no stop was ₹0, now null ("—").
+  it("openRiskP: null on the free wire AND for an entitled book with no stop risk (never ₹0)", () => {
     expect(riskLensSummary(rows.map((r) => ({ ...r, riskAtStopP: null })), null).openRiskP).toBeNull();
     const noStops = rows.filter((r) => r.id === 4);
-    expect(riskLensSummary(noStops, heatOf(noStops, 100_000)).openRiskP).toBe(0);
+    const heat = heatOf(noStops, 100_000);
+    expect(riskLensSummary(noStops, heat).openRiskP).toBeNull();
+    expect(riskLensSummary(noStops, heat).heatPpm).toBeNull();
+    expect(headerTotals(noStops, heat).heatPpm).toBeNull();
   });
 });

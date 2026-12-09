@@ -42,6 +42,29 @@ the app (₹14,999/yr and ₹75,000) are the prices these are planned to become.
 the current prices and the date they were set; the prices in the release notes below are what each
 release sold at.
 
+## New in v4.9.0
+
+The release that follows SEBI's new closing-auction hours, refuses a request that was not addressed to the app on your machine, and stops a spreadsheet from running text out of an export.
+
+| Upgrade | What it gives you |
+|---|---|
+| **SEBI's closing-auction review (effective 7 December 2026)** | From 7 December 2026 every stock trades continuously to 15:30, the closing auction runs 15:30–15:40 with matching to 15:45, and equity derivatives trade to 15:45. The bundled market calendar carries the new hours as dated rows, so a day before 7 December keeps the old ones. The close-of-session mark for **F&O stocks is written from 15:46 IST** (15:31 for other stocks, unchanged; 15:50 for futures and options), and the Live Desk **reconnects its stream once at 15:46 IST** while it is open. The live window now ends at **about 15:50 IST**. A Telegram end-of-day digest still set to the old default of 15:45 moves to 15:50, after the F&O mark. |
+| **Tax figures corrected** | Long-term gains on gold, silver and international funds (s.112) no longer use the ₹1.25 lakh equity exemption; a same-year F&O loss now meets intraday profit first; where the law leaves a set-off choice to you, the tax total shows — with each alternative listed rather than one chosen silently. These change figures you may already have given your CA. |
+| **A request not addressed to the app on your machine is refused** | Every page and every request is now checked for the address it was sent to: only this machine's own names (`localhost`, `127.0.0.1`, `[::1]`) are answered, so a web page you visit that points its own name at your machine (DNS rebinding) cannot read your journal or save anything in it. |
+| **Exports are safe to open in a spreadsheet** | A CSV text cell that starts with `=`, `+`, `-` or `@`, for example a name that came in from an imported file, is written with a leading `'`, so Excel or Sheets shows it as text and does not run it as a formula. A plain signed number such as `-443.14` stays a number, and the XLSX export is unchanged. |
+| **Attachments open safely** | A screenshot you attached (PNG, JPEG, WebP or GIF) still opens in the app. A file of any other type, for example one brought in by a restored backup, is downloaded and not opened, so it cannot run anything inside the app. |
+| **The uninstaller copies `vault.key` too** | Ticking "Delete the application data" still erases the data folder, only after your journal and licence key have been copied to `Documents\Vyuha-backup-<date>`, and that copy now includes `vault.key`, the file that unlocks the licence key stored in your journal. To restore after a reinstall on the same PC and Windows user, copy **both** `vyuha.sqlite` and `vault.key` back into the data folder. |
+| **Recording an open trade by hand needs Pro** | The app already locked the "Open trade" button for free users. Saving an open position now checks the licence too. Recording a closed trade, editing, closing, legs and imports stay free. |
+| **Fonts ship with the app** | The app's three typefaces (Inter, JetBrains Mono, Space Grotesk; SIL Open Font Licence, listed in `THIRD-PARTY-NOTICES.txt`) are bundled, so no font is fetched from the internet at build time. |
+| **Upgrades in place** | A v4.8.0 journal opens straight into v4.9.0. **One database upgrade (0082)** is applied on first launch: a Telegram digest send time still at the old default of 15:45 moves to 15:50. No money figure already stored on a trade moves. Before it runs, the app writes a full copy of your database to `backups\pre-migrate-<timestamp>.sqlite` in your data folder; **take your own backup first, as always**. |
+
+**Windows and macOS, one licence.** Vyuha Desktop is sold for **Windows 10/11 (64-bit)** and for **macOS 11 (Big Sur) or later**,
+under the same licence at the same price.
+
+**Not in this release, said plainly.** The Windows installer is still **not code-signed**, and the Mac app is still **not signed
+or notarised by Apple**; the first-launch steps in the v4.8.0 notes below still apply. The market calendar still ends on
+**31 December 2026**: NSE has not published the 2027 holiday list, so Telegram alerts still stop after that date until it is bundled.
+
 ## New in v4.8.0
 
 The release where a second pull on the same day stops instead of counting a sale twice, one contract written two ways by one broker's two sources closes as one, the Clinic says when a setup has faded — in rupees — and Vyuha is sold for Windows and macOS.

@@ -215,6 +215,10 @@ export interface OracleBook {
   ids: OracleIds;
   /** Each IPO's own realised net, as the charges engine prices it. */
   ipoNet: { linked: number; loose: number; legacy: number };
+  /** v4.9.0 D8 (TX-10) — each IPO's exit STT as the charges engine prices it:
+   *  the capital-gains buckets add it back (proviso to S.48), so a tax CG figure
+   *  is `ipoNet + ipoStt` (₹1 on ORACLE-LOOSE: 20 × 70 × 0.1%, to the rupee). */
+  ipoStt: { linked: number; loose: number; legacy: number };
   /** The name `pushTradeToIpoAction` gave A2IPOH's record (the symbol). */
   linkedIpoName: string;
   expected: OracleSnapshot;
@@ -619,6 +623,9 @@ export async function seedOracleBook(t: TempDb): Promise<OracleBook> {
     return r2(v);
   };
   const ipoNet = { linked: netOf(linkedIpoName), loose: netOf("ORACLE-LOOSE"), legacy: netOf("ORACLE-LEGACY") };
+  const sttByName = new Map(ipos.getIposComputed().rows.map((r) => [r.name, r.chargeBreakdown?.sttCtt ?? 0]));
+  const sttOf = (name: string) => r2(sttByName.get(name) ?? 0);
+  const ipoStt = { linked: sttOf(linkedIpoName), loose: sttOf("ORACLE-LOOSE"), legacy: sttOf("ORACLE-LEGACY") };
 
   const ids: OracleIds = {
     a1Sold1, a1Sold2, a1Open, a1Part, a1MtfZero, a1MtfNull, a1Staged, a1Join,
@@ -626,7 +633,7 @@ export async function seedOracleBook(t: TempDb): Promise<OracleBook> {
     a2Sold, a2IpoHolding, a3Sold, linkedIpo, looseIpo, legacyIpo,
   };
 
-  return { ids, ipoNet, linkedIpoName, expected: expectedFor(ipoNet), a12: a12Accounts(ipoNet) };
+  return { ids, ipoNet, ipoStt, linkedIpoName, expected: expectedFor(ipoNet), a12: a12Accounts(ipoNet) };
 }
 
 /**

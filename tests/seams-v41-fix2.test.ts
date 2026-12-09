@@ -890,14 +890,16 @@ describe("SEAM 5 · two accounts, one day — the behaviour C's sentence is pinn
     expect(read("docs", "client", "OPENALGO_SETUP_GUIDE.html")).toContain(
       "decided per symbol per IST day, so\n    a second account's open positions get their own mark on the same day",
     );
-    // The reconnect C describes is A's minute, to the minute (15:36 since v4.6.0 W1).
+    // The reconnect C describes is A's minute, to the minute (15:36 since v4.6.0 W1;
+    // 15:46 from 2026-12-07, v4.9.0 W0 — SEBI's CAS review closes the auction at 15:45).
     expect(closeReopenMinute("2026-09-04")).toBe(15 * 60 + 36);
+    expect(closeReopenMinute("2026-12-09")).toBe(15 * 60 + 46);
     for (const [file, text] of [
       ["docs/client/README.md", read("docs", "client", "README.md")],
       ["docs/client/PRIVACY.md", read("docs", "client", "PRIVACY.md")],
       ["docs/client/OPENALGO_SETUP_GUIDE.html", read("docs", "client", "OPENALGO_SETUP_GUIDE.html")],
     ] as const) {
-      expect(text, `${file} does not name the reconnect instant`).toContain("15:36 IST");
+      expect(text, `${file} does not name the reconnect instant`).toContain("15:46 IST");
       expect(text, `${file} still names the pre-CAS reconnect`).not.toContain("15:31 IST");
     }
     // The v4.1 CHANGELOG entry and README.md's "v4.1.0" block are HISTORY — true of the
@@ -1072,9 +1074,9 @@ describe("SEAM 7 · every place C says /funds is posted, really posts it", () =>
     // the accepted disclosure promises is WRITTEN (see the constant's own note
     // in lib/domain/openalgo-disclosure.ts). Pinned as a literal on purpose: a
     // consent version that follows whatever the module says proves nothing.
-    // "5" since v4.7.0 C5 (the Telegram alert cadence), not for /funds either.
+    // "5" since v4.7.0 C5 (the Telegram alert cadence), not for /funds either; "6" since v4.9.0 W0 (the 2026-12-07 close times).
     const { OPENALGO_DISCLOSURE_VERSION } = await import("@/lib/domain/openalgo-disclosure");
-    expect(OPENALGO_DISCLOSURE_VERSION).toBe("5");
+    expect(OPENALGO_DISCLOSURE_VERSION).toBe("6");
   });
 
   it("S7b: the egress sentence sends the reader to a Settings section that exists", () => {

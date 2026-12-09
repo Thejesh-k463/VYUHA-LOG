@@ -8,6 +8,7 @@ import { withinTolerance } from "@/lib/analytics/ais";
 import { currentFy, fyDateOf } from "@/lib/analytics/tax";
 import type { ReferenceScope } from "@/lib/import/types";
 import type { Segment } from "@/lib/domain/constants";
+import { fyOf } from "@/lib/domain/trading-day";
 
 /**
  * v3.9 "Trust the numbers" — reading `broker_reference`, and reconciling it
@@ -224,20 +225,9 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
  */
 const brokerKey = (broker: string | null | undefined) => (broker ?? "").trim().toLowerCase();
 
-/**
- * The FY a closed trade belongs to — `lib/analytics/tax.ts`'s rule, restated
- * over the same inputs: the SELL date owns the year, and a closed trade with
- * no sell date falls to the current FY rather than to a frozen literal. Kept
- * compatible on purpose: a reconciliation that bucketed trades differently
- * from the tax pack would report a delta that is nothing but two bucketings.
- */
-function fyOf(sellDate: string | null, fyStartMonth: number, fallback: string): string {
-  if (!sellDate) return fallback;
-  const d = new Date(sellDate + "T00:00:00");
-  if (Number.isNaN(d.getTime())) return fallback;
-  const start = d.getMonth() + 1 >= fyStartMonth ? d.getFullYear() : d.getFullYear() - 1;
-  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
-}
+// The FY a closed trade belongs to is `fyOf` (lib/domain/trading-day.ts) — THE
+// bucketer the tax pack uses (v4.9.0 D3). This copy guarded NaN but filed a
+// day-first row under the current FY instead of its own.
 
 /** The identity a scrip figure is compared on: ISIN first, symbol as fallback. */
 function scripKey(isin: string | null | undefined, symbol: string | null | undefined): string {

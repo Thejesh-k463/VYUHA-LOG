@@ -1194,9 +1194,20 @@ export function TrackerClient({ data, pro }: { data: LiveDeskData; pro: boolean 
             </p>
           ) : (
             <>
-              <p className="mt-1 font-mono text-lg tabular-nums">{fmt.pct(heat.heatPpm)}</p>
+              <p className="mt-1 font-mono text-lg tabular-nums">
+                {fmt.pct(heat.heatPpm)}
+                {heat.basis === "lower-bound" && (
+                  <span className="ml-2 font-sans text-[11px] text-muted-foreground">{DESK_COPY.heatLowerBound}</span>
+                )}
+              </p>
+              {/* LB-01: the stop basis is judged BEFORE the capital branch — a
+                  book with no stop has no open-risk figure in either branch. */}
               <p className="mt-1 text-[11px] text-muted-foreground">
-                {heat.capitalP === null ? DESK_COPY.heatNoCapital : `Open risk ${fmt.money(heat.openRiskP)} of ${fmt.money(heat.capitalP)}.`}
+                {heat.basis === "no-stops"
+                  ? DESK_COPY.heatNoStops(heat.rowsCounted)
+                  : heat.capitalP === null
+                    ? DESK_COPY.heatNoCapital
+                    : `Open risk ${fmt.money(heat.openRiskP)} of ${fmt.money(heat.capitalP)}.`}
               </p>
               {/* `lockedInProfitP` has been computed since v4.0 and printed
                   nowhere. It is the OTHER side of `max(riskAtStopP, 0)`: heat
@@ -1206,7 +1217,7 @@ export function TrackerClient({ data, pro }: { data: LiveDeskData; pro: boolean 
                   Pro, because the whole heat tile is (Q55) — this branch only
                   runs inside `pro && heat !== null`. */}
               <p className="text-[11px] text-muted-foreground">{lockedInAtStop(fmt.money(heat.lockedInProfitP))}</p>
-              {heat.rowsWithoutStop > 0 && (
+              {heat.basis === "lower-bound" && (
                 <p className="text-[11px] text-muted-foreground">{DESK_COPY.heatNoStop(heat.rowsWithoutStop)}</p>
               )}
               {heat.ceilingPpm !== null && (

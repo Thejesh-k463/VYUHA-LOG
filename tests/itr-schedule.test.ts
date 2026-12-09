@@ -422,6 +422,13 @@ describe("Schedule CFL — carry forward", () => {
     expect(lineOf(notSupplied, "CFL")?.amount).toBeNull();
     expect(lineOf(notSupplied, "CFL")?.note).toMatch(/not supplied/i);
   });
+
+  it("v4.9.0 D2 — a FORKED carry-out (null entry) is blank, never 'no losses' 0", () => {
+    const fy = itrScheduleByFy([trade()])[0].fy;
+    const forked = itrScheduleByFy([trade()], 4, "2025-26", new Map([[fy, null]]));
+    expect(lineOf(forked, "CFL")?.amount).toBeNull();
+    expect(lineOf(forked, "CFL")?.note).toMatch(/depend on which set-off you choose/);
+  });
 });
 
 describe("scoping and cautions", () => {

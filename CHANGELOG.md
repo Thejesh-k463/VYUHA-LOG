@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased — v4.9.0
+
+- **SEBI's closing-auction review (effective 2026-12-07).** The bundled market calendar carries the new
+  hours as dated rows: stocks trade continuously to 15:30, the auction runs 15:30–15:40 with matching to
+  15:45, derivatives trade to 15:45. The F&O-stock mark waits to 15:46 IST, the desk reconnects its
+  stream once at 15:46 IST, the live window ends at about 15:50 IST, and migration 0082 moves a Telegram
+  digest still at the old 15:45 default to 15:50. Days before 2026-12-07 keep the old minutes.
+- **Tax figures corrected.** Long-term gains on gold, silver and international funds (s.112) no longer use
+  the ₹1.25 lakh equity exemption; a same-year F&O loss meets intraday profit first (s.70); where the law
+  leaves a set-off choice to the taxpayer, the tax total shows — with each alternative listed.
+- **Security.** A request whose Host is not this machine's own name is refused on every path (DNS
+  rebinding); CSV text cells starting `=`, `+`, `-` or `@` are neutralised; an attachment outside the four
+  upload image types downloads instead of opening inline; in the uninstaller, ticking "Delete the application data" still
+  erases the data folder only after the copy to `Documents\Vyuha-backup-<date>`, which now carries
+  `vault.key`; creating an OPEN manual trade needs Pro on the server as well as the button.
+- **Fonts ship with the app** (Inter, JetBrains Mono, Space Grotesk, SIL OFL) — no build-time font fetch.
+- **Portfolio heat never prints 0.00 % on a book without stops.** With no stop on any position, the Live
+  Desk and /risk's Open Risk @ SL show "—" and "0 of N positions have a stop", in both capital branches,
+  and on the Positions tab an **Add stops** action opens Edit levels on the first unstopped position (the stop planned at
+  entry); with some stops missing the figure is tagged "lower bound" and never claims to be under the
+  ceiling.
+- **Copy.** IV rank is called a rank (the lowest-to-highest place of an entry), not a percentile; the
+  dashboard's charges line on a gross loss reads "Charges ₹X on a gross loss of ₹Y"; Avg R help names the
+  default-cap R in its population; Process Score's "planned" says it counts a level on the record, not when
+  it was written; the Lifetime card no longer says "nothing you enter ever leaves" the machine.
+- **Figures that were invented, now blank.** Profit factor is "—" when a book has neither a winner nor a
+  loser (it was 0); a session plan with nothing measurable shows "—" adherence (it was 100 %); the group
+  "charge drag" insight no longer states a % of a gross loss.
+- **The SEBI line is FY26.** SEBI's August 2026 study: 87.7 % of individual F&O traders were net
+  loss-making in FY26, at an average net loss of ₹1.47 lakh per loss-maker (was FY24's 91.1 % / ₹1.2 L);
+  both verdict sentences describe the record and give no instruction.
+- **The daily-loss page opens on today** and reads "Daily loss stop crossed · day net ₹X".
+- **The daily re-sign-in line cites its rule:** NSE circular NSE/INVG/67858 (5 May 2025), "All API
+  sessions shall be compulsorily logged out every day".
+- **The OneTradeJournal comparison row** is refreshed from its own page: ₹3,999/yr (or ₹499/mo), manual
+  entry with no broker sync or CSV import.
+
 ## v4.8.0 — 2026-11-19
 
 *The release where a second pull on the same day stops instead of counting a

@@ -10,13 +10,16 @@ import {
 } from "@/lib/analytics/harvest";
 import { capitalGainsRatesFor } from "@/lib/analytics/capital-gains";
 
+/** v4.9.0 D1 — an equity-only book: STCG is s.111A, LTCG is s.112A. */
+const eq = (stcg: number, ltcg: number) => ({ stcg111A: stcg, stcgOther: 0, ltcg112A: ltcg, ltcg112: 0 });
+
 const lot = (id: number, symbol: string, term: "ST" | "LT", unrealised: number): OpenLot => ({
   id, symbol, term, qty: 100, entry: 1000, mtm: 1000 + unrealised / 100, unrealised,
 });
 
 describe("computeHarvest — set-off rules", () => {
   it("STCL offsets STCG first, saving STCG-rate tax", () => {
-    const r = computeHarvest([lot(1, "A", "ST", -50000)], 40000, 0, "2026-12-01", "2027-03-31");
+    const r = computeHarvest([lot(1, "A", "ST", -50000)], eq(40000, 0), "2026-12-01", "2027-03-31");
     expect(r.stLoss).toBe(50000);
     expect(r.stclVsStcg).toBe(40000); // capped at the STCG available
     expect(r.carryForward).toBe(10000); // 10k loss left over
@@ -27,7 +30,7 @@ describe("computeHarvest — set-off rules", () => {
 
   it("leftover STCL spills onto LTCG (beyond the ₹1.25L exemption)", () => {
     // STCL 2,00,000 ; STCG 50,000 ; LTCG 3,00,000 (taxable 1.75L after exemption)
-    const r = computeHarvest([lot(1, "A", "ST", -200000)], 50000, 300000, "2026-12-01", "2027-03-31");
+    const r = computeHarvest([lot(1, "A", "ST", -200000)], eq(50000, 300000), "2026-12-01", "2027-03-31");
     expect(r.stclVsStcg).toBe(50000);
     expect(r.stclVsLtcg).toBe(150000); // remaining 1.5L STCL onto LTCG
     expect(r.carryForward).toBe(0);
@@ -36,7 +39,7 @@ describe("computeHarvest — set-off rules", () => {
   });
 
   it("LTCL offsets LTCG only", () => {
-    const r = computeHarvest([lot(1, "A", "LT", -100000)], 0, 400000, "2026-12-01", "2027-03-31");
+    const r = computeHarvest([lot(1, "A", "LT", -100000)], eq(0, 400000), "2026-12-01", "2027-03-31");
     expect(r.ltclVsLtcg).toBe(100000);
     expect(r.stclVsStcg).toBe(0);
     // LTCG 4L taxable 2.75L; after 1L offset → 1.75L taxable; saved = 100000 × 12.5%
@@ -44,7 +47,7 @@ describe("computeHarvest — set-off rules", () => {
   });
 
   it("LTCL cannot offset STCG", () => {
-    const r = computeHarvest([lot(1, "A", "LT", -80000)], 60000, 0, "2026-12-01", "2027-03-31");
+    const r = computeHarvest([lot(1, "A", "LT", -80000)], eq(60000, 0), "2026-12-01", "2027-03-31");
     expect(r.ltclVsLtcg).toBe(0); // no LTCG to offset
     expect(r.taxSaved).toBe(0);
     expect(r.carryForward).toBe(80000);
@@ -56,7 +59,7 @@ describe("computeHarvest — candidates & misc", () => {
   it("ignores winners and ranks losers largest-first", () => {
     const r = computeHarvest(
       [lot(1, "WIN", "ST", 30000), lot(2, "SMALL", "ST", -10000), lot(3, "BIG", "ST", -40000)],
-      100000, 0, "2026-12-01", "2027-03-31",
+      eq(100000, 0), "2026-12-01", "2027-03-31",
     );
     expect(r.candidates.map((c) => c.symbol)).toEqual(["BIG", "SMALL"]);
     expect(r.candidates.every((c) => c.status === "offsets")).toBe(true); // 50k loss < 100k gains
@@ -64,24 +67,26 @@ describe("computeHarvest — candidates & misc", () => {
   });
 
   it("no realised gains → everything carries forward, zero tax saved", () => {
-    const r = computeHarvest([lot(1, "A", "ST", -25000), lot(2, "B", "LT", -15000)], 0, 0, "2026-12-01", "2027-03-31");
+    const r = computeHarvest([lot(1, "A", "ST", -25000), lot(2, "B", "LT", -15000)], eq(0, 0), "2026-12-01", "2027-03-31");
     expect(r.taxSaved).toBe(0);
     expect(r.carryForward).toBe(40000);
     expect(r.candidates.every((c) => c.status === "carry")).toBe(true);
   });
 
   it("counts days to FY end and resolves the rate card BY DATE", () => {
-    const r = computeHarvest([], 0, 0, "2027-03-01", "2027-03-31");
+    const r = computeHarvest([], eq(0, 0), "2027-03-01", "2027-03-31");
     expect(r.daysToFyEnd).toBe(30);
-    expect(r.rates).toEqual(capitalGainsRatesFor("2027-03-01"));
+    const { stcgPct, ltcgPct, ltcgExemption } = capitalGainsRatesFor("2027-03-01");
+    expect(r.rates).toMatchObject({ stcgPct, ltcgPct, ltcgExemption });
   });
 
   // The defect this replaced: harvest.ts held its own frozen post-2024 rate pair
   // while capital-gains.ts resolved by date, so a pre-cutover sale was priced at
   // post-cutover rates on this screen alone.
   it("uses the PRE-cutover schedule for a sale before 23 Jul 2024", () => {
-    const r = computeHarvest([], 0, 0, "2024-06-01", "2025-03-31");
-    expect(r.rates).toEqual(capitalGainsRatesFor("2024-06-01"));
+    const r = computeHarvest([], eq(0, 0), "2024-06-01", "2025-03-31");
+    const { stcgPct, ltcgPct, ltcgExemption } = capitalGainsRatesFor("2024-06-01");
+    expect(r.rates).toMatchObject({ stcgPct, ltcgPct, ltcgExemption });
     expect(r.rates.stcgPct).toBe(0.15);
     expect(r.rates.ltcgExemption).toBe(100000);
   });
@@ -160,7 +165,7 @@ describe("partialLot — proportional what-if slice of a weighted-average lot", 
   it("feeding partial lots back through computeHarvest offsets only the slice", () => {
     // Half of a 50k ST loss against 40k STCG → 25k offsets, nothing left over
     // beyond the gains, 15k STCG still exposed.
-    const r = computeHarvest([partialLot(l, 50)], 40000, 0, "2026-12-01", "2027-03-31");
+    const r = computeHarvest([partialLot(l, 50)], eq(40000, 0), "2026-12-01", "2027-03-31");
     expect(r.stLoss).toBe(25000);
     expect(r.stclVsStcg).toBe(25000);
     expect(r.carryForward).toBe(0);
@@ -181,8 +186,8 @@ describe("harvest page — realised gains are net, matching /reports/tax", () =>
     // one figure per FY across both tax surfaces.
     const src = read("app/reports/harvest/page.tsx");
     expect(src).toMatch(/const g = classifyGain\(/);
-    expect(src).toMatch(/realisedLtcg \+= g\.taxableGain/);
-    expect(src).toMatch(/realisedStcg \+= g\.taxableGain/);
+    // v4.9.0 D1 — summed PER BUCKET (an s.112 gain never spends the 112A exemption).
+    expect(src).toMatch(/gains\[g\.bucket as keyof RealisedCgBuckets\] \+= g\.taxableGain/);
     // PER-SHARE column → TOTAL units for classifyGain (the tax-itr.ts scaling).
     // Passing the raw per-share figure overstated realised LTCG on every
     // pre-2018 lot (audit 2026-09-01) — the ×buyQty IS the fix, pin it.

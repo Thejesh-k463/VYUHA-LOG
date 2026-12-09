@@ -915,7 +915,9 @@ export const settings = sqliteTable("settings", {
   // margin — equal to `DEFAULT_SEND_TIME` in lib/telegram/digest-gate.ts, pinned by
   // tests/migration-0075-telegram-send-time.test.ts. The DDL default is still
   // 0053's '15:35'; drizzle writes THIS value on every insert (the migration header).
-  telegramSendTime: text("telegram_send_time").notNull().default("15:45"),
+  // '15:50' since v4.9.0 (migration 0082): F&O trades to 15:45 from 2026-12-07
+  // (SEBI's CAS review), plus the margin — tests/migration-0082-*.test.ts.
+  telegramSendTime: text("telegram_send_time").notNull().default("15:50"),
   lastTelegramSentDate: text("last_telegram_sent_date"),
   telegramTokenEnc: text("telegram_token_enc"),
   telegramChatId: text("telegram_chat_id"),
