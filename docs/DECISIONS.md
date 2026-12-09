@@ -10539,3 +10539,94 @@ Citations the orchestrator marked "(sub)" came from read-only subagents.
   - Ollama "cloud" model tags are unverified for locality and are refused or disclosed.
   - The prescriptive-wording guard (`insight.ts:102`) gains bare buy/sell/should, which today is checked only in copy tests.
 - **Plan question round CLOSED** except the 6 onboarding questions, which go with mock-ups on the pre-wave question day.
+
+## 2026-12-09 — the v4.9.0 pre-wave: the A3 downloads, the F1 specs, the onboarding question day (scope FROZEN), the four W0 design reviews
+
+**Owner (the hand-off he pasted, verbatim in part):** "Do FIRST (PLAN section 2 pre-wave): (1) download the A3 calendar sources into _data/market-calendar-2026-12-<dd>/ with a MANIFEST - row 28 is LIVE since 7 Dec; (2) F1 public ITR-3/AIS specs + the owner's steps page; (3) onboarding mock-ups + the 6 group-B questions = the one question day, then scope freezes; (4) W0 design reviews; (5) W0 builders per PLAN's file sets." Step (5) did NOT run here — see "W0 builders" below.
+
+**Onboarding group B — answered (AskUserQuestion, after the current wizard's four steps and the strip were shot on a clean-seeded fresh journal and sent, plus three shapes in chat). Each answer is the option he clicked, verbatim:**
+- **B-1:** "Record a planned stop (Recommended)".
+- **B-2:** "One trade reviewed (Recommended)".
+- **B-3:** "Extend; block on first launch only (Recommended)" (shape A).
+- **B-4:** "No sample book (Recommended)".
+- **B-5:** "Move it to Settings (Recommended)".
+- **B-6:** "First read once, then the pill (Recommended)".
+- **With these, all 15 plan questions are answered (9 in group A, the 6 onboarding questions of group B): v4.9.0's scope is FROZEN (B1).**
+
+**A3 — done by the session** (`VYUHA/LIVE-DESK-RESEARCH/_data/market-calendar-2026-12-09/MANIFEST.md`, every file identified by its own text through the build's `pdf-parse` + `fold()`):
+- Fetched: SEBI 15 Oct 2026 (byte-identical to the copy already saved); NSE/CMTR/76963; **NSE/CMTR/77355 + NSE/FAOP/77356 (6 Nov, the SOPs, w.e.f. 7 Dec)** + their FAQ; NSE/CMTR/77754 (go-live, 3 Dec); Muhurat NSE/CMTR/76941 + NSE/FAOP/76940; lots NSE/FAOP/76657 (+ annexure); a fresh `fo_mktlots.csv`. The 2026-09-24 sources are carried byte-identical.
+- **The file disagrees with PLAN / STATE row 28 (the file wins):** CAS order matching runs 15:40–15:45, so the CAS close exists at **15:45 and the mark is 15:46**, not "after 15:40". Derivatives close at 15:45 on all days, but EXPIRING index contracts cease at 15:30 on their expiry day. The carry-forward into CAS starts 2027-02-08.
+- **The NSE 2027 trading-holiday list is NOT ISSUED** (2026's was NSE/CMTR/71775 of 12 Dec 2025). No third-party list is used; `coversThrough` stays 2026-12-31 until NSE's own file exists.
+- The NSE circulars JSON API answered 301 to a `nseindia.in` host; it was not followed.
+- BSE notices were not fetched.
+
+**F1 / TX-12 — done** (`_data/itr-specs-2026-12-09/MANIFEST.md`; general-purpose agent, Opus):
+- AY 2026-27 ITR-3 schema (`ITR-3_2026_Main_V1.1.json`; inside it says `Ver1.0`), the ITR-3 + ITR-2 validation rules, and the schema change document. AY 2027-28 is not published.
+- **No AIS / TIS format spec is published** (five official pages checked). The incometaxindia.gov.in offline-AIS page answered 403 (not worked around).
+- Owner steps page: `26-V490-V500-PLAN/F1-OWNER-STEPS.html` (the four artefacts only his accounts produce).
+- **F2's "rule 164" (checked by this session):** in the AY 2026-27 ITR-3 rules it is a salary sum check (p.12); in ITR-2 a Sch CG sum check (p.14). Neither sets the set-off order. That order is in CYLA 551–583 / BFLA 584+ (ITR-3 rules pp.34–36). F2's behaviour (blank total + alternatives) is unchanged; its unblock condition is re-pointed at CYLA/BFLA.
+
+**IN-04 / IN-05 — done:**
+- `.claude/skills/vyuha-ambition/` (SKILL.md + `references/veto-screen.md` + `candidate-card.md`), from `25-AMBITION-RESEARCH/10-BE-AMBITIOUS-SKILL.md`, with D2 / D3 / D4 folded in and a V16 "revives a KILL" veto.
+- `.claude/agents/vyuha-design-reviewer.md` now reviews FEATURE designs (D2), with a "Feature designs" section: lifecycle paths, scope and gates, egress and consent, purity, copy vs computation. Its rulings line points at the current plan.
+
+**SE-08 / E1 / Q9 — numbers for the owner** (`26-V490-V500-PLAN/SE-08-Q9-STORE-SIGNING-RESEARCH.md`; researcher, Opus; pages read 2026-12-09):
+- **Store:** the account costs ₹0, but an EXE must be publisher-signed. Only MSIX is Microsoft-signed, and Tauri builds no MSIX.
+- **Signing:** Azure Artifact Signing is unavailable in India. An OV certificate is $129/yr at SSL.com.
+- **Smart App Control:** blocks unsigned code with no per-file allow.
+- **Apple:** 99 USD/yr, which removes the Open Anyway step.
+- **Not decided:** the owner decides; not asked this session.
+- Found stale: `docs/owner/CODE_SIGNING.md:101` ("EV = instant SmartScreen reputation"), `VYUHA-STATE.md:1994` (an unsourced "~₹8,300/yr").
+
+**W0 design reviews (vyuha-design-reviewer ×4, Opus, read-only)** — `26-V490-V500-PLAN/W0-REVIEWS/`:
+- **B-CAL:** CR-01/02 REVISE, CR-03 REVISE, CR-04 BUILD.
+- **B-TAX:** D1–D5 REVISE, D6–D8 BUILD.
+- **B-SEC:** SE-01/03/04 REVISE, SE-02/05 BUILD.
+- **LB-01:** REVISE.
+- In all: 6 BUILD / 11 REVISE, each REVISE with a pasteable revised design.
+- The file sets changed, so **`26-V490-V500-PLAN/W0-ADDENDUM.md` supersedes PLAN §2's W0 ownership and gate**. PLAN's lines are left as they are, because the reviews cite them.
+
+**Decisions taken by the session (decision policy; the owner may overrule):**
+- **Migration 0082 goes to B-CAL:** the Telegram digest default moves 15:45 → 15:50 on the 0075 precedent. `lib/db/schema.ts:918` holds a literal "15:45", while `DEFAULT_SEND_TIME` (`lib/telegram/digest-gate.ts:53`) follows the calendar's mark minute; both checked by this session.
+  - W2.0's pre-assigned 0082–0087 shift to 0083–0088.
+  - *Rejected:* a W0 workaround with no migration, which leaves the stored default disagreeing with the calendar and reddens `tests/migration-0075…`.
+- **Add-stops writes the PLANNED stop** (`originalSl`), so R derives from it and `riskSource` becomes `set`. This follows the recorded design at `app/api/positions/risk/route.ts:63-68` ("a risk DERIVED FROM A STOP is the user's plan") and the owner's B-1.
+  - *Rejected:* the heat review's trailing-stop-only write. It would keep cap-R and contradict B-1.
+- **CAS membership is effective-dated:** both `fo_mktlots` snapshots stay in the source folder.
+  - *Rejected:* replacing the 24 Sep snapshot, which would turn 2026-09-24..12-08 "unknown" and break Q50.
+- **SENSEX lot unchanged in W0.** NSE/FAOP/76657 covers stock lots only; per-expiry lots go to W2 B-MKT with their own review.
+  - *Rejected:* taking 25 from a broker notice (A3 bars it).
+- **W0 builders run from a FRESH session**, briefed from the addendum.
+  - *Rejected:* launching them from this session at ~330k context, with the four reviews' file-set changes still to resolve. The reviews changed ownership: help copy goes to B-COPY only; PRIVACY / INSTALLATION_GUIDE move to B-SEC; DECISIONS / AGENTS / STATE are session-only.
+- **Orphans placed so the frozen scope does not shrink (addendum):**
+  - the stored dividend-TDS Data Quality line → W1;
+  - the onboarding hydration mismatch → W1 B-FIRST;
+  - per-expiry lots → W2;
+  - the `pair-legs.ts` oldest-lot dating → W2 (pinned `it.fails` in W0);
+  - B-2 → W1 points at the Review Desk's first unreviewed trade, and W2 swaps in the FE-08 queue.
+
+**Found this session (not fixed, recorded):**
+- A fresh-journal React hydration mismatch with the wizard open: the Radix `aria-hidden` on the dashboard header. The e2e seed stamps onboarding, so `zz-console-audit` never sees it.
+
+**Doc vs code — mismatches found by the reviews (sub) and this session (me); fixed in their W0 lane unless noted:**
+- PLAN:81 "/risk reads heat": false. /risk sums in `lib/analytics/exposure.ts:339` and prints 0.00 % on an all-unstopped book.
+- PLAN:259 "the heat read in `route.ts`": none exists.
+- PLAN:257 "the webview's Host differs per OS": the same `127.0.0.1:<port>` on every OS (`src-tauri/src/lib.rs:302`).
+- `app/api/live/stream/route.ts:14-16` and `app/api/atlas/origin.ts:10` say the app is served from `tauri.localhost`.
+- PLAN B-CAL gate "after 15:40" → 15:46, and "2027-01-26 verified" → unattainable until NSE issues the list.
+- FAIL-K: no e2e spec pins a mark minute.
+- AGENTS.md "the test pins the sources and their sha256": `tests/market-calendar.test.ts:68-72` checks the format only.
+- `lib/domain/market-calendar.ts:11-13,33-34` and `lib/domain/openalgo-disclosure.ts:54,238,378` + `help-content.ts:93` describe the pre-7-Dec regime.
+- FY bucketers: SIX unguarded sites, not 5 (adds `app/reports/tax/page.tsx:40`).
+- Dividend-TDS copy: FOUR sites, not 3 (adds the STORED ledger note at `corporate-actions-apply.ts:209`).
+- `corporate-actions.ts:77`: a dead constant.
+- `docs/owner/CODE_SIGNING.md:101` and `VYUHA-STATE.md:1994`: see SE-08.
+
+**CI:**
+- On `cc7c724` (docs only), run 48349696141: the two macOS jobs were cancelled at 15 min with no step run (no runner) — a new signature, not the recorded FAIL-B.
+- `cdb6a7c` was 6/6 (44927556803).
+- Re-run once (`--failed`): **SUCCESS 6/6** — both macOS jobs green.
+
+**prose pass: 7 files / 10 findings / 15 tool calls** (doc-auditor on Opus; 4 CONFIRMED + 6 SUSPECT, all fixed this session): STATE rows 28 / 29 still said "v4.8.1" and "the OWNER downloads" with a 15:40 mark; the owed list still carried the 51 answers and Muhurat; the read order pointed at the v4.8.0 build folder and `^## 2026-11-`; row 22 / §0.4 item 27 still "to ask"; "15 + 6" double-counted the onboarding questions (the 15 include them); the reviewer agent's rulings line and trigger did not name feature waves. None became a drift check (each is prose a command cannot re-derive).
+
+**Credit:** `credit-ledger.mjs --session ac72f1f2-…` → **$18.23 at list price over 278 calls = main $8.56 (Opus) + subagents $9.67 (53 %)**; vyuha-design-reviewer ×4 $7.14, general-purpose ×1 $1.76, researcher ×1 $0.77; 8 advisor calls (Fable) unpriced. Weekly usage 38 % → 40 % all-model, Fable 9 %; peak 334k.

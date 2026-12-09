@@ -52,6 +52,16 @@
       "autoPort": true
     },
     {
+      "name": "vyuha-dev-onboarding-mock",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set VYUHA_SEED_CLEAN=1&& set VYUHA_DB_PATH=data\\onboarding-mock.sqlite&& npx tsx e2e/prepare-db.ts && npx next dev -p 3011"
+      ],
+      "port": 3011,
+      "autoPort": false
+    },
+    {
       "name": "site-docs",
       "runtimeExecutable": "python",
       "runtimeArgs": ["-m", "http.server", "3011", "--directory", "docs"],

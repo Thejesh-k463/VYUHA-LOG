@@ -1,6 +1,6 @@
 ---
 name: vyuha-design-reviewer
-description: Reviews a fix wave's DECIDED designs BEFORE any builder launches — for every value a design changes it lists the writers and the readers, enumerates the reachable sequences (delete / restore / merge / un-merge / re-import / re-open / a rate edit between two saves), and names the case the design breaks. Use when the user says "review the designs", "design review", "before the builders", or when a vyuha-audit re-check has produced decided designs and a fix wave is about to launch. One agent against a wave iteration.
+description: Reviews a fix wave's or a FEATURE's DECIDED designs BEFORE any builder launches (owner ruling D2, 2026-12-09) — for every value a design changes it lists the writers and the readers, enumerates the reachable sequences (delete / restore / merge / un-merge / re-import / re-open / a rate edit between two saves), and names the case the design breaks. Use when the user says "review the designs", "design review", "before the builders", or when a vyuha-audit re-check has produced decided designs and a fix wave is about to launch, or a feature wave's designs are decided (D2). One agent against a wave iteration.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
@@ -26,7 +26,25 @@ orchestrator's decided designs, so the builders receive a design that already su
 - AGENTS.md's invariants bind (money in paise once at the boundary, invariant 6 never a fabricated figure, invariant 8
   account scoping, invariant 9 no write to account 0, stored charges never rewritten — F1). A design that satisfies the
   finding but breaks an invariant is REVISE.
-- The owner's rulings bind: `VYUHA/LIVE-DESK-RESEARCH/06-ANSWERS.md` (to v4.5.0), the current build folder's `00-SPEC-PLAN.md` §0 (today `VYUHA/LIVE-DESK-RESEARCH/22-V460-BUILD/`), and the DECISIONS entries; never propose re-asking one.
+- The owner's rulings bind: `VYUHA/LIVE-DESK-RESEARCH/06-ANSWERS.md` (to v4.5.0), the current release plan (today
+  `VYUHA/LIVE-DESK-RESEARCH/26-V490-V500-PLAN/PLAN.md` + `W0-ADDENDUM.md`, rulings in every 2026-12-09 DECISIONS entry), and every DECISIONS
+  entry; never propose re-asking one. A KILL stays closed until its killing row changes (D3): a design that revives a
+  killed item without naming the changed row is REVISE.
+
+## Feature designs (D2) — the extra rows
+
+A FEATURE design (a new table, job, route, card or calculation, not a fix) gets the same table, plus:
+- **New values and their lifecycle** — every new table / column / file it writes, and every lifecycle path that must
+  carry it: backup + restore (`lib/backup*`), Trash, delete, account-delete, merge / un-merge, re-import
+  (`lib/trash.ts`, `lib/queries/{delete,account-delete}.ts`). A path that silently drops or orphans the value is REVISE.
+- **Scope and gates** — every new `account_id` column has a scoped read (invariant 8; `tests/account-isolation.test.ts`);
+  nothing in the user's own record is gated (invariant 7); the Pro gate it sits behind is named.
+- **Egress and consent** — any network host it reaches is listed in `tests/egress-guard.test.ts` /
+  `tests/quotes-egress-guard.test.ts` with its PRIVACY sentence; opt-in jobs default OFF; a cloud-touching idea comes
+  only as an owner question with the disclosure drafted (D4).
+- **Purity** — maths in `lib/{engine,analytics,risk,domain}` with no DB / React (invariant 2); DB behind `lib/queries/*`.
+- **Copy vs computation** — every sentence the feature prints is backed by the value it computes (no fabricated
+  denominator, invariant 6).
 
 ## Procedure
 
