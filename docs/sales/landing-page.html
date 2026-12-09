@@ -269,7 +269,7 @@
       <a href="#why">Why</a><a href="#workflow">Daily workflow</a><a href="#gallery">See it</a><a href="#staged">Staged positions</a><a href="#tax">Tax</a>
       <a href="#promise">The promise</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a>
     </div>
-    <a class="btn btn-primary btn-sm" href="https://wa.me/917393673714?text=Hi%2C%20I%27d%20like%20Vyuha%20Pro">Get Vyuha Pro</a>
+    <a class="btn btn-primary btn-sm" href="#download">Download free trial</a>
   </div>
 </nav>
 
@@ -283,7 +283,8 @@
       F&amp;O regime — desktop or web, the trader chooses: the desktop app today, a web platform in development.
     </p>
     <div class="cta-row">
-      <a class="btn btn-primary" href="https://wa.me/917393673714?text=Hi%2C%20I%27d%20like%20Vyuha%20Pro">💬 Get Vyuha Pro on WhatsApp</a>
+      <a class="btn btn-primary" href="#download">⬇ Download the free trial</a>
+      <a class="btn btn-ghost" href="https://wa.me/917393673714?text=Hi%2C%20I%27d%20like%20Vyuha%20Pro">💬 Get Vyuha Pro on WhatsApp</a>
       <a class="btn btn-ghost" href="#pricing">See pricing →</a>
     </div>
     <div class="trust">
@@ -489,7 +490,7 @@
           <li><span class="tick">✓</span> <b>Everything in Pro, forever</b> — no renewal, ever</li>
           <li><span class="tick">✓</span> Every Pro analytics screen, all broker importers</li>
           <li><span class="tick">✓</span> Every future upgrade at no extra cost — exciting, useful features on the roadmap</li>
-          <li><span class="tick">✓</span> Charges computed to the rupee, on your machine — nothing you enter ever leaves it</li>
+          <li><span class="tick">✓</span> Charges computed to the rupee, on your machine</li>
           <li><span class="tick">✓</span> Priority support on WhatsApp</li>
         </ul>
         <a class="btn btn-primary" href="https://wa.me/917393673714?text=Hi%2C%20I%27d%20like%20the%20Vyuha%20Journal%20Lifetime%20licence%20(%E2%82%B929%2C999)">💬 Get Lifetime</a>
@@ -553,34 +554,46 @@
           <tr><td>TraderSync†</td><td>≈ ₹15,800/yr</td><td>Web-hosted</td><td>Not stated</td><td>Not stated</td></tr>
           <tr><td>Tradervue†</td><td>≈ ₹31,600/yr</td><td>Web-hosted</td><td>Not stated</td><td>Not stated</td></tr>
           <tr><td>TradesViz</td><td>₹12,600/yr</td><td>Web-hosted</td><td>Zerodha + others</td><td>Not stated</td></tr>
-          <tr><td>OneTradeJournal</td><td>₹1,999–2,499/yr</td><td>Web-hosted</td><td>Yes — 5 brokers</td><td>Parsed from tradebook</td></tr>
+          <tr><td>OneTradeJournal</td><td>₹3,999/yr (or ₹499/mo)</td><td>Web-hosted</td><td>No — manual entry, no broker sync or CSV import</td><td>Estimates charges</td></tr>
           <tr><td>TradeDiary</td><td>₹999/yr</td><td>Web-hosted</td><td>Yes — 4 brokers</td><td>Not stated</td></tr>
         </table>
       </div>
-      <p class="note">Public pricing read on 2026-08-15; approximate conversions at ~₹88/USD. † from third-party 2026 reviews — official pricing page unreachable. "Not stated" means the claim was not found on their pages, not that the product lacks it. Three years of the global journals above runs ≈ ₹47,000–95,000 at these prices; Vyuha Lifetime is ₹29,999 once, and the one product here you can stop paying for and keep.</p>
+      <p class="note">Public pricing read on 2026-08-15 (OneTradeJournal re-read on 2026-10-11); approximate conversions at ~₹88/USD. † from third-party 2026 reviews — official pricing page unreachable. "Not stated" means the claim was not found on their pages, not that the product lacks it. Three years of the global journals above runs ≈ ₹47,000–95,000 at these prices; Vyuha Lifetime is ₹29,999 once, and the one product here you can stop paying for and keep.</p>
     </div>
 
     <p class="sub center" style="margin-top:30px;font-size:15px">
       Prices in ₹ (INR). Windows and macOS desktop — one licence, the same price on either.
-      Try everything free for 7 days before you pay anything.
+      <a href="#download" style="text-decoration:underline">Try everything free for 7 days</a> before you pay anything.
     </p>
   </div>
 </section>
 
-<section>
+<section id="download">
   <div class="wrap center">
     <div class="kicker">How you get it</div>
-    <h2>From WhatsApp to journalling in minutes.</h2>
-    <p class="sub">Delivered personally by email — no app store, no account to create.</p>
+    <h2>From download to journalling in minutes.</h2>
+    <p class="sub">Download it straight from Vyuha’s GitHub releases — no app store, no account to create.</p>
+    <!-- WEB-01 (v4.9.0): these hrefs are the EXACT asset names tauri-action uploads
+         (productName "Vyuha" + package.json version + the release.yml target). The
+         names carry the version, so each link is pinned to its tag; after the owner
+         PUBLISHES a new release, run `node scripts/build-landing.mjs --sync-downloads`
+         (it refuses a link that is not a real asset name, and warns while they lag
+         package.json). Never point them at a draft: every download would 404. -->
+    <div class="cta-row" style="justify-content:center">
+      <a class="btn btn-primary" href="https://github.com/Thejesh-k463/VYUHA-LOG/releases/download/v4.8.0/Vyuha_4.8.0_x64-setup.exe">⬇ Windows 10/11 (64-bit)</a>
+      <a class="btn btn-ghost" href="https://github.com/Thejesh-k463/VYUHA-LOG/releases/download/v4.8.0/Vyuha_4.8.0_aarch64.dmg">⬇ macOS — Apple silicon</a>
+      <a class="btn btn-ghost" href="https://github.com/Thejesh-k463/VYUHA-LOG/releases/download/v4.8.0/Vyuha_4.8.0_x64.dmg">⬇ macOS — Intel</a>
+    </div>
+    <p class="sub" style="font-size:14px">Not sure which Mac you have? Apple menu → <b>About This Mac</b>: “Chip: Apple M…” is Apple silicon, “Processor: Intel” is Intel.
+      The installer is unsigned, so Windows and macOS warn the first time — the FAQ below shows the one click past it.
+      Questions first? <a href="https://wa.me/917393673714?text=Hi%2C%20I%20have%20a%20question%20about%20Vyuha" style="text-decoration:underline">Message us on WhatsApp</a>.</p>
     <div class="steps">
-      <div class="step"><h3>Message on WhatsApp</h3>
+      <div class="step"><h3>Download &amp; install</h3>
+        <p>Pick the installer for your computer above. Node.js is bundled, so there is nothing else to install.</p></div>
+      <div class="step"><h3>Try everything for 7 days</h3>
+        <p>A 7-day full-Pro trial — no signup, no card, no server call.</p></div>
+      <div class="step"><h3>Buy on WhatsApp</h3>
         <p>Tell us which licence you want. You get payment details and any questions answered by a human.</p></div>
-      <div class="step"><h3>Get the ZIP by email</h3>
-        <p>You get a private download link for the package made for your computer — Windows, a Mac with
-        Apple silicon, or an Intel Mac; each is too large to email (the Windows installer is around 35 MB).
-        Node.js is bundled, so there is nothing else to install.</p></div>
-      <div class="step"><h3>Install &amp; start your trial</h3>
-        <p>Every fresh install of Vyuha Desktop begins a 7-day full-Pro trial automatically. No signup, no card, no server call.</p></div>
       <div class="step"><h3>Activate your key</h3>
         <p>Paste the key into <b>Settings → License</b>. It is verified on your own machine — no internet required.</p></div>
     </div>
@@ -642,7 +655,7 @@
         at your request, message us with the new Machine ID shown in <b>Settings → License</b> and we will re-issue
         it.</p></details>
       <details><summary>Is there a refund policy?</summary>
-        <p>Yes, and it is written down — the full policy ships inside your download. The short version:
+        <p>Yes, and it is written down — <a href="https://github.com/Thejesh-k463/VYUHA-LOG/blob/main/docs/client/REFUND_POLICY.md" rel="noopener" style="text-decoration:underline">the full policy</a> is public. The short version:
         you get 7 days of the complete Pro feature set before paying anything, so the trial is where you
         decide. After purchase, <b>if Vyuha will not install, will not activate, or is broken in a way we
         cannot fix within 7 days, you get a full refund</b> — as you do if you were charged twice or
@@ -656,9 +669,10 @@
 <section style="padding-top:20px">
   <div class="final">
     <h2>Stop guessing where your money went.</h2>
-    <p class="sub center" style="margin:16px auto 0">7 days of everything, free. No card, no signup, no data leaving your machine.</p>
+    <p class="sub center" style="margin:16px auto 0">7 days of everything, free. No card, no signup, and your journal stays on your machine.</p>
     <div class="cta-row">
-      <a class="btn btn-primary" href="https://wa.me/917393673714?text=Hi%2C%20I%27d%20like%20Vyuha%20Pro">💬 Get Vyuha Pro on WhatsApp</a>
+      <a class="btn btn-primary" href="#download">⬇ Download the free trial</a>
+      <a class="btn btn-ghost" href="https://wa.me/917393673714?text=Hi%2C%20I%27d%20like%20Vyuha%20Pro">💬 Get Vyuha Pro on WhatsApp</a>
     </div>
   </div>
 </section>
@@ -745,5 +759,16 @@
     els.forEach(function (el) { io.observe(el); });
   }
 </script>
+<!--
+  VISIT-COUNTER SLOT (v4.9.0 WEB-02, owner ruling E7) — INACTIVE.
+  The WEBSITE only; never the app. Cookieless, no identifier stored on the
+  visitor's device. It stays commented out until the owner picks a provider and
+  approves its disclosure (D4). Activating it is ONE change in TWO files, made
+  together: uncomment the provider's tag below AND swap the "This website"
+  paragraph in docs/privacy.html for the drafted one commented there.
+  tests/website-visit-counter.test.ts fails if either half lands without the other.
+  Shape (paste the chosen provider's own one-line tag in place of this one):
+  <script async src="https://PROVIDER-HOST/PROVIDER-SCRIPT.js"></script>
+-->
 </body>
 </html>
