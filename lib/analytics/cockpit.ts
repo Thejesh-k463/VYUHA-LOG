@@ -24,6 +24,12 @@
 import { casContinuousEndOn, tradingBandsOn } from "@/lib/domain/market-calendar";
 import { runRules } from "@/lib/intelligence/insight";
 import { COCKPIT_RULES, toFinding, type CockpitRuleInput } from "@/lib/intelligence/rules/cockpit";
+import {
+  behaviourEvents,
+  priorOutcomes,
+  priorCoverage,
+  sameDayReentries,
+} from "@/lib/analytics/behaviour-events";
 
 export const MIN_SAMPLE = 15;
 
@@ -46,6 +52,18 @@ export interface CockpitTrade {
    */
   acquisition?: string | null;
   acquisitionPrice?: number | null;
+  /**
+   * v4.9.0 FE-12 — what the behaviour event model (lib/analytics/behaviour-events.ts)
+   * reads to tell which side OPENED the row (`sideOf`: quantities, then the stored
+   * column, then the dates / intraday-short note) and whose book it belongs to.
+   * Absent quantities read as a flat row; an absent `sequenceKey` is one book.
+   */
+  buyQty?: number;
+  sellQty?: number;
+  side?: string | null;
+  importNotes?: string | null;
+  /** The tax person of the trade's account, else the account (never pooled across people). */
+  sequenceKey?: string | null;
 }
 
 /**
@@ -263,6 +281,24 @@ export function timeEdge(trades: CockpitTrade[]): TimeEdge {
 
 // ── Holding period ─────────────────────────────────────────────────────────
 
+/** Same-day (intraday) holds, in MINUTES — never pooled with the multi-day figure. */
+export interface IntradayHold {
+  avgWinMinutes: number | null;
+  avgLossMinutes: number | null;
+  /** Loss hold ÷ win hold. >1 means losers are held longer than winners. */
+  ratio: number | null;
+  winners: number;
+  losers: number;
+  insufficient: boolean;
+}
+
+/**
+ * The days fields are the MULTI-DAY figure only (entry and exit on different
+ * dates, calendar days — no 1-day floor since v4.9.0 FE-12); same-day trades are
+ * `intraday`, in minutes. An untimed same-day trade has no knowable hold and is
+ * counted in `untimedSameDay`, never floored to "1 day" (audit 42 U4: an intraday
+ * book read "1d / 1d / 1×").
+ */
 export interface HoldingBehaviour {
   avgWinDays: number | null;
   avgLossDays: number | null;
@@ -271,14 +307,22 @@ export interface HoldingBehaviour {
   winners: number;
   losers: number;
   insufficient: boolean;
+  intraday: IntradayHold;
+  /** Closed same-day trades without both time stamps: hold unknown, excluded. */
+  untimedSameDay: number;
 }
 
-function daysHeld(t: CockpitTrade): number {
-  if (!t.buyDate || !t.sellDate) return 1;
-  const a = new Date(t.buyDate).getTime();
-  const b = new Date(t.sellDate).getTime();
-  if (Number.isNaN(a) || Number.isNaN(b)) return 1;
-  return Math.max(1, Math.round(Math.abs(b - a) / 86_400_000));
+function holdFigure(wins: number[], losses: number[]) {
+  const avgWin = wins.length ? r2(wins.reduce((s, x) => s + x, 0) / wins.length) : null;
+  const avgLoss = losses.length ? r2(losses.reduce((s, x) => s + x, 0) / losses.length) : null;
+  return {
+    avgWin,
+    avgLoss,
+    ratio: avgWin && avgLoss && avgWin > 0 ? r2(avgLoss / avgWin) : null,
+    winners: wins.length,
+    losers: losses.length,
+    insufficient: wins.length < MIN_SAMPLE || losses.length < MIN_SAMPLE,
+  };
 }
 
 /**
@@ -286,47 +330,85 @@ function daysHeld(t: CockpitTrade): number {
  * leak in retail trading, and it is invisible in a P&L total.
  */
 export function holdingBehaviour(trades: CockpitTrade[]): HoldingBehaviour {
-  const closed = trades.filter((t) => !t.isOpen && t.buyDate && t.sellDate);
-  const wins = closed.filter((t) => t.netPnl > 0);
-  const losses = closed.filter((t) => t.netPnl < 0);
-
-  const avgWinDays = wins.length ? r2(wins.reduce((s, t) => s + daysHeld(t), 0) / wins.length) : null;
-  const avgLossDays = losses.length ? r2(losses.reduce((s, t) => s + daysHeld(t), 0) / losses.length) : null;
-
+  const events = behaviourEvents(trades);
+  const dayW: number[] = [], dayL: number[] = [], minW: number[] = [], minL: number[] = [];
+  let untimedSameDay = 0;
+  for (const e of events) {
+    if (e.hold.kind === "unknown") {
+      if (e.entryDate && e.entryDate === e.exitDate) untimedSameDay++;
+      continue;
+    }
+    if (e.outcome === "flat") continue;
+    const win = e.outcome === "win";
+    if (e.hold.kind === "days") (win ? dayW : dayL).push(e.hold.days);
+    else (win ? minW : minL).push(e.hold.minutes);
+  }
+  const d = holdFigure(dayW, dayL);
+  const m = holdFigure(minW, minL);
   return {
-    avgWinDays,
-    avgLossDays,
-    ratio: avgWinDays && avgLossDays && avgWinDays > 0 ? r2(avgLossDays / avgWinDays) : null,
-    winners: wins.length,
-    losers: losses.length,
-    insufficient: wins.length < MIN_SAMPLE || losses.length < MIN_SAMPLE,
+    avgWinDays: d.avgWin,
+    avgLossDays: d.avgLoss,
+    ratio: d.ratio,
+    winners: d.winners,
+    losers: d.losers,
+    insufficient: d.insufficient,
+    intraday: {
+      avgWinMinutes: m.avgWin,
+      avgLossMinutes: m.avgLoss,
+      ratio: m.ratio,
+      winners: m.winners,
+      losers: m.losers,
+      insufficient: m.insufficient,
+    },
+    untimedSameDay,
   };
 }
 
 // ── Position sizing ────────────────────────────────────────────────────────
 
 export interface SizingBehaviour {
-  /** Quartiles of position size (buy value), smallest first. */
+  /** Quartiles of position size (the OPENING leg's value), smallest first. */
   quartiles: Bucket[];
-  /** True when bigger positions actually performed better. */
+  /**
+   * True when bigger positions actually performed better; null when there is
+   * no size difference to speak of (the largest quartile's smallest position is
+   * no bigger than the smallest quartile's largest — e.g. a book of equal sizes).
+   */
   biggerIsBetter: boolean | null;
   insufficient: boolean;
+  /**
+   * True when the largest quartile's smallest position is no bigger than the
+   * smallest quartile's largest: the sizes do not differ, so there are no
+   * quartiles to draw (a tie-broken split of equal sizes would draw bars that
+   * are really an outcome sort — audit 42 B2's exact picture).
+   */
+  sizesFlat: boolean;
 }
 
 /**
  * Do your larger positions actually earn more? Conviction that is not
  * rewarded is a sizing problem, not a selection problem.
+ *
+ * Size is the OPENING leg (v4.9.0 FE-12, audit 42 B2): a short's `buyValue` is
+ * its cover, so sorting shorts on it sorted them by OUTCOME, and a short bought
+ * back at ₹0 (expired worthless) dropped out entirely.
  */
 export function sizingBehaviour(trades: CockpitTrade[]): SizingBehaviour {
-  const closed = trades
-    .filter((t) => !t.isOpen && t.buyValue > 0)
-    .sort((a, b) => a.buyValue - b.buyValue);
+  const sized = behaviourEvents(trades)
+    .filter((e) => e.openingValue > 0)
+    .sort((a, b) => a.openingValue - b.openingValue || a.trade.id - b.trade.id);
+  const closed = sized.map((e) => e.trade);
 
   if (closed.length < MIN_SAMPLE * 2) {
-    return { quartiles: [], biggerIsBetter: null, insufficient: true };
+    return { quartiles: [], biggerIsBetter: null, insufficient: true, sizesFlat: false };
   }
 
   const q = Math.floor(closed.length / 4);
+  // No size difference between the end quartiles = no conviction to judge, and
+  // no quartiles to draw.
+  if (!(sized[3 * q].openingValue > sized[q - 1].openingValue)) {
+    return { quartiles: [], biggerIsBetter: null, insufficient: false, sizesFlat: true };
+  }
   const labels = ["Smallest 25%", "2nd quartile", "3rd quartile", "Largest 25%"];
   const quartiles = labels.map((label, i) => {
     const from = i * q;
@@ -341,6 +423,7 @@ export function sizingBehaviour(trades: CockpitTrade[]): SizingBehaviour {
     quartiles,
     biggerIsBetter: smallest != null && largest != null ? largest > smallest : null,
     insufficient: false,
+    sizesFlat: false,
   };
 }
 
@@ -351,42 +434,44 @@ export interface TiltBehaviour {
   afterLoss: Bucket;
   longestWinStreak: number;
   longestLossStreak: number;
-  /** Trades on the same day as a loss, i.e. did you immediately re-enter. */
+  /** Trades entered on the same day as, and after, a loss's exit — did you immediately re-enter. */
   sameDayReentryAfterLoss: number;
+  /**
+   * Trades whose prior outcome cannot be ordered (a same-day comparison without
+   * both time stamps, or a disagreeing tie) — refused, never guessed. Counted so
+   * the panel can say how much of the book the comparison covers.
+   */
+  unordered: number;
   insufficient: boolean;
 }
 
 /**
  * Does a loss change how you trade next? Revenge trading shows up as a worse
  * expectancy immediately after a losing trade, and as same-day re-entries.
+ *
+ * "After a loss" = the latest trade (same book) whose EXIT came at or before
+ * this trade's ENTRY was a loss (v4.9.0 FE-12; lib/analytics/behaviour-events.ts).
+ * Exit order alone counted a trade ENTERED before the loss as "after" it (audit
+ * 42 U1). The run lengths are DESCRIPTIVE, by exit order (ruling B9: no streak
+ * mechanic anywhere; a longest run is a fact about the record).
  */
 export function tiltBehaviour(trades: CockpitTrade[]): TiltBehaviour {
-  // Chronological by exit — the order the trader actually experienced.
-  const closed = trades
-    .filter((t) => !t.isOpen && (t.sellDate ?? t.buyDate))
-    .sort((a, b) => {
-      const da = `${a.sellDate ?? a.buyDate}${a.exitTime ?? ""}`;
-      const db = `${b.sellDate ?? b.buyDate}${b.exitTime ?? ""}`;
-      return da.localeCompare(db);
-    });
+  const events = behaviourEvents(trades.filter((t) => t.sellDate ?? t.buyDate));
+  const priors = priorOutcomes(events);
 
   const afterWin: CockpitTrade[] = [];
   const afterLoss: CockpitTrade[] = [];
-  let winStreak = 0, lossStreak = 0, bestWin = 0, bestLoss = 0, sameDay = 0;
+  events.forEach((e, k) => {
+    const p = priors[k];
+    if (p.kind !== "ordered") return;
+    if (p.outcome === "win") afterWin.push(e.trade);
+    else if (p.outcome === "loss") afterLoss.push(e.trade);
+  });
 
-  for (let i = 0; i < closed.length; i++) {
-    const prev = closed[i - 1];
-    if (prev) {
-      if (prev.netPnl > 0) afterWin.push(closed[i]);
-      else if (prev.netPnl < 0) {
-        afterLoss.push(closed[i]);
-        const pd = prev.sellDate ?? prev.buyDate;
-        const cd = closed[i].sellDate ?? closed[i].buyDate;
-        if (pd && cd && pd === cd) sameDay++;
-      }
-    }
-    if (closed[i].netPnl > 0) { winStreak++; lossStreak = 0; bestWin = Math.max(bestWin, winStreak); }
-    else if (closed[i].netPnl < 0) { lossStreak++; winStreak = 0; bestLoss = Math.max(bestLoss, lossStreak); }
+  let winRun = 0, lossRun = 0, bestWin = 0, bestLoss = 0;
+  for (const e of events) {
+    if (e.outcome === "win") { winRun++; lossRun = 0; bestWin = Math.max(bestWin, winRun); }
+    else if (e.outcome === "loss") { lossRun++; winRun = 0; bestLoss = Math.max(bestLoss, lossRun); }
   }
 
   return {
@@ -394,7 +479,8 @@ export function tiltBehaviour(trades: CockpitTrade[]): TiltBehaviour {
     afterLoss: bucket("afterLoss", "After a loss", afterLoss),
     longestWinStreak: bestWin,
     longestLossStreak: bestLoss,
-    sameDayReentryAfterLoss: sameDay,
+    sameDayReentryAfterLoss: sameDayReentries(events, priors).length,
+    unordered: priorCoverage(priors).unordered,
     insufficient: afterWin.length < MIN_SAMPLE || afterLoss.length < MIN_SAMPLE,
   };
 }
@@ -405,7 +491,10 @@ export interface SegmentRow extends Bucket {
   charges: number;
   /** Charges as a share of gross — the leak that hides inside a small edge. */
   chargeDragPct: number | null;
+  /** Multi-day trades only, calendar days (no 1-day floor since v4.9.0 FE-12); null when none. */
   avgDaysHeld: number | null;
+  /** Timed same-day trades only, minutes; null when none. Never pooled with the days. */
+  avgIntradayMinutes: number | null;
 }
 
 export function segmentScorecard(
@@ -420,19 +509,28 @@ export function segmentScorecard(
     arr.push(t);
     bySeg.set(t.segment, arr);
   }
+  const holdById = new Map(behaviourEvents(closed).map((e) => [e.trade.id, e.hold]));
+  const avg = (xs: number[]) => (xs.length ? r2(xs.reduce((s, x) => s + x, 0) / xs.length) : null);
 
   return [...bySeg.entries()]
     .map(([seg, rows]) => {
       const b = bucket(seg, labels[seg] ?? seg, rows);
       const charges = r2(rows.reduce((s, t) => s + (chargesById[t.id] ?? 0), 0));
       const gross = rows.reduce((s, t) => s + t.netPnl, 0) + charges;
+      const days: number[] = [], mins: number[] = [];
+      for (const t of rows) {
+        const h = holdById.get(t.id);
+        if (h?.kind === "days") days.push(h.days);
+        else if (h?.kind === "minutes") mins.push(h.minutes);
+      }
       return {
         ...b,
         charges,
         // Only meaningful against a positive gross — dividing by a negative
         // gross produces a "drag" figure that reads backwards.
         chargeDragPct: gross > 0 ? r2((charges / gross) * 100) : null,
-        avgDaysHeld: rows.length ? r2(rows.reduce((s, t) => s + daysHeld(t), 0) / rows.length) : null,
+        avgDaysHeld: avg(days),
+        avgIntradayMinutes: avg(mins),
       };
     })
     .sort((a, b) => (b.expectancy ?? -Infinity) - (a.expectancy ?? -Infinity));

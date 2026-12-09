@@ -598,6 +598,7 @@ function GroupDetail({
             valueNum={edge.winRate * 100}
             format="pct0"
             sub={`${edge.wins}W / ${edge.losses}L`}
+            evidence={edge.evidence?.winRate}
             detail={{
               title: "Win rate — wins, losses and streaks",
               summary:
@@ -631,6 +632,7 @@ function GroupDetail({
             format="inr0"
             valueClassName={signedClass(edge.expectancy)}
             sub="per closed trade"
+            evidence={edge.evidence?.expectancy}
             detail={{
               title: "Expectancy — what one trade is worth",
               summary:

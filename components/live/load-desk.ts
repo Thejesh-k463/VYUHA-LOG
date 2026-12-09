@@ -2,9 +2,10 @@ import "server-only";
 import { asc, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { priceHistory, riskConfig } from "@/lib/db/schema";
-import { deriveOpenPositions, storedMarkFor } from "@/lib/analytics/positions";
+import { deriveOpenPositions, storedMarkEntryFor } from "@/lib/analytics/positions";
 import { todayIstIso } from "@/lib/domain/trading-day";
-import { portfolioHeat, sectorConcentration, type HeatRow } from "@/lib/live/heat";
+import { adverseGaps, gapHeat, portfolioHeat, sectorConcentration, type HeatRow } from "@/lib/live/heat";
+import { getGapSeries } from "@/lib/queries/gap-series";
 import { computeStop, gateStop } from "@/lib/live/stop";
 import { computeTrackerRow, DEFAULT_ATR_LENGTH } from "@/lib/live/tracker-row";
 import type { Bar, LivePosition, Mark, Paise } from "@/lib/live/types";
@@ -16,6 +17,9 @@ import { getBucketCapital } from "@/lib/queries/bucket-capital";
 import { getResultsDateMap, getSectorAndClassificationResolution } from "@/lib/queries/instruments";
 import { getCorporateActions } from "@/lib/queries/corporate-actions";
 import { getMtmMap } from "@/lib/queries/mtm";
+import { getContractMarkMap } from "@/lib/queries/fo-marks";
+import { contractKeyOf } from "@/lib/domain/contract-key";
+import { foMarkNoteFor } from "./desk-copy";
 import { getTrades } from "@/lib/queries/trades";
 import type { BarsCap, DeskBar, DeskRow, FeedInfo, LiveDeskData } from "./desk-types";
 import { sideOf } from "@/lib/domain/side";
@@ -180,7 +184,9 @@ export async function loadLiveDesk(entitlement: { pro: boolean }): Promise<LiveD
   const trades = getTrades();
   const mtm = getMtmMap();
   // No margin map: nothing estimates a funded amount any more (D7).
-  const positions = deriveOpenPositions(trades, mtm, today);
+  // v4.9.0 W2 FE-02: NSE's F&O bhavcopy marks, a derivative's first rung.
+  const contractMarks = getContractMarkMap(trades);
+  const positions = deriveOpenPositions(trades, mtm, today, contractMarks);
 
   const byId = new Map(trades.map((t) => [t.id, t]));
   const accountNames = new Map(getAccounts().map((a) => [a.id, a.name]));
@@ -379,12 +385,27 @@ export async function loadLiveDesk(entitlement: { pro: boolean }): Promise<LiveD
     // price as this contract's premium, under a "Stored mark" badge. The desk
     // and the tracker held that precedence separately, which is how they came
     // to disagree; they now cannot.
-    const storedMark = storedMarkFor(
-      { symbol: p.symbol, tradingsymbol: p.tradingsymbol, instrumentType: position.instrumentType },
+    const storedEntry = storedMarkEntryFor(
+      {
+        symbol: p.symbol,
+        tradingsymbol: p.tradingsymbol,
+        instrumentType: position.instrumentType,
+        exchange: p.exchange,
+        expiry: p.expiry,
+        strike: p.strike,
+        optionType: p.optionType,
+      },
       mtm,
+      contractMarks,
     );
+    const storedMark = storedEntry?.price ?? null;
     const mark: Mark = quoted
       ? { markP: quoted.ltp, staleness: quoted.staleness, asOf: quoted.asOf }
+      : storedEntry?.source === "contract"
+        ? // v4.9.0 W2 FE-02: NSE's F&O bhavcopy close for THIS contract, with
+          // the day it belongs to — never asOf:null, so an old mark is never
+          // read as today's.
+          { markP: toPaise(storedEntry.price), staleness: "eod", asOf: storedEntry.asOf }
       : storedMark !== null
         ? // `mtm_prices` has NO source column, and `persist-mark.ts` writes feed
           // marks into the same table the manual MTM editor writes to. The
@@ -456,6 +477,14 @@ export async function loadLiveDesk(entitlement: { pro: boolean }): Promise<LiveD
       // contract from a cash scrip without guessing at the tradingsymbol
       // (ruling 4.2-8, the "Not priced by this feed" label).
       instrumentType: position.instrumentType,
+      // v4.9.0 W2 FE-02: the F&O bhavcopy note beside the pill (desk-copy
+      // `foMarkNoteFor`) — a statement about where the mark came from, free.
+      foMarkNote: foMarkNoteFor({
+        instrumentType: position.instrumentType,
+        quoted: !!quoted,
+        keyed: contractKeyOf({ symbol: p.symbol, instrumentType: position.instrumentType, exchange: p.exchange, expiry: p.expiry, strike: p.strike, optionType: p.optionType }) !== null,
+        contract: storedEntry?.source === "contract" ? { untraded: storedEntry.untraded, asOf: storedEntry.asOf } : null,
+      }),
       // FREE, deliberately — a results date is a fact about the company, the
       // same kind of thing as the symbol itself, so it does not pass through
       // the `gated` boundary above (owner ruling Q-9, and invariant 7's spirit:
@@ -524,6 +553,30 @@ export async function loadLiveDesk(entitlement: { pro: boolean }): Promise<LiveD
   // empty decoy, which would read as "your book has no exposure".
   const heat = entitlement.pro ? portfolioHeat(heatRows, totalCapitalP, risk?.heatCeilingPpm ?? null) : null;
   const concentration = entitlement.pro ? sectorConcentration(heatRows) : null;
+  // v4.9.0 W2 FE-05: the heat triple — at stops / if they gap / stopless —
+  // from ONE pure function (`gapHeat`), the same one /risk reads. PRO ONLY:
+  // on the free wire the key is ABSENT (e2e FAIL-AP pin: no "gapHeat" text).
+  const gapView = entitlement.pro
+    ? (() => {
+        const series = getGapSeries(
+          rows.map((r) => {
+            const tr = byId.get(r.id);
+            return { id: r.id, symbol: r.symbol, instrumentType: r.instrumentType, exchange: tr?.exchange ?? null, expiry: tr?.expiry ?? null, strike: tr?.strike ?? null, optionType: tr?.optionType ?? null };
+          }),
+        );
+        return gapHeat(
+          rows.map((r) => ({
+            id: r.id,
+            side: r.side,
+            qty: r.qty,
+            investedP: r.investedP,
+            stopP: r.effectiveStopP,
+            markP: r.markP,
+            gaps: adverseGaps(series.get(r.id) ?? [], r.side),
+          })),
+        );
+      })()
+    : null;
 
   // ── Chart payload, capped and stated ─────────────────────────────────────
   const chartSymbols = [...new Set(rows.map((r) => r.symbol.toUpperCase()))];
@@ -566,6 +619,7 @@ export async function loadLiveDesk(entitlement: { pro: boolean }): Promise<LiveD
   return {
     rows,
     heat,
+    ...(gapView ? { gapHeat: gapView } : {}),
     concentration,
     accounts: getAccounts().map((a) => ({ id: a.id, name: a.name })),
     selectedAccountId: getSelectedAccountId(),

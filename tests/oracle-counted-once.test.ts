@@ -151,9 +151,17 @@ let dataFixes: typeof import("@/lib/db/data-fixes");
 let importer: typeof import("@/lib/import/commit");
 let lots: typeof import("@/lib/import/close-open-lots");
 let taxScope: typeof import("@/lib/queries/tax-scope");
+let caPacket: typeof import("@/lib/queries/ca-packet");
+let taxItr: typeof import("@/lib/queries/tax-itr");
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
+// Re-measured 2026-12-10 with the CA packet consumer (v4.9.0 W2, assertPacketHeads),
+// after the packet was given ONE tax-base read per model call (itrModelOf): a
+// packet model costs ~40 ms on this book (base 16 ms), three views per check:
+// "the oracle at rest" 566 ms (404 without the check), each op 365-509 ms
+// (301-444 without), the slowest 2.05 s (2.09 s); wall clock 16.8 s (15.3 s).
+// Before that fix the check doubled each op (370 -> 700 ms).
 // Re-measured 2026-09-16 with wave 2O's D4 case added (18 `it`s): the slowest is
 // 140 ms ("the oracle at rest"), the new one 97 ms, wall clock 4.0 s.
 // Measured locally 2026-09-15 (vitest's own per-test times, 16 `it`s): the
@@ -175,6 +183,8 @@ beforeAll(async () => {
   importer = await import("@/lib/import/commit");
   lots = await import("@/lib/import/close-open-lots");
   taxScope = await import("@/lib/queries/tax-scope");
+  caPacket = await import("@/lib/queries/ca-packet");
+  taxItr = await import("@/lib/queries/tax-itr");
 }, 120_000);
 
 afterAll(() => t?.cleanup());
@@ -330,7 +340,47 @@ async function readAndCheck(label: string): Promise<OracleSnapshot> {
   assertAgreement(`${label} · account 3`, snap.a3);
   assertAgreement(`${label} · All accounts`, snap.all);
   assertPersonAgreement(label, snap);
+  assertPacketHeads(label, snap);
   return snap;
+}
+
+/**
+ * v4.9.0 W2 B-TAX (TX-14) — the SEVENTH consumer: the CA packet. Its "Tax summary"
+ * sheet is /reports/tax's own per-FY summary (taxByFy over the tax base) in every
+ * view after every operation, and its per-sale rows name exactly the sales the
+ * ITR export names — so a sale is counted once in the packet too. Under All
+ * accounts (two persons) there is NO packet, never a merged one.
+ */
+function assertPacketHeads(label: string, snap: OracleSnapshot) {
+  const before = t.db.select({ id: t.schema.settings.selectedAccountId }).from(t.schema.settings).get()?.id ?? ORACLE_A1;
+  try {
+    for (const [name, id, view] of [["account 1", ORACLE_A1, snap.a1], ["account 2", ORACLE_A2, snap.a2], ["account 3", ORACLE_A3, snap.a3]] as const) {
+      selectOracleAccount(t, id);
+      const m = caPacket.getCaPacketModel(undefined, ORACLE_FY);
+      // A merged-away or purged account resolves no person: no packet, as no figure.
+      if (taxScope.resolveTaxScope().accountIds.length === 0) {
+        expect(m, `${label} · ${name}: no person, no packet`).toBeNull();
+        expect(view.person.itrScrips, `${label} · ${name}: and the ITR export is empty too`).toEqual([]);
+        continue;
+      }
+      expect(m, `${label} · ${name}: a packet exists`).not.toBeNull();
+      const tax = m!.sheets.find((x) => x.name === "Tax summary")!.rows.map((r) => r.cells);
+      // Every view: the packet's FY total is the oracle's own taxByFy read (readOracle,
+      // tests/helpers/oracle-book.ts) — an independent read, no second packet-side call.
+      expect(tax.map((r) => r.totalRealised), `${label} · ${name}: CA packet heads == /reports/tax (taxByFy)`)
+        .toEqual(ORACLE_FY in view.person.fyRealised ? [view.person.fyRealised[ORACLE_FY]] : []);
+      // One view per tax PERSON: the whole summary row, field for field (getFySummaries).
+      if (id === ORACLE_A1 || id === ORACLE_A3) {
+        expect(tax, `${label} · ${name}: every head == /reports/tax`).toEqual(taxItr.getFySummaries().filter((x) => x.fy === ORACLE_FY));
+      }
+      const scrips = m!.sheets.find((x) => x.name === "Per-sale rows")!.rows.map((r) => String(r.cells.scrip)).sort();
+      expect(scrips, `${label} · ${name}: the packet's sales are the ITR export's, once`).toEqual(view.person.itrScrips);
+    }
+    selectOracleAccount(t, 0);
+    expect(caPacket.getCaPacketModel(undefined, ORACLE_FY), `${label} · All accounts: no merged packet`).toBeNull();
+  } finally {
+    selectOracleAccount(t, before);
+  }
 }
 
 // ============================================================================

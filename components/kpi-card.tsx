@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { CountUp, quietCurrency } from "@/components/ui/count-up";
 import { inr, inrCompact, num, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { isEvidence, noEvidenceLine, type EvidenceChipGrade, type EvidenceResult } from "@/lib/analytics/evidence";
 
 /** Named formatters for `format` — a STRING key, not a function, because most
  *  KpiCard call sites are server components and a function prop cannot cross
@@ -89,6 +90,41 @@ export interface KpiDetail {
   footerLabel?: string;
 }
 
+const GRADE_WORDS: Record<EvidenceChipGrade, string> = {
+  "above-zero": "above zero",
+  "below-zero": "below zero",
+  "spans-zero": "spans zero",
+};
+
+/** v4.9.0 W2 FE-07 — the 95% interval an ESTIMATED KPI deserves (win rate,
+ *  expectancy, average P&L; never a sum). Trades are grouped by the day they
+ *  were opened (`lib/analytics/evidence.ts`); under ten days there is no
+ *  interval and the chip says why. Pro: the page passes it only when entitled. */
+export function EvidenceChip({ evidence, label, className }: { evidence: EvidenceResult; label?: string; className?: string }) {
+  if (!isEvidence(evidence)) {
+    return (
+      <div className={cn("text-[10px] leading-snug text-muted-foreground/80", className)} data-evidence="none">
+        {label && `${label}: `}{noEvidenceLine(evidence)}
+      </div>
+    );
+  }
+  const f = evidence.kind === "rate" ? (n: number) => pct(n * 100, 0) : (n: number) => inrCompact(n);
+  return (
+    <div
+      className={cn(
+        "inline-flex flex-wrap items-center gap-x-1 rounded-[var(--radius-pill)] bg-card-hover px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground",
+        className,
+      )}
+      data-evidence={evidence.grade ?? "rate"}
+      title="95% interval. Trades are grouped by the day they were opened, because trades of one day move together."
+    >
+      <span className="font-medium text-foreground/80">{label && `${label} `}95% {f(evidence.lo)} to {f(evidence.hi)}</span>
+      {evidence.grade && <span>· {GRADE_WORDS[evidence.grade]}</span>}
+      <span>· {evidence.n} trades, {evidence.clusters} days</span>
+    </div>
+  );
+}
+
 export interface KpiDelta {
   value: number; // signed change (display sign comes from this)
   label: string; // e.g. "vs last week"
@@ -107,6 +143,8 @@ export function KpiCard({
   spark,
   delta,
   detail,
+  evidence,
+  evidenceLabel,
   hero = false,
 }: {
   label: string;
@@ -128,6 +166,13 @@ export function KpiCard({
   delta?: KpiDelta;
   /** Optional drill-down — makes the card clickable and glow on hover. */
   detail?: KpiDetail;
+  /** v4.9.0 W2 FE-07 — the evidence chip, on ESTIMATED KPIs only (win rate,
+   *  expectancy, average P&L — never a sum). Serialisable; absent on the free
+   *  wire. */
+  evidence?: EvidenceResult | null;
+  /** Names the chip's estimate when it is not the card's headline figure
+   *  (the expectancy chip under the profit-factor card): "Expectancy 95% …". */
+  evidenceLabel?: string;
   /** v3 hero treatment — teal wash, teal border, glow. **One per screen at
    *  most** (§3): the point is that a single number outranks the band, and two
    *  heroes rank nothing. Off by default, so every existing call site is
@@ -214,6 +259,7 @@ export function KpiCard({
       )}
       {/* 11px sub-line (v3 §3) — rem so both densities scale it. */}
       {sub && <div className="mt-1 text-[0.6875rem] leading-snug text-muted-foreground">{sub}</div>}
+      {evidence && <EvidenceChip evidence={evidence} label={evidenceLabel} className="mt-1.5" />}
       {clickable && (
         <div className="mt-2 text-[10px] text-muted-foreground/70 transition-colors group-hover:text-primary">
           click for breakdown →

@@ -5,6 +5,8 @@
 // OWN realised F&O record against that backdrop — a behavioural guardrail, not
 // advice. Facts are static, dated and attributed; treat as informational.
 
+import { normalizeDate } from "@/lib/domain/trading-day";
+
 export interface SebiFacts {
   period: string;
   lossMakingPct: number; // % of individual F&O traders with net losses
@@ -111,5 +113,109 @@ export function computeFnoReality(
         `Your F&O book is net positive — the outcome SEBI found for the minority (~${r2(100 - facts.lossMakingPct)}%) of individual traders in ${facts.period}.`
       : `Your F&O book is net negative — the outcome SEBI found for ~${facts.lossMakingPct}% of individual traders in ${facts.period}.`,
     facts,
+  };
+}
+
+// ── FE-06 regulator cohort mirror (v4.9.0 W2) ──────────────────────────────────
+//
+// BINARY PLACEMENT ONLY (owner A9/A10): which of SEBI's two groups — net
+// loss-making, or not — one FY's F&O result after charges falls in. Never a
+// percentile, never a rank inside the group: SEBI publishes the share, not a
+// distribution, and a position inside it would be an invented denominator
+// (invariant 6). "Net loss-making" is SEBI's own definition: net < 0 after
+// costs; a break-even year is not a loss.
+//
+// SCOPE: SEBI counts a PERSON across every broker; the journal sees accounts.
+// The mirror reads ONE account (the selection) and says so; All accounts over
+// ONE tax person reads that person's books; All accounts over more than one
+// person has no single figure — "—, pick an account".
+
+/** "2025-26" — the label `currentFy` / the tax pages use, for an ISO day. Null on an unreadable day. */
+export function fyOfIso(date: string | null, fyStartMonth = 4): string | null {
+  // A 4.2.x-era DD-MM-YYYY day is a day too (the tax reader's `normalizeDate`).
+  const iso = normalizeDate(date);
+  const m = iso ? /^(\d{4})-(\d{2})-\d{2}/.exec(iso) : null;
+  if (!m) return null;
+  const y = Number(m[1]);
+  const start = Number(m[2]) >= fyStartMonth ? y : y - 1;
+  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
+}
+
+/** SEBI's "FY2026" as the tax pages' label "2025-26"; null when the period is not FYyyyy. */
+export function studyFyLabel(facts: SebiFacts = SEBI_FNO_FACTS): string | null {
+  const m = /^FY(\d{4})$/.exec(facts.period);
+  if (!m) return null;
+  const end = Number(m[1]);
+  return `${end - 1}-${String(end % 100).padStart(2, "0")}`;
+}
+
+export interface CohortTrade extends FnoTradeInput {
+  /** The ISO day the row is filed under for tax (`fyDateOf`), or null. */
+  fyDate: string | null;
+}
+
+export interface CohortYear {
+  fy: string;
+  fnoNet: number;
+  closedFno: number;
+}
+
+/** Closed F&O net after charges per FY. Undated closed rows are counted, never placed in a year. Pure. */
+export function fnoNetByFy(trades: readonly CohortTrade[], fyStartMonth = 4): { years: CohortYear[]; undated: number } {
+  const map = new Map<string, CohortYear>();
+  let undated = 0;
+  for (const t of trades) {
+    if (t.isOpen || !isFnoSegment(t.segment)) continue;
+    const fy = fyOfIso(t.fyDate, fyStartMonth);
+    if (!fy) { undated++; continue; }
+    const y = map.get(fy) ?? { fy, fnoNet: 0, closedFno: 0 };
+    y.fnoNet = r2(y.fnoNet + t.netPnl);
+    y.closedFno++;
+    map.set(fy, y);
+  }
+  return { years: [...map.values()].sort((a, b) => (a.fy < b.fy ? 1 : a.fy > b.fy ? -1 : 0)), undated };
+}
+
+/** The study's own FY when the book has F&O rows in it, else the newest FY that has some. */
+export function pickCohortYear(years: readonly CohortYear[], facts: SebiFacts = SEBI_FNO_FACTS): CohortYear | null {
+  const study = studyFyLabel(facts);
+  return years.find((y) => y.fy === study) ?? years[0] ?? null;
+}
+
+export type CohortScope =
+  | { kind: "account" }
+  | { kind: "person-all-accounts" }
+  | { kind: "many-persons" };
+
+export type CohortMirror =
+  | { kind: "placed"; fy: string; fnoNet: number; closedFno: number; side: "loss-making" | "not-loss-making"; groupPct: number; line: string; scopeLine: string }
+  | { kind: "pick-account"; line: string }
+  | { kind: "no-fno"; line: string };
+
+export const COHORT_COPY = {
+  scopeAccount: "This account only; SEBI counts a person across all their brokers.",
+  scopePerson: "Every account of this tax person; SEBI counts a person across all their brokers, some of which may not be here.",
+  pickAccount: "—, pick an account: SEBI counts one person, and this view holds more than one.",
+  noFno: "No closed F&O trade in any year yet, so there is nothing to place beside SEBI's study.",
+} as const;
+
+/** Binary placement of one FY's F&O net after charges beside SEBI's loss-making share. Pure. */
+export function cohortMirror(year: CohortYear | null, scope: CohortScope, facts: SebiFacts = SEBI_FNO_FACTS): CohortMirror {
+  if (scope.kind === "many-persons") return { kind: "pick-account", line: COHORT_COPY.pickAccount };
+  if (!year || year.closedFno === 0) return { kind: "no-fno", line: COHORT_COPY.noFno };
+  const loss = year.fnoNet < 0;
+  const groupPct = loss ? facts.lossMakingPct : r2(100 - facts.lossMakingPct);
+  const line = loss
+    ? `FY ${year.fy}: a net loss after charges on F&O — the group SEBI found ${groupPct}% of individual F&O traders in, in ${facts.period}.`
+    : `FY ${year.fy}: not a net loss after charges on F&O — the group SEBI found ${groupPct}% of individual F&O traders in, in ${facts.period}.`;
+  return {
+    kind: "placed",
+    fy: year.fy,
+    fnoNet: year.fnoNet,
+    closedFno: year.closedFno,
+    side: loss ? "loss-making" : "not-loss-making",
+    groupPct,
+    line,
+    scopeLine: scope.kind === "account" ? COHORT_COPY.scopeAccount : COHORT_COPY.scopePerson,
   };
 }

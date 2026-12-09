@@ -15,7 +15,11 @@ import {
   parseMarker,
   type GettingStartedServerFacts,
 } from "@/lib/domain/getting-started";
-import { addBackLine, FIRST_READ_COPY } from "@/lib/domain/first-read";
+import {
+  addBackLine, behaviourScopeLine, needsTradesLine, FIRST_READ_BEHAVIOUR_COPY, FIRST_READ_COPY,
+  type BehaviourScope, type FirstReadBehaviour,
+} from "@/lib/domain/first-read";
+import { GradeBadge } from "@/components/edge-clinic/clinic-copy";
 import type { FirstReadView } from "@/lib/queries/first-read";
 
 /**
@@ -114,6 +118,7 @@ export function FirstReadCard({ view }: { view: Exclude<FirstReadView, { kind: "
             </ul>
           )}
           {addBackLine(view.read, inr) && <p className="mt-2 text-xs text-muted-foreground">{addBackLine(view.read, inr)}</p>}
+          {view.behaviour && <FirstReadBehaviourLine behaviour={view.behaviour} scope={view.behaviourScope} />}
           <p className="mt-2 text-xs text-muted-foreground">
             {FIRST_READ_COPY.footer}{" "}
             <Link href="/reports/tax" className="text-accent underline-offset-2 hover:underline">{FIRST_READ_COPY.taxLink}</Link>
@@ -121,6 +126,36 @@ export function FirstReadCard({ view }: { view: Exclude<FirstReadView, { kind: "
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * v4.9.0 W2 UX-02 — the First read's ONE behaviour sentence (Pro; absent from
+ * the free payload). The Clinic's own graded reading, rendered as given with
+ * its grade badge as the evidence chip; the scope line names the VIEW it read.
+ */
+export function FirstReadBehaviourLine({ behaviour, scope }: { behaviour: FirstReadBehaviour; scope: BehaviourScope }) {
+  return (
+    <div className="mt-3 border-t border-border/60 pt-2 text-sm" data-testid="first-read-behaviour">
+      {behaviour.kind === "finding" ? (
+        <p className="flex flex-wrap items-center gap-2">
+          <GradeBadge grade={behaviour.grade} />
+          <span>{behaviour.headline}</span>
+        </p>
+      ) : behaviour.kind === "needs-trades" ? (
+        <p className="flex flex-wrap items-center gap-2">
+          <GradeBadge grade={behaviour.grade} />
+          <span>{needsTradesLine(behaviour.tradesStillNeeded)}</span>
+        </p>
+      ) : (
+        <p className="text-muted-foreground">{FIRST_READ_BEHAVIOUR_COPY.notComputed}</p>
+      )}
+      <p className="mt-1 text-xs text-muted-foreground">
+        {behaviour.kind === "finding" && <>{behaviour.provenanceLine} · </>}
+        {behaviourScopeLine(scope)}{" "}
+        <Link href="/reports/edge-clinic" className="text-accent underline-offset-2 hover:underline">{FIRST_READ_BEHAVIOUR_COPY.clinicLink}</Link>
+      </p>
+    </div>
   );
 }
 

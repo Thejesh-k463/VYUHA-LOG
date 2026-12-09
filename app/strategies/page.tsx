@@ -8,6 +8,8 @@ import { StrategiesTabs } from "@/components/strategies/strategies-tabs";
 import { SignalBook } from "@/components/strategies/signal-book";
 import { getSignalTrades } from "@/lib/queries/signals";
 import { withholdSignalAnalytics } from "@/lib/analytics/signal-book";
+import { shortfallExcludedLine, shortfallLedger, shortfallLine } from "@/lib/analytics/shortfall";
+import { inr } from "@/lib/format";
 import { STRATEGY_COPY, withholdForFree, withoutPayoff, type PickerRow } from "@/components/strategies/strategy-copy";
 import { getOpenOptionPositions, getOpenUnderlyingPositions } from "@/lib/queries/trades";
 import { bundledIsinBySymbol, bundledSymbolByIsin } from "@/lib/import/isin-symbol";
@@ -271,6 +273,10 @@ export default function StrategiesPage() {
   // lock to find in the RSC flight stream.
   const signalRows = getSignalTrades();
   const signalAnalytics = withholdSignalAnalytics(signalRows, pro);
+  // v4.9.0 W2 FE-09 — the shortfall ledger: fill vs the signal's own level,
+  // beside the STORED fee line. Derived analytics, so Pro like the three blocks
+  // above — null (and absent from the payload) on a free build.
+  const shortfall = pro ? shortfallLedger(signalRows) : null;
 
   return (
     <>
@@ -284,7 +290,23 @@ export default function StrategiesPage() {
         }
       />
       <div className="space-y-5 p-6">
-        <StrategiesTabs signalBook={<SignalBook rows={signalRows} analytics={signalAnalytics} />}>
+        <StrategiesTabs
+          signalBook={
+            <div className="space-y-3">
+              {shortfall && (
+                <p className="rounded-md border border-border bg-card-hover/30 p-3 text-xs" data-testid="signal-shortfall">
+                  {shortfallLine(shortfall, (n) => inr(n, { decimals: 0 }))}
+                  {shortfall.noLevel + shortfall.noFees > 0 && (
+                    <span className="text-muted-foreground">
+                      {" "}{shortfallExcludedLine(shortfall)}
+                    </span>
+                  )}
+                </p>
+              )}
+              <SignalBook rows={signalRows} analytics={signalAnalytics} />
+            </div>
+          }
+        >
           {/* The catalogue panel, as CHILDREN: ten test files walk this page's
               rendered tree through `props.children` to reach the `groups` and
               `charts` the client is handed. */}

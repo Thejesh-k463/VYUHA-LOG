@@ -114,6 +114,14 @@ export interface TrashEnvelope {
    */
   ipoRefs?: { ipoId: number; tradeId: number }[];
   /**
+   * v4.9.0 W2 (FE-01): trade tickets whose `matched_trade_id` pointed at a
+   * deleted trade. The ticket is KEPT (the user's own plan) and only the link is
+   * cleared; restore re-links it where the trade came back, the ticket still
+   * exists unlinked, and no other ticket has taken that trade (one-to-one).
+   * Optional — envelopes written before v4.9.0 carry none.
+   */
+  ticketRefs?: { ticketId: number; tradeId: number; source?: "auto" | "manual" | null; matchedAt?: string | null }[];
+  /**
    * v4: `broker_reference` rows DESTROYED by the delete, exactly as
    * `db.select()` returned them — the figures the BROKER stated about the rows
    * that went. Unlike `accountRows`, this list is restored on EVERY kind of
@@ -180,6 +188,12 @@ export interface TrashEnvelope {
      * written before v4.7.0 carries none.
      */
     clinicExperiments?: Record<string, unknown>[];
+    /**
+     * v4.9.0 W2 (FE-01): the account's trade tickets (`trade_tickets`), carried by
+     * an account purge so a restore brings the user's plans back. A ticket whose
+     * linked trade did not come back lands UNLINKED. Optional: older envelopes carry none.
+     */
+    tradeTickets?: Record<string, unknown>[];
   };
   /**
    * v2, merge only: how much of the source's `pnlRolledIn` marker was carried

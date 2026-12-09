@@ -93,8 +93,15 @@ export const getSpotMarkEntries = cache((): Map<string, { price: number; asOf: s
  * `instrumentType` is not `"equity"` reads a mark stored under its OWN
  * tradingsymbol, then its recorded close, then its average price — never the
  * underlying's. Equities are unchanged (symbol, then tradingsymbol).
+ *
+ * v4.9.0 W2 FE-02: a derivative's FIRST rung is now NSE's own close for its
+ * contract, from the opt-in F&O bhavcopy (`fo_contract_marks`, read by
+ * `getContractMarkMap()` in lib/queries/fo-marks.ts) — so "not stored in this
+ * version" became false; a TYPED derivative mark is still refused, for the
+ * reason above.
  */
-export const DERIVATIVE_MARK_MESSAGE = "Marks for options and futures are not stored in this version.";
+export const DERIVATIVE_MARK_MESSAGE =
+  "A typed mark for an option or future is not stored; the F&O bhavcopy (Settings) stores NSE's close.";
 export function isDerivativeInstrument(t: { instrumentType: string }): boolean {
   return t.instrumentType !== "equity";
 }

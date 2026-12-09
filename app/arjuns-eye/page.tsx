@@ -6,6 +6,8 @@ import { KpiCard } from "@/components/kpi-card";
 import { ProGate } from "@/components/system/pro-gate";
 import { ExportButtons } from "@/components/ui/export-button";
 import { getArjunTrades } from "@/lib/queries/trades";
+import { getAccounts } from "@/lib/queries/accounts";
+import { sequenceKeyFor } from "@/lib/analytics/behaviour-events";
 import { getTradeStopEditEntries } from "@/lib/queries/stop-edits";
 import { getBarsMap } from "@/lib/queries/price-history";
 import { getAliasMap } from "@/lib/queries/aliases";
@@ -51,6 +53,11 @@ import { ArjunClinicCard } from "@/components/edge-clinic/arjun-clinic-card";
 export const dynamic = "force-dynamic";
 
 const pnl = (v: number) => (v > 0 ? "text-profit" : v < 0 ? "text-loss" : "text-muted-foreground");
+/** A same-day hold: "35m" / "5h 40m". */
+const fmtHoldMinutes = (min: number) => {
+  const m = Math.round(min);
+  return m < 60 ? `${m}m` : m % 60 === 0 ? `${m / 60}h` : `${Math.floor(m / 60)}h ${m % 60}m`;
+};
 
 /** A horizontal bar whose width is relative to the biggest absolute value in
  *  the set, so small differences stay visible instead of collapsing. */
@@ -95,6 +102,8 @@ function EdgeBar({ rows, empty }: { rows: Bucket[]; empty: string }) {
 
 export default function ArjunsEyePage() {
   const trades = getArjunTrades();
+  // FE-12: "after a loss" is ordered within one tax person's book (All view).
+  const seqKey = sequenceKeyFor(getAccounts());
 
   const rows: CockpitTrade[] = trades.map((t) => ({
     id: t.id,
@@ -111,6 +120,11 @@ export default function ArjunsEyePage() {
     exitTime: t.exitTime,
     isOpen: t.isOpen,
     rMultiple: t.rMultiple,
+    buyQty: t.buyQty,
+    sellQty: t.sellQty,
+    side: t.side,
+    importNotes: t.importNotes,
+    sequenceKey: seqKey(t.accountId),
   }));
   const chargesById = Object.fromEntries(trades.map((t) => [t.id, t.chargesTotal]));
 
@@ -273,7 +287,8 @@ export default function ArjunsEyePage() {
     { key: "winRate" as const, label: "Win rate %" },
     { key: "charges" as const, label: "Charges" },
     { key: "chargeDragPct" as const, label: "Charge drag %" },
-    { key: "avgDaysHeld" as const, label: "Avg days" },
+    { key: "avgDaysHeld" as const, label: "Avg days (overnight+)" },
+    { key: "avgIntradayMinutes" as const, label: "Avg same-day minutes" },
   ];
 
   const cockpitTab = (
@@ -368,6 +383,7 @@ export default function ArjunsEyePage() {
               <ReportTh align="right">Charges</ReportTh>
               <ReportTh align="right">Charge drag</ReportTh>
               <ReportTh align="right">Avg days</ReportTh>
+              <ReportTh align="right">Avg same-day</ReportTh>
             </ReportThead>
             <tbody>
               {segments.map((s) => (
@@ -383,6 +399,7 @@ export default function ArjunsEyePage() {
                   <ReportTd align="right" className="text-warning">{inr(s.charges, { decimals: 0 })}</ReportTd>
                   <ReportTd align="right" muted>{s.chargeDragPct == null ? "—" : `${s.chargeDragPct}%`}</ReportTd>
                   <ReportTd align="right" muted>{s.avgDaysHeld == null ? "—" : num(s.avgDaysHeld, 1)}</ReportTd>
+                  <ReportTd align="right" muted>{s.avgIntradayMinutes == null ? "—" : fmtHoldMinutes(s.avgIntradayMinutes)}</ReportTd>
                 </ReportTr>
               ))}
             </tbody>
@@ -395,6 +412,20 @@ export default function ArjunsEyePage() {
         <Card>
           <CardHeader><CardTitle>Do you cut winners and hold losers?</CardTitle></CardHeader>
           <CardContent className="space-y-3">
+            {/* FE-12 (audit 42 U4): same-day holds in minutes and multi-day holds in
+                days are two figures, never pooled — an intraday book read "1d / 1d / 1×". */}
+            <p className="text-[0.6875rem] font-medium text-muted-foreground">Same-day trades (minutes)</p>
+            <div className="grid grid-cols-3 gap-3">
+              <KpiCard label="Avg win held" value={holding.intraday.avgWinMinutes == null ? "—" : fmtHoldMinutes(holding.intraday.avgWinMinutes)} sub={`${holding.intraday.winners} winners`} />
+              <KpiCard label="Avg loss held" value={holding.intraday.avgLossMinutes == null ? "—" : fmtHoldMinutes(holding.intraday.avgLossMinutes)} sub={`${holding.intraday.losers} losers`} />
+              <KpiCard
+                label="Ratio"
+                value={holding.intraday.ratio == null ? "—" : `${holding.intraday.ratio}×`}
+                valueClassName={holding.intraday.ratio == null ? "" : holding.intraday.ratio > 1.5 ? "text-loss" : holding.intraday.ratio < 0.8 ? "text-profit" : ""}
+                sub="loss ÷ win hold"
+              />
+            </div>
+            <p className="text-[0.6875rem] font-medium text-muted-foreground">Held overnight or longer (days)</p>
             <div className="grid grid-cols-3 gap-3">
               <KpiCard label="Avg win held" value={holding.avgWinDays == null ? "—" : `${holding.avgWinDays}d`} sub={`${holding.winners} winners`} />
               <KpiCard label="Avg loss held" value={holding.avgLossDays == null ? "—" : `${holding.avgLossDays}d`} sub={`${holding.losers} losers`} />
@@ -406,9 +437,11 @@ export default function ArjunsEyePage() {
               />
             </div>
             <p className="text-[0.6875rem] text-muted-foreground">
-              {holding.insufficient
-                ? `Needs ${MIN_SAMPLE}+ winners and losers before this means anything.`
+              {holding.insufficient && holding.intraday.insufficient
+                ? `Needs ${MIN_SAMPLE}+ winners and losers in one group before this means anything.`
                 : "Above 1.0 means losers are given more room than winners — the most common structural leak in retail trading."}
+              {holding.untimedSameDay > 0 &&
+                ` ${holding.untimedSameDay} same-day trade${holding.untimedSameDay === 1 ? "" : "s"} without entry and exit times ${holding.untimedSameDay === 1 ? "is" : "are"} left out: the hold cannot be known.`}
             </p>
           </CardContent>
         </Card>
@@ -435,6 +468,11 @@ export default function ArjunsEyePage() {
               <span>Longest loss streak <b className="text-loss">{tilt.longestLossStreak}</b></span>
               <span>Same-day re-entries after a loss <b className={tilt.sameDayReentryAfterLoss > 0 ? "text-warning" : ""}>{tilt.sameDayReentryAfterLoss}</b></span>
             </div>
+            <p className="text-[0.6875rem] text-muted-foreground">
+              &ldquo;After&rdquo; means the last trade that had already closed when this one was entered.
+              {tilt.unordered > 0 &&
+                ` ${tilt.unordered} trade${tilt.unordered === 1 ? "" : "s"} entered on a day another closed, without the times to order them, ${tilt.unordered === 1 ? "is" : "are"} left out rather than guessed.`}
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -447,6 +485,11 @@ export default function ArjunsEyePage() {
             <p className="text-sm text-muted-foreground">
               Needs {MIN_SAMPLE * 2}+ closed trades before position size can be split into
               meaningful quartiles.
+            </p>
+          ) : sizing.sizesFlat ? (
+            <p className="text-sm text-muted-foreground">
+              Your position sizes (the value of the opening leg) barely differ, so there are no
+              size quartiles to compare.
             </p>
           ) : (
             <>

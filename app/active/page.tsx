@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { TrackerClient } from "@/components/trackers/tracker-client";
 import { getTrackerTrades } from "@/lib/queries/trades";
 import { getMtmMap } from "@/lib/queries/mtm";
+import { getContractMarkMap } from "@/lib/queries/fo-marks";
 import { getBucketCapital } from "@/lib/queries/bucket-capital";
 import { deriveOpenPositions } from "@/lib/analytics/positions";
 
@@ -19,7 +20,7 @@ export default function ActiveTrackerPage() {
   // here showed one account's capital base beside another account's positions.
   const activeCapital = getBucketCapital().activeCapital;
 
-  const positions = deriveOpenPositions(trades, mtm, today).filter((p) => p.bucket === "active");
+  const positions = deriveOpenPositions(trades, mtm, today, getContractMarkMap(trades)).filter((p) => p.bucket === "active");
   const closedAll = trades.filter((t) => !t.isOpen && t.bucket === "active");
   const closed = closedAll
     .slice(0, 60)

@@ -5,6 +5,9 @@
 // Note: this is "return on capital" using the configured starting capital as the
 // base; a true money-weighted return (XIRR) needs the cash ledger (roadmap P0.2).
 
+import * as S from "@/lib/analytics/edge-clinic-stats";
+import { MIN_TRL_DISPLAY_CAP, MOMENTS_MIN_N } from "@/lib/analytics/edge-clinic";
+
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const r4 = (n: number) => Math.round(n * 10000) / 10000;
 
@@ -244,4 +247,58 @@ export function monthlyReturns(series: ReturnPoint[]): MonthlyReturn[] {
       const [y, m] = ym.split("-").map(Number);
       return { ym, year: y, month: m, net: r2(v.net), retPct: r2((v.growth - 1) * 100) };
     });
+}
+
+// ── FE-10 PSR + MinTRL on the daily Sharpe (v4.9.0 W2) ──────────────────────────
+//
+// The Clinic's PSR / MinTRL (lib/analytics/edge-clinic-stats.ts) take a PER-OBSERVATION
+// Sharpe and the population moments of the SAME series. Handing them the ANNUALISED
+// Sharpe above prints a PSR of ~1.00 for almost anything, so this helper runs them on
+// the daily EXCESS series computePerformance divides (ret − rf/basis), with sr = mean/sd
+// per day and n = days. It IMPORTS the Clinic's functions — there is no second psr
+// (tests/performance-psr.test.ts scans for one) and no Clinic file is edited (the golden
+// hash in tests/edge-clinic-db.test.ts).
+
+/** Under this many daily returns there is no PSR (the Clinic's MOMENTS_MIN_N, CLT > 30). */
+export const PSR_MIN_DAYS = MOMENTS_MIN_N;
+
+export interface DailySharpeEvidence {
+  /** Daily returns the figures rest on. */
+  n: number;
+  /** Per-day Sharpe of the excess series (population sd, the Clinic's moments). */
+  srDaily: number;
+  /** P(true daily Sharpe > 0); null when the variance term is not positive. */
+  psr: number | null;
+  /** Sessions needed for 95 % confidence the daily Sharpe is above 0; null when none is measured above 0. */
+  minTrlSessions: number | null;
+}
+
+/** The daily excess-return series computePerformance's Sharpe divides. */
+export function dailyExcessReturns(series: readonly ReturnPoint[], riskFreeAnnual: number, tradingDaysPerYear: number): number[] {
+  const rfDaily = riskFreeAnnual / tradingDaysPerYear;
+  return series.map((s) => s.ret - rfDaily);
+}
+
+/** PSR (vs 0) and MinTRL in sessions on the daily excess series; null under PSR_MIN_DAYS or a flat series. */
+export function dailySharpeEvidence(excess: readonly number[]): DailySharpeEvidence | null {
+  if (excess.length < PSR_MIN_DAYS) return null;
+  const mo = S.populationMoments(excess);
+  if (!mo) return null;
+  const sr = mo.mean / mo.sd;
+  const mt = S.minTrl(sr, 0, mo.g3, mo.g4);
+  return { n: mo.n, srDaily: sr, psr: S.psr(sr, 0, mo.n, mo.g3, mo.g4), minTrlSessions: mt == null ? null : Math.ceil(mt) };
+}
+
+/** The copy line under the Sharpe card. */
+export function psrLine(e: DailySharpeEvidence | null, days: number): string {
+  if (!e) return `PSR needs ${PSR_MIN_DAYS} daily returns; this window has ${days}`;
+  const p = e.psr == null ? "—" : `${Math.round(e.psr * 100)}%`;
+  // The Clinic's display cap: past it the figure says "far away", not a count to plan around.
+  const mt =
+    e.minTrlSessions == null
+      ? "no daily Sharpe above 0 measured yet"
+      : e.minTrlSessions > MIN_TRL_DISPLAY_CAP
+        ? `MinTRL over ${MIN_TRL_DISPLAY_CAP} sessions`
+        : `MinTRL ${e.minTrlSessions} sessions`;
+  return `${p} chance the true daily Sharpe is above 0, on ${e.n} daily returns · ${mt}`;
 }

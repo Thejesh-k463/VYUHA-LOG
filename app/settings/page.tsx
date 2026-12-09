@@ -23,6 +23,8 @@ import { db } from "@/lib/db";
 import { chargeConfig, riskConfig } from "@/lib/db/schema";
 import { getRiskFree, getSettings } from "@/lib/queries/settings";
 import { RiskFreeCard } from "@/components/settings/risk-free-card";
+import { NseDataCard } from "@/components/settings/nse-data-card";
+import { isNseDataAckCurrent } from "@/lib/domain/nse-data-disclosure";
 import { getCapitalSummary, getCapitalHistory, getBucketCapital } from "@/lib/queries/capital";
 import { getGoalView } from "@/lib/queries/goals";
 import { GoalCard } from "@/components/settings/goal-card";
@@ -120,6 +122,7 @@ export default function SettingsPage() {
             <div className="space-y-6">
               <RiskEditor rows={riskRows} />
               <RiskFreeCard ppm={riskFree.ppm} asOf={riskFree.asOf} label={riskFree.label} />
+              {settings ? <NseDataCard foMarksEnabled={settings.foMarksEnabled} foBanEnabled={settings.foBanEnabled} ackCurrent={isNseDataAckCurrent(settings.nseDataAckVersion)} lastFoMarksDate={settings.lastFoMarksDate} lastFoBanDate={settings.lastFoBanDate} /> : null}
             </div>
           </Section>
           <Section id="settings-charge-rates"><ChargeEditor rows={chargeRows} /></Section>

@@ -3,24 +3,22 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { KpiCard } from "@/components/kpi-card";
 import { ExportButtons } from "@/components/ui/export-button";
-import { getItrPageInputs } from "@/lib/queries/tax-itr";
+import { getItrModel } from "@/lib/queries/tax-itr";
 import { needsPersonChoice, resolveTaxScope, taxScopeHeader } from "@/lib/queries/tax-scope";
 import { TaxPersonLine, TaxPersonPicker } from "@/components/reports/tax-person-scope";
-import { getSettings } from "@/lib/queries/settings";
 import { ProGate } from "@/components/system/pro-gate";
-import { BROKER_TURNOVER_BASIS, TURNOVER_BASIS, itrPackByFy } from "@/lib/analytics/itr";
+import { BROKER_TURNOVER_BASIS, TURNOVER_BASIS } from "@/lib/analytics/itr";
 import { section } from "@/lib/analytics/statute";
-import { itrScheduleByFy, scheduleExportRows, taxesPaidByFy, taxesPaidExportRows } from "@/lib/analytics/itr-schedule";
-import { getChallans } from "@/lib/queries/challans";
-import { aggregateTradesByFy, computeTaxTimeline, MTF_NOT_DEDUCTED_NOTE, type CarryForwardLot } from "@/lib/analytics/capital-gains";
-import { currentFy as deriveCurrentFy } from "@/lib/analytics/tax";
-import { getBfLossRows, toSeedLots } from "@/lib/queries/bf-losses";
+import { scheduleExportRows } from "@/lib/analytics/itr-schedule";
+import { MTF_NOT_DEDUCTED_NOTE } from "@/lib/analytics/capital-gains";
 import { inr } from "@/lib/format";
 import { AlertTriangle, Info, FileSpreadsheet, Receipt } from "lucide-react";
 import { ReportTable, ReportThead, ReportTh, ReportTr, ReportTd } from "@/components/ui/report-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
+import { CaPacketPanel } from "@/components/reports/itr-export";
+import { caPacketListItems } from "@/lib/queries/ca-packet";
 
 export const dynamic = "force-dynamic";
 
@@ -61,8 +59,6 @@ export default async function ItrPackPage({
   // item 14). Every read below now takes this scope, and the All-accounts
   // view with more than one person shows a picker and no figure.
   const scope = resolveTaxScope(person);
-  const settings = getSettings();
-  const fyStartMonth = settings?.fyStartMonth ?? 4;
 
   if (needsPersonChoice(scope)) {
     return (
@@ -86,62 +82,10 @@ export default async function ItrPackPage({
   // The asset class and the FMV total are resolved ONCE, inside the pure
   // `itrPageInputs` (lib/analytics/itr.ts); tests/seams-v47-c0.test.ts renders
   // this page against the tax pack, and tests/itr-page-fmv.test.ts pins the FMV.
-  const inputs = getItrPageInputs(person);
-  const packs = itrPackByFy(inputs.pack, fyStartMonth);
-
-  // Carry-forward comes from the SAME set-off engine the Tax Summary uses, so
-  // Schedule CFL cannot drift from the figures on that page. The undated-row
-  // fallback FY is TODAY's, exactly as /reports/tax passes it (and as
-  // itrPackByFy defaults): the newest pack's FY equalled it only by coincidence.
-  const currentFy = deriveCurrentFy(fyStartMonth);
-  const byFy = aggregateTradesByFy(inputs.capitalGains, fyStartMonth, currentFy);
-  // Pre-journal b/f losses seed here too — same seed AND same SeedGuard as
-  // the Tax Summary (a lot whose FY the journal covers is excluded on both
-  // surfaces by construction), so Schedule CFL cannot drift from it.
-  const timeline = computeTaxTimeline(
-    byFy,
-    toSeedLots(getBfLossRows(scope.accountIds), { journalledFys: new Set(byFy.map((f) => f.fy)), currentFy: deriveCurrentFy(fyStartMonth) }),
-  );
-  // v4.9.0 D2 — a carry-out that depends on a set-off choice is null: Schedule
-  // CFL prints it blank, never the default order's lots.
-  const carryForwardByFy = new Map<string, CarryForwardLot[] | null>(
-    timeline.map((r) => [r.fy, r.carryForwardBlankReason == null ? r.newCarryForward : null]),
-  );
-
-  const schedules = itrScheduleByFy(
-    inputs.schedule,
-    fyStartMonth,
-    currentFy,
-    carryForwardByFy,
-  );
-
-  // ── Taxes paid (advance tax) — Schedule IT, from the challan ledger ───────
-  // Account-scoped by getChallans (aggregate reads every account). Every FY the
-  // pack covers gets a block even with no challan, because an FY silently
-  // omitted here reads as an FY with no tax due — and a blank is not a nil
-  // payment (invariant 6, enforced in taxesPaidByFy).
-  const taxesPaid = taxesPaidByFy(
-    getChallans(undefined, scope.accountIds).map((c) => ({
-      fy: c.fy, paidOn: c.paidOn, amount: c.amount,
-      bsrCode: c.bsrCode, challanSerial: c.challanSerial, note: c.note,
-    })),
-    packs.map((p) => p.fy),
-  );
-  const challanExportRows = taxesPaidExportRows(taxesPaid);
-
-  const exportRows = packs.flatMap((p) => [
-    { fy: p.fy, head: "Speculative business (intraday equity)", trades: p.speculative.trades, net: p.speculative.net, turnover: p.speculative.turnover, turnoverBroker: p.speculative.turnoverBroker, charges: p.speculative.charges },
-    { fy: p.fy, head: "Non-speculative business (F&O)", trades: p.nonSpeculative.trades, net: p.nonSpeculative.net, turnover: p.nonSpeculative.turnover, turnoverBroker: p.nonSpeculative.turnoverBroker, charges: p.nonSpeculative.charges },
-    // v4.5.0 — one row per HEAD, not one "STCG" row that merged a concessional
-    // 111A gain with a slab-rate one and an s.50AA-deemed one.
-    { fy: p.fy, head: "Capital gains — STCG (s.111A)", trades: p.capitalGains.trades, net: p.capitalGains.stcg111A, turnover: 0, turnoverBroker: 0, charges: p.capitalGains.charges },
-    { fy: p.fy, head: "Capital gains — STCG at slab / s.50AA deemed", trades: 0, net: p.capitalGains.stcgOther, turnover: 0, turnoverBroker: 0, charges: 0 },
-    { fy: p.fy, head: "Capital gains — LTCG (s.112A)", trades: 0, net: p.capitalGains.ltcg112A, turnover: 0, turnoverBroker: 0, charges: 0 },
-    { fy: p.fy, head: "Capital gains — LTCG (s.112, non-equity unit)", trades: 0, net: p.capitalGains.ltcg112, turnover: 0, turnoverBroker: 0, charges: 0 },
-    { fy: p.fy, head: "Capital gains — head undetermined", trades: 0, net: p.capitalGains.cgUndetermined, turnover: 0, turnoverBroker: 0, charges: 0 },
-    { fy: p.fy, head: "MTF interest + pledge charges NOT deducted", trades: 0, net: p.capitalGains.notDeductedMtf, turnover: 0, turnoverBroker: 0, charges: 0 },
-    { fy: p.fy, head: "STT added back in the capital-gains buckets", trades: 0, net: p.capitalGains.sttAddedBack, turnover: 0, turnoverBroker: 0, charges: 0 },
-  ]);
+  // v4.9.0 W2 B-TAX — the composition moved VERBATIM into `getItrModel`
+  // (lib/queries/tax-itr.ts), the ONE composer this page, the CA packet and the
+  // prefill fragments read. The names below are the ones this page always used.
+  const { packs, schedules, taxesPaid, challanExportRows, packExportRows: exportRows } = getItrModel(person);
 
   const pnl = (v: number) => (v > 0 ? "text-profit" : v < 0 ? "text-loss" : "text-muted-foreground");
 
@@ -295,6 +239,27 @@ export default async function ItrPackPage({
               </CardContent>
             </Card>
           ))
+        )}
+
+        {/* v4.9.0 W2 B-TAX (TX-13/14) — the CA packet: every cell from getItrModel's
+            figures, recorded as hashes only; "changed since" recomputes. Ships only
+            after the owner's legal read (TX-19) — release gating is the owner's. */}
+        {packs.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <FileSpreadsheet className="size-4" /> CA packet
+              </CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground">
+                One workbook per FY for your CA: the heads, the schedules, the set-off, taxes paid, every sale and the broker
+                statements per account — plus the ITR-3 schedule fragments the journal can state (the rest are listed with
+                the reason). Informational; not a filed return.
+              </p>
+            </CardHeader>
+            <CardContent>
+              <CaPacketPanel person={scope.personKey} fys={packs.map((p) => p.fy)} packets={caPacketListItems(scope.personKey)} />
+            </CardContent>
+          </Card>
         )}
 
         {packs.length > 0 && (

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toLensRow, type LensRow } from "@/lib/domain/lens-edge";
 import { computeKpis, type AnalyticsTrade } from "@/lib/analytics/metrics";
+import { kpiEvidence } from "@/lib/analytics/evidence";
 
 /**
  * The Lenses hybrid gate is a statement about the WIRE, not about CSS: when
@@ -119,5 +120,24 @@ describe("the Infinity trap", () => {
     expect(row.edge!.profitFactor).toBeNull(); // normalised, not Infinity
     const roundTripped = JSON.parse(JSON.stringify(row)) as LensRow;
     expect(roundTripped).toEqual(row);
+  });
+});
+
+describe("FE-07 evidence chips ride INSIDE the Pro edge (v4.9.0 W2)", () => {
+  const days = Array.from({ length: 12 }, (_, i) => `2026-07-${String(i + 1).padStart(2, "0")}`);
+  const rows = days.flatMap((d, i) => [trade({ buyDate: d, sellDate: d, netPnl: i % 3 ? 400 : -300 }), trade({ buyDate: d, sellDate: d, netPnl: i % 4 ? 250 : -150 })]);
+  const evidence = kpiEvidence(rows);
+
+  it("pro: the wire carries the chips; free: no interval even when a caller computed one", () => {
+    const pro = JSON.stringify(toLensRow(kpisOf(rows), true, { evidence }));
+    expect(pro).toContain("\"evidence\"");
+    expect(pro).toContain("\"clusters\":12");
+    const free = JSON.stringify(toLensRow(kpisOf(rows), false, { evidence }));
+    expect(free).not.toContain("evidence");
+    expect(free).not.toContain("clusters");
+  });
+
+  it("absent when the caller computed none — the pro key pin above is unchanged", () => {
+    expect(toLensRow(kpisOf(rows), true).edge).not.toHaveProperty("evidence");
   });
 });

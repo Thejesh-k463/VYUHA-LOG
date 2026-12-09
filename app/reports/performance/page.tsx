@@ -8,8 +8,10 @@ import { EquityCurve, UnderwaterCurve } from "@/components/dashboard/charts";
 import { monteCarloEquity } from "@/lib/analytics/monte-carlo";
 import { storedMarkFor } from "@/lib/analytics/positions";
 import { getPerformanceTrades } from "@/lib/queries/trades";
+import { sideOf } from "@/lib/domain/side";
 import { getRiskFree, getSettings } from "@/lib/queries/settings";
 import { getMtmMap } from "@/lib/queries/mtm";
+import { getContractMarkMap } from "@/lib/queries/fo-marks";
 import { getExternalCashFlows, getLedgerAggregates } from "@/lib/queries/ledger";
 import { getBucketCapital } from "@/lib/queries/capital";
 import { getGoalView, getAggregateGoalProgress } from "@/lib/queries/goals";
@@ -17,7 +19,7 @@ import { goalProgress, type GoalBucket } from "@/lib/analytics/goal";
 import { dailyPnl, equityCurve, computeKpis } from "@/lib/analytics/metrics";
 import { ShareCard } from "@/components/reports/share-card";
 import { extremeTrades, type ShareStats } from "@/lib/analytics/share-card";
-import { computePerformance, timeWeightedReturn, type CashFlowR } from "@/lib/analytics/performance";
+import { computePerformance, dailyExcessReturns, dailySharpeEvidence, psrLine, timeWeightedReturn, type CashFlowR } from "@/lib/analytics/performance";
 import { xirr, type CashFlow } from "@/lib/analytics/xirr";
 import { computeBenchmark, type ReturnByDate } from "@/lib/analytics/benchmark";
 import { getBenchmarkCloses, getBenchmarkMeta, DEFAULT_BENCHMARK } from "@/lib/queries/benchmark";
@@ -97,6 +99,10 @@ export default function PerformancePage() {
   // cancels) stay right, while every %-figure is garbage — which is exactly
   // why each one is gated on capitalKnown below.
   const p = computePerformance(daily, capital, riskFree.annual, basis.days);
+  // v4.9.0 W2 FE-10: PSR + MinTRL from the Clinic's own functions, on the SAME
+  // daily excess series the Sharpe divides (per-day Sharpe, n = days, n ≥ 30).
+  // Gated on capitalKnown like the Sharpe itself: returns on a ₹1 base are garbage.
+  const sharpePsr = capitalKnown ? psrLine(dailySharpeEvidence(dailyExcessReturns(p.series, riskFree.annual, basis.days)), p.series.length) : null;
   const curve = equityCurve(trades);
 
   /**
@@ -171,20 +177,29 @@ export default function PerformancePage() {
   const external = getExternalCashFlows();
   const { internalNetPaise: internalLedgerPaise, minDate: ledgerMinDate } = getLedgerAggregates();
   const mtm = getMtmMap();
+  // v4.9.0 W2 B-MKT: an open F&O row is priced from NSE's stored contract mark (when switched on) before any older rung.
+  const contractMarks = getContractMarkMap(trades);
   const closed = trades.filter((t) => !t.isOpen);
+  // v4.9.0 W2 fix lane D3: the open rows come from the /risk projection (same scope, same rows, cached), because
+  // pricing a SHORT needs `side` and `avgSellPrice`, which `getPerformanceTrades` does not carry. The rule is
+  // deriveOpenPositions' (lib/analytics/positions.ts): open qty |buy − sell| || the opening leg, entry = the
+  // opening side's average, P&L sign mirrored for a short — a sell-to-open option adds (avgSell − mark) × qty.
+  // Summed unrounded, then toPaise once, as before (a long-only book's figure is unchanged).
   const open = trades.filter((t) => t.isOpen);
   const realisedPaise = toPaise(closed.reduce((s, t) => s + t.netPnl, 0));
   const unrealisedPaise = toPaise(
     open.reduce((s, t) => {
-      const qty = Math.max(t.buyQty - t.sellQty, 0) || t.buyQty;
+      const isShort = sideOf(t) === "short";
+      const qty = Math.abs(t.buyQty - t.sellQty) || (isShort ? t.sellQty : t.buyQty);
+      const entry = isShort ? t.avgSellPrice : t.avgBuyPrice;
       // A derivative is marked at its OWN contract, never at `mtm[symbol]` —
       // which for an option or a future is the UNDERLYING's cash price (owner
       // ruling A-1; `storedMarkFor` in lib/analytics/positions.ts is the one
       // implementation, shared with /risk, the desk and the EOD job). An open
       // NIFTY 23500 CE beside a bulk-pasted cash NIFTY booked lakhs of
       // unrealised P&L into terminalPaise, and so into XIRR and TWR.
-      const px = storedMarkFor(t, mtm) ?? t.closingPrice ?? t.avgBuyPrice;
-      return s + (px - t.avgBuyPrice) * qty;
+      const px = storedMarkFor(t, mtm, contractMarks) ?? t.closingPrice ?? entry;
+      return s + (isShort ? entry - px : px - entry) * qty;
     }, 0),
   );
   const externalNetPaise = external.reduce((s, e) => s + e.amountPaise, 0);
@@ -311,7 +326,7 @@ export default function PerformancePage() {
               <KpiCard label="TWR (time-weighted)" value={twr == null ? "—" : `${signedNumber(twr.twrPct)}%`} valueClassName={cls(twr?.twrPct ?? null)} sub={twr == null ? (capitalKnown ? "no history" : setCapitalNudge) : twr.annualizedPct == null ? "cumulative · <30d" : `${signedNumber(twr.annualizedPct)}% annualised · flow-neutral`} detail={metricDetail("twr", { note: noCapitalNote })} />
               <KpiCard label="CAGR" value={!capitalKnown || p.cagrPct == null ? "—" : `${signedNumber(p.cagrPct)}%`} valueClassName={capitalKnown ? cls(p.cagrPct) : ""} sub={!capitalKnown ? setCapitalNudge : p.cagrPct == null ? "<30d window" : "annualised"} detail={metricDetail("cagr", { note: noCapitalNote })} />
               {/* v4.9.0 UX-13: Sharpe/Sortino are ratios, not P&L — neutral ink with an explicit sign, never the profit/loss hues. */}
-              <KpiCard label="Sharpe" value={!capitalKnown || p.sharpe == null ? "—" : signedNumber(p.sharpe, { decimals: 2 })} sub={!capitalKnown ? setCapitalNudge : `Sortino ${p.sortino == null ? "—" : p.sortino.toFixed(2)}`} detail={metricDetail("sharpe", { vars: helpVars, also: ["sortino"], note: noCapitalNote })} />
+              <KpiCard label="Sharpe" value={!capitalKnown || p.sharpe == null ? "—" : signedNumber(p.sharpe, { decimals: 2 })} sub={!capitalKnown ? setCapitalNudge : `Sortino ${p.sortino == null ? "—" : p.sortino.toFixed(2)}${p.sharpe != null && sharpePsr ? ` · ${sharpePsr}` : ""}`} detail={metricDetail("sharpe", { vars: helpVars, also: ["sortino"], note: noCapitalNote })} />
               <KpiCard label="Calmar" value={!capitalKnown || p.calmar == null ? "—" : p.calmar.toFixed(2)} sub={capitalKnown ? "CAGR ÷ max DD" : setCapitalNudge} detail={metricDetail("calmar", { note: noCapitalNote })} />
               <KpiCard label="Max drawdown" value={capitalKnown ? /* hard "-": maxDrawdownPct is a positive magnitude by construction (r2(Math.abs(maxDdFrac)*100)) */ `-${p.maxDrawdownPct}%` : inr(p.maxDrawdownAmt > 0 ? -p.maxDrawdownAmt : 0, { decimals: 0 })} valueClassName="text-loss" sub={capitalKnown ? inr(p.maxDrawdownAmt, { decimals: 0 }) : `₹ from peak · ${setCapitalNudge} for %`} detail={metricDetail("maxDrawdown", { note: capitalKnown ? undefined : "Without configured capital the % of equity cannot be computed, so this card shows the ₹ fall from peak — a peak-to-trough difference that needs no base and is exact." })} />
               <KpiCard label="Volatility" value={capitalKnown ? `${p.volatilityPct}%` : "—"} sub={capitalKnown ? "annualised" : setCapitalNudge} detail={metricDetail("volatility", { vars: helpVars, note: noCapitalNote })} />

@@ -25,6 +25,7 @@ import { BROKERS, BROKER_LABELS, BUCKETS, BUCKET_LABELS, SEGMENTS, SEGMENT_LABEL
 import { defaultBucket, type Workspace } from "@/lib/domain/workspace";
 import { rProvenanceFromKpis, rProvenanceLine } from "@/lib/analytics/win-loss";
 import { chargeShare } from "@/lib/analytics/metrics";
+import { clinicStillNeededLine, type KpiEvidenceSet } from "@/lib/analytics/evidence";
 import {
   isLotSegment, perLotSecondLine, perLotUnknownNote, rPerLotLabel,
   type PerLotAggregate,
@@ -42,6 +43,8 @@ export function DashboardClient({
   monthlyBase,
   monthlyStretch,
   workspace = "both",
+  evidence = null,
+  clinicStillNeeded = null,
 }: {
   /**
    * v4.7.0 C0 — every figure below, computed on the SERVER over the filters in
@@ -55,6 +58,13 @@ export function DashboardClient({
   monthlyBase: number | null;
   monthlyStretch: number | null;
   workspace?: Workspace;
+  /** v4.9.0 W2 FE-07 — the evidence chips for the two ESTIMATED cards (win
+   *  rate; expectancy, under the profit-factor card's expectancy line), over
+   *  the SAME filtered, scoped rows as `aggregate.kpis`. PRO: the page passes
+   *  null when unlicensed, so the free payload carries no interval. */
+  evidence?: KpiEvidenceSet | null;
+  /** The Edge Clinic's WHOLE-BOOK trades still needed (its free teaser), or null. */
+  clinicStillNeeded?: number | null;
 }) {
   const router = useRouter();
   // v4.9.0 W1 B-FIRST: tell the first-run wizard (root layout) that the page
@@ -284,6 +294,7 @@ export function DashboardClient({
           // `?? undefined` (kpi-card renders an EMPTY card for undefined).
           value={k.winRate == null ? "—" : <CountUp value={k.winRate * 100} decimals={1} format="plain" suffix="%" />}
           sub={k.winRate == null ? "no priced closed trade yet" : `${k.wins}W / ${k.losses}L`}
+          evidence={evidence?.winRate}
           detail={{
             title: "Win rate — and why it isn't the whole story",
             summary: "A low win rate with big winners beats a high win rate with big losers.",
@@ -304,6 +315,10 @@ export function DashboardClient({
           label="Profit factor"
           value={k.profitFactor == null ? "—" : k.profitFactor === Infinity ? "∞" : <CountUp value={k.profitFactor} decimals={2} format="plain" />}
           sub={`Expectancy ${inrCompact(k.expectancy)}`}
+          evidence={evidence?.expectancy}
+          // Session decision: under the PROFIT-FACTOR headline the chip names its
+          // own estimate, so it cannot be read as the profit factor's interval.
+          evidenceLabel="Expectancy"
           detail={{
             title: PROFIT_FACTOR_TITLE,
             summary: "Above 1.0 you make money; below 1.0 the book bleeds whatever the win rate says.",
@@ -355,6 +370,14 @@ export function DashboardClient({
           }}
         />
       </section>
+      {clinicStillNeeded != null && (
+        // v4.9.0 W2 FE-07: the Clinic's own whole-book count (its free teaser),
+        // linked — never a second "trades needed" computed from this band.
+        <p className="mt-2 text-[0.6875rem] text-muted-foreground" data-testid="clinic-still-needed">
+          {clinicStillNeededLine(clinicStillNeeded)}{" "}
+          <Link href="/reports/edge-clinic" className="text-accent underline-offset-2 hover:underline">Open the Edge Clinic</Link>
+        </p>
+      )}
       </Section>
 
       <Section id="dash-equity-curve">

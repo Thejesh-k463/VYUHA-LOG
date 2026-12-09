@@ -16,7 +16,14 @@ import {
   type CapitalGainsTrade,
 } from "@/lib/analytics/capital-gains";
 import { assetClassFor, type CgAssetClass } from "@/lib/analytics/cg-heads";
-import { ipoCgTrade, itrPageInputs } from "@/lib/analytics/itr";
+import { ipoCgTrade, itrPackByFy, itrPageInputs } from "@/lib/analytics/itr";
+import { itrScheduleByFy, taxesPaidByFy, taxesPaidExportRows } from "@/lib/analytics/itr-schedule";
+import { aggregateTradesByFy, computeTaxTimeline, type CarryForwardLot } from "@/lib/analytics/capital-gains";
+import { getChallans } from "./challans";
+import { getBfLossRows, toSeedLots } from "./bf-losses";
+import { fyOf } from "@/lib/domain/trading-day";
+import { getDividendLedgerEntries } from "./ledger";
+import { summariseByCompanyFy, type DividendEvent } from "@/lib/analytics/dividend-tds";
 
 /**
  * The shared input set for the Tax Summary page AND the on-demand ITR export
@@ -146,11 +153,17 @@ export const getTaxBase = cache((personParam?: string | null) => {
     sttCtt: t.sttCtt,
     mtfInterest: t.mtfInterest,
     pledgeCharges: t.pledgeCharges,
+    // v4.9.0 W2 — the SAME FMV total `cgTrades` hands classifyGain, so taxByFy
+    // grandfathers a pre-2018 lot exactly as the set-off engine does.
+    fmv31Jan2018: fmvTotalOf(t),
     isOpen: false,
   }));
 
   return { trades, closedTrades, realisedTrades, exitedIpos, ipoTaxRows, cgTrades, taxRows, scope };
 });
+
+/** One read of THE tax base (person scope, realised rows, exited IPOs). */
+export type TaxBase = ReturnType<typeof getTaxBase>;
 
 /**
  * /reports/itr's three builders' inputs (the head-wise pack, the set-off engine,
@@ -161,10 +174,81 @@ export const getTaxBase = cache((personParam?: string | null) => {
  * instead would double-count the records `ipoIdsCountedThroughTrades` already
  * counts through their holdings, which `getTaxBase` excludes above.
  */
-export function getItrPageInputs(personParam?: string | null) {
-  const b = getTaxBase(personParam);
+export function getItrPageInputs(personParam?: string | null, base?: TaxBase) {
+  const b = base ?? getTaxBase(personParam);
   return itrPageInputs(b.realisedTrades, b.ipoTaxRows);
 }
+
+/**
+ * v4.9.0 W2 B-TAX (TX-13/14) — THE ITR model: the one composer /reports/itr, the
+ * CA packet and the prefill fragments all read, so the three can never state two
+ * different returns for one person. Moved VERBATIM from app/reports/itr/page.tsx
+ * (:89-:144 at e2fb601) — same calls, same order, same arguments.
+ *
+ * The caller decides the picker (`needsPersonChoice`) BEFORE calling: with more
+ * than one person under All accounts the scope's accountIds are empty and every
+ * figure below is empty, never a merged total (invariant 6).
+ */
+export const getItrModel = cache((personParam?: string | null) => itrModelOf(personParam, getTaxBase(personParam)));
+
+/**
+ * The composer itself, over a tax base the caller already read — the CA packet
+ * reads ONE base per model call and hands it to every sheet (outside a request,
+ * react `cache` does not dedupe, and each extra base is a full book read).
+ */
+export function itrModelOf(personParam: string | null | undefined, base: TaxBase) {
+  const scope = base.scope;
+  const fyStartMonth = getSettings()?.fyStartMonth ?? 4;
+  const inputs = getItrPageInputs(personParam, base);
+  const packs = itrPackByFy(inputs.pack, fyStartMonth);
+
+  // Carry-forward comes from the SAME set-off engine the Tax Summary uses, so
+  // Schedule CFL cannot drift from the figures on that page. The undated-row
+  // fallback FY is TODAY's, exactly as /reports/tax passes it.
+  const currentFy = deriveCurrentFy(fyStartMonth);
+  const byFy = aggregateTradesByFy(inputs.capitalGains, fyStartMonth, currentFy);
+  // Pre-journal b/f losses seed here too — same seed AND same SeedGuard as
+  // the Tax Summary (a lot whose FY the journal covers is excluded on both
+  // surfaces by construction), so Schedule CFL cannot drift from it.
+  const timeline = computeTaxTimeline(
+    byFy,
+    toSeedLots(getBfLossRows(scope.accountIds), { journalledFys: new Set(byFy.map((f) => f.fy)), currentFy: deriveCurrentFy(fyStartMonth) }),
+  );
+  // v4.9.0 D2 — a carry-out that depends on a set-off choice is null: Schedule
+  // CFL prints it blank, never the default order's lots.
+  const carryForwardByFy = new Map<string, CarryForwardLot[] | null>(
+    timeline.map((r) => [r.fy, r.carryForwardBlankReason == null ? r.newCarryForward : null]),
+  );
+  const schedules = itrScheduleByFy(inputs.schedule, fyStartMonth, currentFy, carryForwardByFy);
+
+  // Schedule IT from the challan ledger, person-scoped. Every FY the pack covers
+  // gets a block even with no challan: a blank is not a nil payment (invariant 6).
+  const taxesPaid = taxesPaidByFy(
+    getChallans(undefined, scope.accountIds).map((c) => ({
+      fy: c.fy, paidOn: c.paidOn, amount: c.amount,
+      bsrCode: c.bsrCode, challanSerial: c.challanSerial, note: c.note,
+    })),
+    packs.map((p) => p.fy),
+  );
+  const challanExportRows = taxesPaidExportRows(taxesPaid);
+
+  const packExportRows = packs.flatMap((p) => [
+    { fy: p.fy, head: "Speculative business (intraday equity)", trades: p.speculative.trades, net: p.speculative.net, turnover: p.speculative.turnover, turnoverBroker: p.speculative.turnoverBroker, charges: p.speculative.charges },
+    { fy: p.fy, head: "Non-speculative business (F&O)", trades: p.nonSpeculative.trades, net: p.nonSpeculative.net, turnover: p.nonSpeculative.turnover, turnoverBroker: p.nonSpeculative.turnoverBroker, charges: p.nonSpeculative.charges },
+    // v4.5.0 — one row per HEAD, not one "STCG" row that merged a concessional
+    // 111A gain with a slab-rate one and an s.50AA-deemed one.
+    { fy: p.fy, head: "Capital gains — STCG (s.111A)", trades: p.capitalGains.trades, net: p.capitalGains.stcg111A, turnover: 0, turnoverBroker: 0, charges: p.capitalGains.charges },
+    { fy: p.fy, head: "Capital gains — STCG at slab / s.50AA deemed", trades: 0, net: p.capitalGains.stcgOther, turnover: 0, turnoverBroker: 0, charges: 0 },
+    { fy: p.fy, head: "Capital gains — LTCG (s.112A)", trades: 0, net: p.capitalGains.ltcg112A, turnover: 0, turnoverBroker: 0, charges: 0 },
+    { fy: p.fy, head: "Capital gains — LTCG (s.112, non-equity unit)", trades: 0, net: p.capitalGains.ltcg112, turnover: 0, turnoverBroker: 0, charges: 0 },
+    { fy: p.fy, head: "Capital gains — head undetermined", trades: 0, net: p.capitalGains.cgUndetermined, turnover: 0, turnoverBroker: 0, charges: 0 },
+    { fy: p.fy, head: "MTF interest + pledge charges NOT deducted", trades: 0, net: p.capitalGains.notDeductedMtf, turnover: 0, turnoverBroker: 0, charges: 0 },
+    { fy: p.fy, head: "STT added back in the capital-gains buckets", trades: 0, net: p.capitalGains.sttAddedBack, turnover: 0, turnoverBroker: 0, charges: 0 },
+  ]);
+
+  return { scope, fyStartMonth, currentFy, inputs, packs, byFy, timeline, carryForwardByFy, schedules, taxesPaid, challanExportRows, packExportRows };
+}
+export type ItrModel = ReturnType<typeof itrModelOf>;
 
 /**
  * v4.9.0 W1 B-FIRST (UX-04) — the per-FY head summaries /reports/tax prints,
@@ -173,10 +257,30 @@ export function getItrPageInputs(personParam?: string | null) {
  * `taxByFy` over `[...taxRows, ...ipoTaxRows]` with the settings' FY start and
  * today's FY as the undated fallback. Never recompute a head anywhere else.
  */
-export function getFySummaries(personParam?: string | null): FySummary[] {
-  const { taxRows, ipoTaxRows } = getTaxBase(personParam);
+export function getFySummaries(personParam?: string | null, base?: TaxBase): FySummary[] {
+  const { taxRows, ipoTaxRows } = base ?? getTaxBase(personParam);
   const fyStartMonth = getSettings()?.fyStartMonth ?? 4;
   return taxByFy([...taxRows, ...ipoTaxRows], fyStartMonth, deriveCurrentFy(fyStartMonth));
+}
+
+/**
+ * v4.9.0 W2 B-TAX — IND-6 dividends per company per FY, for the TAX PERSON: the
+ * composition app/reports/tax/page.tsx :176-187 builds inline (dividend ledger
+ * entries → DividendEvent with the FY by `fyOf(date, fyStartMonth, today's FY)` →
+ * `summariseByCompanyFy`), moved here so the CA packet reads the same rows.
+ * Session edit pending: the page should call this instead of its inline copy.
+ */
+export function getDividendSummaries(personParam?: string | null, base?: TaxBase) {
+  const { scope } = base ?? getTaxBase(personParam);
+  const fyStartMonth = getSettings()?.fyStartMonth ?? 4;
+  const currentFy = deriveCurrentFy(fyStartMonth);
+  const events: DividendEvent[] = getDividendLedgerEntries(scope.accountIds).map((e) => ({
+    symbol: e.symbol,
+    fy: fyOf(e.date, fyStartMonth, currentFy),
+    date: e.date,
+    grossAmount: e.amountPaise / 100,
+  }));
+  return summariseByCompanyFy(events);
 }
 
 /** How many rows the ITR export will contain — the page's disabled state. */
@@ -218,16 +322,34 @@ function headLabel(g: NonNullable<ReturnType<typeof classifyGain>>, sellDate: st
  * built on demand for `/api/tax-itr`, never during a page render.
  */
 export function getItrExportRows(personParam?: string | null) {
-  const { realisedTrades, exitedIpos, cgTrades } = getTaxBase(personParam);
+  return itrExportRowsWithFy(personParam).map((x) => x.row);
+}
+
+/**
+ * v4.9.0 W2 B-TAX — the same rows, each with the FY it is FILED in under THE
+ * rule `taxByFy` applies (`fyOf(fyDate, fyStartMonth, today's FY)`: the closing
+ * leg's day, undated rows in today's FY). The CA packet splits per-sale rows by
+ * this, never by the sale date — a short closed across the year end, or an
+ * undated row, would otherwise sit in one FY on the summary and another here.
+ */
+export function getItrExportRowsByFy(personParam?: string | null, base?: TaxBase) {
+  return itrExportRowsWithFy(personParam, base);
+}
+
+function itrExportRowsWithFy(personParam?: string | null, base?: TaxBase) {
+  const { realisedTrades, exitedIpos, cgTrades } = base ?? getTaxBase(personParam);
+  const fyStartMonth = getSettings()?.fyStartMonth ?? 4;
+  const fallbackFy = deriveCurrentFy(fyStartMonth);
   return cgTrades
     .map((t, i) => {
       const g = classifyGain(t);
       if (!g) return null;
+      const fy = fyOf(t.fyDate, fyStartMonth, fallbackFy);
       // The first `realisedTrades.length` entries of cgTrades ARE the realised
       // rows, in that order, and the rest are the exited IPOs — the two arrays
       // are concatenated in that order above, so the index maps straight across.
       const isIpo = i >= realisedTrades.length;
-      return {
+      const row = {
         scrip: isIpo ? `${exitedIpos[i - realisedTrades.length].name} (IPO)` : realisedTrades[i].symbol,
         acquired: t.buyDate ?? "",
         sold: t.sellDate ?? "",
@@ -250,6 +372,7 @@ export function getItrExportRows(personParam?: string | null) {
         mtfNotDeducted: g.addedBackMtf,
         taxableGain: g.taxableGain,
       };
+      return { fy, row };
     })
     .filter((r): r is NonNullable<typeof r> => r != null);
 }

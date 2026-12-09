@@ -551,11 +551,14 @@ export const METRIC_HELP = {
       "Traders historically read the five component rows before the summary figure, because the number moves for five different reasons and only the rows say which one moved.",
   },
   processPlanned: {
-    title: "Planned — a stop or target recorded",
+    title: "Levels recorded — a stop or target on the record",
     meaning:
-      // v4.9.0 W0 LB-08: process-score.ts:118 reads only that a level EXISTS; when
-      // it was written is not recorded until FE-01 stores the timestamp.
-      "The share of closed trades in the window that carry a stop-loss or a target on the record. Vyuha does not yet record when a level was written, so a level added after entry counts too.",
+      // v4.9.0 W2 LB-08: process-score.ts reads only that a level EXISTS, never when it
+      // was written, so this row no longer says "planned". "Planned" is reserved for
+      // `processProvenPlanned` — a Trade Ticket written before the fill (FE-01). The
+      // numerator is UNCHANGED (weekly_reviews.score_at_completion and the Clinic's
+      // discipline figures read it).
+      "The share of closed trades in the window that carry a stop-loss or a target on the record. It reads that a level exists, not when it was written, so a level added after entry counts too — the Trade Ticket line below is the one that proves a plan came first.",
     formula:
       "Closed trades carrying a planned SL or a planned target, divided by every closed trade in the window. Either field alone counts, and a trade with both counts once.",
     healthyRange:
@@ -603,6 +606,19 @@ export const METRIC_HELP = {
       "It is self-reported: the checklist is ticked by the trader in the journal dialog, so this measures the honesty of the record as much as the discipline of the trading.",
     whatToDo:
       "Traders historically tag the playbook at entry, because a playbook chosen after the exit tends to be the one the trade turned out to fit.",
+  },
+  processProvenPlanned: {
+    title: "Planned before the fill — Trade Tickets",
+    meaning:
+      "How many of the window's closed trades are matched to a Trade Ticket written strictly before the trade's first entry fill. The ticket's own save time is the proof, so a plan typed in afterwards cannot count.",
+    formula:
+      "Closed trades whose linked ticket was saved before the first entry fill, out of every closed trade in the window; coverage is the share of closed trades with any linked ticket. A ticket saved on the fill's day against a fill with no stated time reads 'timing unproven' and is not counted.",
+    healthyRange:
+      "Commonly read with its coverage beside it: a high share over a handful of ticketed trades is a different fact from the same share over the whole book. What it is worth depends on writing tickets as a habit rather than for the trades that went well.",
+    caveat:
+      "It proves the order of two timestamps, not the quality of the plan — and it can only see tickets written in Vyuha, never a plan kept elsewhere.",
+    whatToDo:
+      "Traders historically write the ticket from the calculator before placing the order, because that is the one moment the plan cannot yet know the outcome.",
   },
   processReviewed: {
     title: "Reviewed — trades read back",

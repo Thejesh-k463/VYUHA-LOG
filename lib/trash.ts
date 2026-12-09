@@ -18,6 +18,7 @@ import {
   weeklyReviews,
   clinicExperiments,
   brokerReference,
+  tradeTickets,
 } from "@/lib/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { recordAudit, type AuditInput } from "@/lib/audit";
@@ -95,6 +96,8 @@ export interface SnapshotInput {
   merge?: TrashEnvelope["merge"];
   /** v3: IPO records about to be UNLINKED (not deleted) — see trash-format.ts. */
   ipoRefs?: { ipoId: number; tradeId: number }[];
+  /** v4.9.0 W2: trade tickets about to be UNLINKED (not deleted) — see trash-format.ts. */
+  ticketRefs?: TrashEnvelope["ticketRefs"];
   /** v4: `broker_reference` rows being DESTROYED — see trash-format.ts. */
   referenceRows?: Record<string, unknown>[];
   /** v3: what produced the snapshot; absent for ordinary deletes. */
@@ -169,6 +172,7 @@ export function writeTrashSnapshot(input: SnapshotInput): string {
     accountRows: input.accountRows,
     merge: input.merge,
     ipoRefs: input.ipoRefs,
+    ticketRefs: input.ticketRefs,
     referenceRows: input.referenceRows,
     kind: input.kind,
     broker: input.broker,
@@ -761,6 +765,26 @@ export function restoreTrashSnapshot(id: string, source = "ui"): TrashRestoreRes
           .run();
       }
 
+      // v4.9.0 W2 (FE-01): the ticket links, under the same three conditions plus
+      // one-to-one — a ticket the user (or the matcher, after a re-import) has
+      // linked since keeps its link, and a trade another ticket now holds is not
+      // given a second one.
+      // SAME ACCOUNT: a merge moves an unlinked ticket to the target, and the
+      // un-merge brings the duplicate back in the SOURCE — a ticket never links
+      // across books (L7: that duplicate comes back without a ticket).
+      const landedAccount = new Map(rows.map((r) => [r.id, Number(r.accountId)]));
+      for (const ref of env.ticketRefs ?? []) {
+        if (!landed.has(ref.tradeId)) continue;
+        const owner = tx.select({ accountId: tradeTickets.accountId }).from(tradeTickets).where(eq(tradeTickets.id, ref.ticketId)).get();
+        if (!owner || owner.accountId !== landedAccount.get(ref.tradeId)) continue;
+        const held = tx.select({ id: tradeTickets.id }).from(tradeTickets).where(eq(tradeTickets.matchedTradeId, ref.tradeId)).get();
+        if (held) continue;
+        tx.update(tradeTickets)
+          .set({ matchedTradeId: ref.tradeId, matchSource: ref.source ?? "auto", matchedAt: ref.matchedAt ?? null })
+          .where(and(eq(tradeTickets.id, ref.ticketId), isNull(tradeTickets.matchedTradeId)))
+          .run();
+      }
+
       // The account-scoped rows the delete destroyed (v2): imports, sessions,
       // capital checkpoints, IPOs and the account's own ledger entries come
       // back with the book. A row that cannot land (id or unique key taken —
@@ -796,7 +820,7 @@ export function restoreTrashSnapshot(id: string, source = "ui"): TrashRestoreRes
       if (env.account && env.accountRows) {
         const envTradeIds = new Set(rows.map((r) => r.id));
         /** The column naming a trade, for the two tables that have one. */
-        const groups: [unknown, Record<string, unknown>[] | undefined, "tradeId" | "refTradeId" | null][] = [
+        const groups: [unknown, Record<string, unknown>[] | undefined, "tradeId" | "refTradeId" | "matchedTradeId" | null][] = [
           [importBatches, env.accountRows.importBatches, null],
           [tradingSessions, env.accountRows.tradingSessions, null],
           [capitalSnapshots, env.accountRows.capitalSnapshots, null],
@@ -813,20 +837,28 @@ export function restoreTrashSnapshot(id: string, source = "ui"): TrashRestoreRes
           // again (the partial unique index) is COUNTED as skipped, never
           // duplicated under a fresh id: one copy, never two.
           [clinicExperiments, env.accountRows.clinicExperiments, null],
+          // v4.9.0 W2 (FE-01): the account's trade tickets, under their ORIGINAL ids;
+          // a ticket whose trade did not come back lands unlinked (the `cut` rule).
+          [tradeTickets, env.accountRows.tradeTickets, "matchedTradeId"],
         ];
         for (const [table, tableRows, refColumn] of groups) {
           for (const row of tableRows ?? []) {
             const ref = refColumn ? row[refColumn] : null;
             const cut = typeof ref === "number" && envTradeIds.has(ref) && !landed.has(ref);
             try {
+              const cutRow = cut
+                ? refColumn === "matchedTradeId"
+                  ? { ...row, matchedTradeId: null, matchSource: null, matchedAt: null }
+                  : { ...row, [refColumn as string]: null }
+                : row;
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              tx.insert(table as any).values((cut ? { ...row, [refColumn as string]: null } : row) as any).run();
+              tx.insert(table as any).values(cutRow as any).run();
               extraRestored++;
               // Counted only after the row actually landed: a row the unique
               // index refused states nothing about a link.
               if (cut) {
                 if (refColumn === "tradeId") unlinkedIpos++;
-                else unlinkedLedger++;
+                else if (refColumn === "refTradeId") unlinkedLedger++;
               }
             } catch {
               extraSkipped++;
@@ -1179,6 +1211,11 @@ export function removeBrokerRows(input: RemoveBrokerInput): RemoveBrokerResult {
   const ipoRefRows = chunkedRead(ids, (chunk) =>
     db.select({ ipoId: ipos.id, tradeId: ipos.tradeId }).from(ipos).where(inArray(ipos.tradeId, chunk)).all(),
   ) as { ipoId: number; tradeId: number }[];
+  // v4.9.0 W2 (FE-01): ticket links to these rows — unlinked, snapshotted, re-linked on restore.
+  const ticketRefRows = chunkedRead(ids, (chunk) =>
+    db.select({ ticketId: tradeTickets.id, tradeId: tradeTickets.matchedTradeId, source: tradeTickets.matchSource, matchedAt: tradeTickets.matchedAt })
+      .from(tradeTickets).where(inArray(tradeTickets.matchedTradeId, chunk)).all(),
+  ) as { ticketId: number; tradeId: number; source: "auto" | "manual" | null; matchedAt: string | null }[];
 
   // v4: the figures THIS broker stated about THIS account go with its rows.
   // Leaving them behind is not inert — `reconcile()` (lib/queries/reference.ts)
@@ -1199,6 +1236,7 @@ export function removeBrokerRows(input: RemoveBrokerInput): RemoveBrokerResult {
     attachments: attachRows as unknown as Record<string, unknown>[],
     ledgerRefs: ledgerRefRows,
     ipoRefs: ipoRefRows,
+    ticketRefs: ticketRefRows,
     kind: "broker-remove",
     broker,
     reason,
@@ -1223,6 +1261,9 @@ export function removeBrokerRows(input: RemoveBrokerInput): RemoveBrokerResult {
       chunkedWrite(ids, (chunk) => tx.delete(tradeAttachments).where(inArray(tradeAttachments.tradeId, chunk)).run());
       chunkedWrite(ids, (chunk) => tx.update(ipos).set({ tradeId: null }).where(inArray(ipos.tradeId, chunk)).run());
       chunkedWrite(ids, (chunk) => tx.update(ledgerEntries).set({ refTradeId: null }).where(inArray(ledgerEntries.refTradeId, chunk)).run());
+      chunkedWrite(ids, (chunk) =>
+        tx.update(tradeTickets).set({ matchedTradeId: null, matchSource: null, matchedAt: null }).where(inArray(tradeTickets.matchedTradeId, chunk)).run(),
+      );
       chunkedWrite(ids, (chunk) => tx.delete(trades).where(inArray(trades.id, chunk)).run());
       // The broker's stated figures for this account, snapshotted above.
       tx.delete(brokerReference).where(and(eq(brokerReference.accountId, accountId), eq(brokerReference.broker, broker))).run();

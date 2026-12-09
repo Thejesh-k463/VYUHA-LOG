@@ -100,8 +100,10 @@ export function ReviewQueuePanel({
   weekStart,
   weekEnd,
   aggregateView,
+  why,
 }: {
-  /** The server's window of unreviewed closed trades, newest close first. */
+  /** The server's window of unreviewed closed trades, most informative first
+   *  (v4.9.0 W2 FE-08, `rankReviewQueue`: |net| against the queue's median). */
   rows: SlimTrade[];
   /** The UNWINDOWED count of unreviewed closed trades. */
   total: number;
@@ -118,8 +120,14 @@ export function ReviewQueuePanel({
   weekEnd: string;
   /** All-accounts view: reads work, writes are refused (0 is a view). */
   aggregateView: boolean;
+  /** v4.9.0 W2 FE-08: "why it's here", parallel to `rows` IN THE SERVER'S ORDER
+   *  (`getReviewQueue().why`). Keyed by trade id below, because the list is
+   *  re-sorted and filtered here and an index would drift onto another row. */
+  why?: string[];
 }) {
   const router = useRouter();
+  // Derived, never synced: the server's row i ↔ why[i], read by trade id.
+  const whyById = React.useMemo(() => new Map(rows.map((r, i) => [r.id, why?.[i]] as const)), [rows, why]);
   const prefs = reviewPrefsOrDefault(useStoredValue(REVIEW_PREFS_KEY));
   const [journaling, setJournaling] = React.useState<SlimTrade | null>(null);
   const [pendingId, setPendingId] = React.useState<number | null>(null);
@@ -217,7 +225,7 @@ export function ReviewQueuePanel({
         <p className="text-xs text-muted-foreground" data-testid="queue-window">
           {filtered.length} of {total} unreviewed trade{total === 1 ? "" : "s"} match this filter
           {heldBack > 0
-            ? `. The newest ${limit} are loaded here; ${heldBack} older ${heldBack === 1 ? "one is" : "ones are"} not on this page.`
+            ? `. The ${limit} ranked first are loaded here; ${heldBack} more ${heldBack === 1 ? "is" : "are"} not on this page.`
             : "."}
         </p>
 
@@ -235,6 +243,11 @@ export function ReviewQueuePanel({
                 className="flex flex-wrap items-center justify-between gap-2 border-t border-rule px-2.5 py-2 first:border-t-0"
               >
                 <TradeLine trade={t} />
+                {whyById.get(t.id) ? (
+                  <span className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground" data-testid="queue-why">
+                    {whyById.get(t.id)}
+                  </span>
+                ) : null}
                 <div className="flex shrink-0 items-center gap-2">
                   {/* Saving the journal stamps `reviewed_at`, which takes the
                       row out of the queue — a write, and so refused in the

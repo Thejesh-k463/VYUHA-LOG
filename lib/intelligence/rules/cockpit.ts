@@ -26,6 +26,7 @@ import type {
   TimeEdge,
 } from "@/lib/analytics/cockpit";
 import { wilsonInterval, type Interval } from "@/lib/analytics/inference";
+import { behaviourEvents, priorOutcomes, priorCoverage, sameDayReentries } from "@/lib/analytics/behaviour-events";
 import type { Insight, InsightRule } from "@/lib/intelligence/insight";
 
 /** Everything cockpitReport already computes, plus the trade rows the
@@ -67,21 +68,11 @@ function fmtRateWithCi(ci: Interval): string {
   return `${Math.round(ci.point * 100)}% (CI ${Math.round(ci.lo * 100)}–${Math.round(ci.hi * 100)}%)`;
 }
 
-/** "HH:MM" (seconds tolerated and ignored) → minutes since midnight. */
-function toMinutes(hhmm: string): number | null {
-  const [h, m] = hhmm.split(":").map(Number);
-  if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
-  return h * 60 + m;
-}
-
-/** Chronological by exit — the same ordering tiltBehaviour uses, so "the trade
- *  after a loss" means the same trade on every cockpit surface. */
-function sortByExit(rows: CockpitTrade[]): CockpitTrade[] {
-  return [...rows].sort((a, b) => {
-    const da = `${a.sellDate ?? a.buyDate}${a.exitTime ?? ""}`;
-    const db = `${b.sellDate ?? b.buyDate}${b.exitTime ?? ""}`;
-    return da.localeCompare(db);
-  });
+/** "35m" / "5h 40m" — a same-day hold in minutes, as the intraday finding states it. */
+function fmtMinutes(min: number): string {
+  const m = Math.round(min);
+  if (m < 60) return `${m}m`;
+  return m % 60 === 0 ? `${m / 60}h` : `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
 // ── New-rule thresholds — DECISIONS.md-worthy, stated here ─────────────────
@@ -114,31 +105,18 @@ interface ReentryPair {
 }
 
 /**
- * For every timed loss, the SAME-DAY trade whose entry follows its exit
- * soonest. Both stamps are required — the gap is exit → next entry, and a
- * trade missing either cannot participate (coverage says how many could).
+ * Same-day re-entries after a loss — THE one rule (lib/analytics/behaviour-events.ts
+ * `sameDayReentries`, v4.9.0 FE-12) the tilt panel and the Clinic's re-entry arm
+ * read too: a trade whose prior outcome (the latest exit at or before its entry,
+ * same book) is a loss that exited on its entry date. Both stamps are required
+ * by construction; coverage says how many closed trades carry them.
  * `entryTime` is the FIRST fill of an aggregate, so a scale-in measures to its
  * first fill and never manufactures a second "re-entry".
  */
 function reentryPairs(trades: CockpitTrade[]): { pairs: ReentryPair[]; timed: number; closed: number } {
   const closed = trades.filter((t) => !t.isOpen);
-  const timed = closed.filter((t) => t.entryTime && t.exitTime && t.buyDate && (t.sellDate ?? t.buyDate));
-  const pairs: ReentryPair[] = [];
-  for (const loss of timed) {
-    if (loss.netPnl >= 0) continue;
-    const exitDay = loss.sellDate ?? loss.buyDate;
-    const exitMin = toMinutes(loss.exitTime as string);
-    if (exitMin == null) continue;
-    let next: ReentryPair | null = null;
-    for (const t of timed) {
-      if (t.id === loss.id || t.buyDate !== exitDay) continue;
-      const entryMin = toMinutes(t.entryTime as string);
-      if (entryMin == null || entryMin < exitMin) continue;
-      const gapMin = entryMin - exitMin;
-      if (!next || gapMin < next.gapMin) next = { gapMin, trade: t };
-    }
-    if (next) pairs.push(next);
-  }
+  const timed = closed.filter((t) => t.entryTime && t.exitTime && (t.sellDate ?? t.buyDate));
+  const pairs = sameDayReentries(behaviourEvents(closed)).map((r) => ({ gapMin: r.gapMin, trade: r.reentry.trade }));
   return { pairs, timed: timed.length, closed: closed.length };
 }
 
@@ -198,6 +176,49 @@ export const COCKPIT_RULES: InsightRule<CockpitRuleInput>[] = [
           tone: "good" as const,
           headline: "Winners are held longer than losers",
           detail: `Winners average ${hold.avgWinDays} days against ${hold.avgLossDays} for losers. That is the right way round.`,
+        };
+      }
+      return null;
+    },
+  },
+  {
+    // v4.9.0 FE-12 (audit 42 U4): the SAME-DAY figure, in minutes. Never pooled
+    // with the multi-day days above — an intraday book used to read "1d / 1d / 1×".
+    id: "holding-asymmetry-intraday",
+    watches: "minutes held on same-day winners vs losers",
+    sampleFloor: 15, // MIN_SAMPLE timed same-day winners AND losers — enforced upstream via `insufficient`
+    compute: ({ holding }) => {
+      const h = holding.intraday;
+      if (h.insufficient || h.ratio == null || h.avgWinMinutes == null || h.avgLossMinutes == null) return null;
+      const win = fmtMinutes(h.avgWinMinutes), loss = fmtMinutes(h.avgLossMinutes);
+      const base = {
+        id: "holding-asymmetry-intraday",
+        evidence: [
+          { label: "same-day winners held", value: win },
+          { label: "same-day losers held", value: loss },
+          { label: "loss ÷ win hold", value: `${h.ratio}x` },
+        ],
+        sampleSize: h.winners + h.losers,
+        coverage: {
+          have: h.winners + h.losers,
+          of: h.winners + h.losers + holding.untimedSameDay,
+          noun: "same-day trades with entry and exit times",
+        },
+      };
+      if (h.ratio > 1.5) {
+        return {
+          ...base,
+          tone: "warn" as const,
+          headline: "Same-day losers are held longer than winners",
+          detail: `Same-day losing trades average ${loss} against ${win} for winners — ${h.ratio}x. Cutting winners early while giving losers room is the most common structural leak in retail trading.`,
+        };
+      }
+      if (h.ratio < 0.8) {
+        return {
+          ...base,
+          tone: "good" as const,
+          headline: "Same-day winners are held longer than losers",
+          detail: `Same-day winners average ${win} against ${loss} for losers. That is the right way round.`,
         };
       }
       return null;
@@ -333,31 +354,39 @@ export const COCKPIT_RULES: InsightRule<CockpitRuleInput>[] = [
     watches: "position size of the first trade after a loss",
     sampleFloor: 10, // trades that directly follow a loss
     compute: ({ trades }) => {
-      const closed = sortByExit(trades.filter((t) => !t.isOpen && (t.sellDate ?? t.buyDate)));
-      const sized = closed.filter((t) => t.buyValue > 0);
+      // v4.9.0 FE-12: "after a loss" is the prior-outcome rule (latest exit at or
+      // before this ENTRY, same book), and size is the OPENING leg — a short's
+      // buyValue is its cover (audit 42 B2). Identical to buyValue for a long
+      // (supersedes DECISIONS 2129's basis).
+      const events = behaviourEvents(trades.filter((t) => !t.isOpen && (t.sellDate ?? t.buyDate)));
+      const priors = priorOutcomes(events);
+      const sized = events.filter((e) => e.openingValue > 0);
       // Baseline deliberately includes the after-loss trades themselves: it is
       // the trader's typical size, not a counterfactual without the tilt.
-      const baseline = median(sized.map((t) => t.buyValue));
+      const baseline = median(sized.map((e) => e.openingValue));
       const afterLoss: number[] = [];
-      for (let i = 1; i < closed.length; i++) {
-        if (closed[i - 1].netPnl < 0 && closed[i].buyValue > 0) afterLoss.push(closed[i].buyValue);
-      }
+      events.forEach((e, k) => {
+        const p = priors[k];
+        if (p.kind === "ordered" && p.outcome === "loss" && e.openingValue > 0) afterLoss.push(e.openingValue);
+      });
       if (afterLoss.length < 10 || baseline == null || baseline <= 0) return null;
       const afterMed = median(afterLoss) as number;
       const jumpPct = r2((afterMed / baseline - 1) * 100);
       if (jumpPct <= SIZE_ESCALATION_PCT) return null;
+      const { unordered } = priorCoverage(priors);
       return {
         id: "sizing-after-loss",
         tone: "warn",
         headline: "Position size grows after a loss",
-        detail: `The first trade after a loss has a median buy value of ₹${inr(afterMed)}, against ₹${inr(baseline)} across all sized closed trades — a ${jumpPct}% step up.`,
+        detail: `The first trade after a loss has a median opening value of ₹${inr(afterMed)}, against ₹${inr(baseline)} across all sized closed trades — a ${jumpPct}% step up.`,
         evidence: [
           { label: "median size after a loss", value: `₹${inr(afterMed)}`, tone: "warn" },
           { label: "baseline median size", value: `₹${inr(baseline)}` },
           { label: "step up", value: `${jumpPct}%` },
+          ...(unordered > 0 ? [{ label: "trades whose prior outcome cannot be ordered", value: String(unordered) }] : []),
         ],
         sampleSize: afterLoss.length,
-        coverage: { have: sized.length, of: closed.length, noun: "closed trades with a recorded buy value" },
+        coverage: { have: sized.length, of: events.length, noun: "closed trades with a recorded opening value" },
       };
     },
   },
@@ -380,16 +409,25 @@ const fixBucket = (key: string, label: string, trades: number, expectancy: numbe
   thin: trades < 15,
 });
 
+const noIntraday = (): HoldingBehaviour["intraday"] => ({
+  avgWinMinutes: null, avgLossMinutes: null, ratio: null, winners: 0, losers: 0, insufficient: true,
+});
+
 const noAggregates = (): Omit<CockpitRuleInput, "trades"> => ({
   time: { bySession: [], byWeekday: [], withTime: 0, withoutTime: 0, offHours: 0, insufficient: true },
-  holding: { avgWinDays: null, avgLossDays: null, ratio: null, winners: 0, losers: 0, insufficient: true },
-  sizing: { quartiles: [], biggerIsBetter: null, insufficient: true },
+  holding: {
+    avgWinDays: null, avgLossDays: null, ratio: null, winners: 0, losers: 0, insufficient: true,
+    intraday: noIntraday(),
+    untimedSameDay: 0,
+  },
+  sizing: { quartiles: [], biggerIsBetter: null, insufficient: true, sizesFlat: false },
   tilt: {
     afterWin: fixBucket("afterWin", "After a win", 0, null, null),
     afterLoss: fixBucket("afterLoss", "After a loss", 0, null, null),
     longestWinStreak: 0,
     longestLossStreak: 0,
     sameDayReentryAfterLoss: 0,
+    unordered: 0,
     insufficient: true,
   },
   segments: [],
@@ -426,7 +464,12 @@ const aggregateFixture: CockpitRuleInput = {
     offHours: 0,
     insufficient: false,
   },
-  holding: { avgWinDays: 2, avgLossDays: 8, ratio: 4, winners: 20, losers: 20, insufficient: false },
+  holding: {
+    avgWinDays: 2, avgLossDays: 8, ratio: 4, winners: 20, losers: 20, insufficient: false,
+    // Fires holding-asymmetry-intraday: audit 42 U4's book — 10 min vs 5h 40m.
+    intraday: { avgWinMinutes: 10, avgLossMinutes: 340, ratio: 34, winners: 15, losers: 15, insufficient: false },
+    untimedSameDay: 0,
+  },
   sizing: {
     quartiles: [
       fixBucket("q1", "Smallest 25%", 10, 800, 60),
@@ -436,6 +479,7 @@ const aggregateFixture: CockpitRuleInput = {
     ],
     biggerIsBetter: false,
     insufficient: false,
+    sizesFlat: false,
   },
   tilt: {
     afterWin: fixBucket("afterWin", "After a win", 20, 400, 55),
@@ -443,11 +487,12 @@ const aggregateFixture: CockpitRuleInput = {
     longestWinStreak: 5,
     longestLossStreak: 4,
     sameDayReentryAfterLoss: 3,
+    unordered: 0,
     insufficient: false,
   },
   segments: [
-    { ...fixBucket("eq_intraday", "Equity Intraday", 25, 400, 60), charges: 9000, chargeDragPct: 47.4, avgDaysHeld: 1 },
-    { ...fixBucket("index_option", "Index Options", 20, -350, 35), charges: 1200, chargeDragPct: null, avgDaysHeld: 1 },
+    { ...fixBucket("eq_intraday", "Equity Intraday", 25, 400, 60), charges: 9000, chargeDragPct: 47.4, avgDaysHeld: null, avgIntradayMinutes: 35 },
+    { ...fixBucket("index_option", "Index Options", 20, -350, 35), charges: 1200, chargeDragPct: null, avgDaysHeld: null, avgIntradayMinutes: 50 },
   ],
   trades: [],
 };
@@ -455,7 +500,11 @@ const aggregateFixture: CockpitRuleInput = {
 /** Fires: holding-asymmetry (good branch). */
 const healthyHoldingFixture: CockpitRuleInput = {
   ...noAggregates(),
-  holding: { avgWinDays: 10, avgLossDays: 4, ratio: 0.4, winners: 20, losers: 18, insufficient: false },
+  holding: {
+    avgWinDays: 10, avgLossDays: 4, ratio: 0.4, winners: 20, losers: 18, insufficient: false,
+    intraday: { avgWinMinutes: 90, avgLossMinutes: 20, ratio: 0.22, winners: 16, losers: 15, insufficient: false },
+    untimedSameDay: 4,
+  },
   trades: [],
 };
 

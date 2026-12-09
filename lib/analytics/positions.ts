@@ -1,6 +1,7 @@
 import type { Trade } from "@/lib/db/schema";
 import { plannedRewardRisk } from "@/lib/risk/calculators";
 import { sideOf } from "@/lib/domain/side";
+import { contractMarkFor, type ContractKeyInput, type ContractMarkMap } from "@/lib/domain/contract-key";
 
 /**
  * The fields this module actually reads — a structural subset of `Trade`, so
@@ -107,12 +108,64 @@ export interface OpenPosition {
  * exactly how the desk and the tracker came to print different marks.
  */
 export function storedMarkFor(
-  t: { symbol: string; tradingsymbol: string; instrumentType: string | null },
+  t: StoredMarkInput,
   mtm: Map<string, number>,
+  contractMarks?: ContractMarkMap | null,
 ): number | null {
-  const contract = mtm.get(t.tradingsymbol.toUpperCase()) ?? null;
-  if (t.instrumentType !== "equity") return contract;
-  return mtm.get(t.symbol.toUpperCase()) ?? contract;
+  return storedMarkEntryFor(t, mtm, contractMarks)?.price ?? null;
+}
+
+/**
+ * The row fields the stored-mark rungs read. The four contract fields are
+ * OPTIONAL only so a narrow projection still compiles; a row without them has
+ * no contract key and simply never meets the contract rung (v4.9.0 W2 FE-02).
+ */
+export type StoredMarkInput = { symbol: string; tradingsymbol: string; instrumentType: string | null } & Partial<
+  Pick<ContractKeyInput, "exchange" | "expiry" | "strike" | "optionType">
+>;
+
+/** Which rung answered, with its day when it states one. */
+export interface StoredMarkEntry {
+  price: number;
+  /** The bhavcopy's TradDt for a contract mark; null for an `mtm_prices` row. */
+  asOf: string | null;
+  /** Contract mark only: zero volume that day (NSE carried the previous close). */
+  untraded: boolean;
+  source: "contract" | "stored";
+}
+
+/**
+ * `storedMarkFor` with its provenance (v4.9.0 W2 FE-02). A DERIVATIVE reads,
+ * in order: NSE's F&O bhavcopy mark for its OWN contract (`fo_contract_marks`,
+ * keyed by `contractKeyOf` in lib/domain/contract-key.ts — never the
+ * tradingsymbol, which no broker spells like NSE), then a mark stored under its
+ * own tradingsymbol; never the underlying's. Equities are unchanged and never
+ * read the contract map.
+ */
+export function storedMarkEntryFor(
+  t: StoredMarkInput,
+  mtm: Map<string, number>,
+  contractMarks?: ContractMarkMap | null,
+): StoredMarkEntry | null {
+  const stored = (price: number | undefined): StoredMarkEntry | null =>
+    price === undefined ? null : { price, asOf: null, untraded: false, source: "stored" };
+  const contract = stored(mtm.get(t.tradingsymbol.toUpperCase()));
+  if (t.instrumentType !== "equity") {
+    const fo = contractMarkFor(
+      {
+        symbol: t.symbol,
+        instrumentType: t.instrumentType,
+        exchange: t.exchange ?? null,
+        expiry: t.expiry ?? null,
+        strike: t.strike ?? null,
+        optionType: t.optionType ?? null,
+      },
+      contractMarks,
+    );
+    if (fo) return { price: fo.price, asOf: fo.asOf, untraded: fo.untraded, source: "contract" };
+    return contract;
+  }
+  return stored(mtm.get(t.symbol.toUpperCase())) ?? contract;
 }
 
 function daysBetween(a: string | null, b: string): number | null {
@@ -128,6 +181,8 @@ export function deriveOpenPositions(
   trades: PositionTrade[],
   mtm: Map<string, number>,
   today: string,
+  /** v4.9.0 W2 FE-02: NSE F&O bhavcopy marks (`getContractMarkMap()`); absent = none stored. */
+  contractMarks?: ContractMarkMap | null,
 ): OpenPosition[] {
   return trades
     .filter((t) => t.isOpen)
@@ -143,7 +198,7 @@ export function deriveOpenPositions(
       // Equity: stored symbol → stored contract → close → entry.
       // Derivative: stored contract → close → entry (never the underlying's
       // cash mark — see `storedMarkFor` above, owner ruling A-1).
-      const mtmPrice = storedMarkFor(t, mtm) ?? t.closingPrice ?? avgPrice;
+      const mtmPrice = storedMarkFor(t, mtm, contractMarks) ?? t.closingPrice ?? avgPrice;
       const currentValue = qty * mtmPrice;
       // Short profits when price falls: P&L = (entry − mtm) × qty, the mirror
       // of the long case (mtm − entry) × qty.

@@ -388,6 +388,15 @@ export function restoreDatabase(dump: unknown): { ok: boolean; message: string; 
       // cache, bound to the replaced bars by `input_checksum`: dropped with the
       // other three and rebuilt by the next Atlas refresh.
       tx.delete(schema.atlasBreadthHistory).run();
+      // v4.9.0 W2 B-TICKET (session ruling): an envelope that replaced `trades`
+      // but carries NO `trade_tickets` (a pre-v4.9.0 backup) left this machine's
+      // tickets in place while every trade id under them was replaced — a
+      // ticket would then name an unrelated trade (and prove it "planned").
+      // Every link is cleared, in this transaction (invariant 10); the tickets
+      // themselves stand, and the next import's matcher may link them afresh.
+      if (tables.trades !== undefined && tables.trade_tickets === undefined) {
+        tx.update(schema.tradeTickets).set({ matchedTradeId: null, matchSource: null, matchedAt: null }).run();
+      }
       // v4.7.0 C2 — the Edge Clinic's cached reports are DERIVED from the book
       // that was just replaced (migration 0079; not in BACKUP_TABLES). A cached
       // row could never be served as fresh — its digest hashes the old input —

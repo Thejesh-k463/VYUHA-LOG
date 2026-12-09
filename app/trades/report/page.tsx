@@ -5,6 +5,8 @@ import { VyuhaMark } from "@/components/brand/mark";
 import { Badge } from "@/components/ui/badge";
 import { getTrades } from "@/lib/queries/trades";
 import { inr } from "@/lib/format";
+import { getTradeBreadth } from "@/lib/queries/atlas";
+import { entryDateOf } from "@/lib/domain/side";
 import { SEGMENT_LABELS, BROKER_LABELS, type Segment } from "@/lib/domain/constants";
 
 export const dynamic = "force-dynamic";
@@ -134,6 +136,12 @@ export default async function SelectedTradesReport({
                   </tbody>
                 </table>
 
+                {/* v4.9.0 W2 FE-04: the market the entry was decided in — the session
+                    BEFORE entry, from atlas_breadth_history, labelled under the CURRENT
+                    thresholds with the formula printed; blank + why when no row. */}
+                <p className="mt-1 text-[0.6875rem] text-muted-foreground" data-testid="breadth-stamp">
+                  {getTradeBreadth(entryDateOf(t))?.line ?? "no entry date — no breadth"}
+                </p>
                 {(t.setupTag || t.notes) && (
                   <p className="mt-1.5 text-[0.6875rem] text-muted-foreground">
                     {t.setupTag && <span className="mr-2 text-foreground">[{t.setupTag}]</span>}

@@ -168,7 +168,11 @@ describe("the page ships the aggregate, not the rows", () => {
     const bookRows = q.getDashboardTrades().length;
     const props = await dashboardClientProps();
     expect(props, "the whole book rode the RSC payload again").not.toHaveProperty("trades");
-    expect(Object.keys(props).sort()).toEqual(["aggregate", "monthlyBase", "monthlyStretch", "workspace"]);
+    // v4.9.0 W2 FE-07: two deliberate additions — `evidence` (Pro chips, null when
+    // free; tests/dashboard-insight-wire.test.ts) and `clinicStillNeeded` (the
+    // Clinic's free whole-book count). Both are bounded: never a per-trade array.
+    expect(Object.keys(props).sort()).toEqual(["aggregate", "clinicStillNeeded", "evidence", "monthlyBase", "monthlyStretch", "workspace"]);
+    expect(JSON.stringify(props.evidence ?? null)).not.toMatch(/"symbol"|\[\{/);
     const agg = props.aggregate as DashboardAggregate;
     expect(agg.bookCount).toBe(bookRows);
     expect(agg.kpis).toEqual(q.getDashboardAggregate(agg.filters).kpis);

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ClipboardCheck } from "lucide-react";
 import { getEntitlement } from "@/lib/queries/license";
-import { getReviewQueue, getReviewStats, getWeeklyReview } from "@/lib/queries/review";
+import { getReviewStats, getUnreviewedCount, getWeeklyReview } from "@/lib/queries/review";
 import { isoWeekLabel, isoWeekStart } from "@/lib/analytics/week";
 import { previousWeekStart } from "./week-gap";
 import { todayIstIso } from "@/lib/domain/trading-day";
@@ -38,7 +38,8 @@ export function ReviewOpenCard() {
   const ritualWeek = previousWeekStart(isoWeekStart(today));
   const stats = getReviewStats(ritualWeek);
   // limit 1: only `total` is read here, and the query returns it unwindowed.
-  const unreviewed = getReviewQueue({ limit: 1 }).total;
+  // v4.9.0 W2 FE-08: a plain count — getReviewQueue now ranks every row first.
+  const unreviewed = getUnreviewedCount();
   const weekly = getWeeklyReview(ritualWeek);
   const ritualOpen = stats.closed > 0 && weekly?.completedAt == null;
 

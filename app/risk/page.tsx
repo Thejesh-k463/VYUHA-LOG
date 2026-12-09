@@ -7,6 +7,7 @@ import { LimitCheck } from "@/components/risk/limit-check";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getTrackerTrades } from "@/lib/queries/trades";
 import { getMtmMap, getSpotMap, getSpotMarkEntries } from "@/lib/queries/mtm";
+import { getContractMarkMap } from "@/lib/queries/fo-marks";
 import { getDismissedFingerprints } from "@/lib/queries/dismissals";
 import { getBucketCapital } from "@/lib/queries/bucket-capital";
 import { getSectorResolution } from "@/lib/queries/instruments";
@@ -25,6 +26,13 @@ import {
 import { portfolioGreeks, type PositionGreeksInput, type OptionType } from "@/lib/analytics/greeks";
 import { GreeksPanel } from "@/components/risk/greeks-panel";
 import { getRiskFree } from "@/lib/queries/settings";
+import { getFoBanDayStatus } from "@/lib/queries/fo-ban";
+import { foBanDayLine } from "@/lib/domain/fo-ban-day";
+import { adverseGaps, gapHeat } from "@/lib/live/heat";
+import { getGapSeries } from "@/lib/queries/gap-series";
+import { getEntitlement } from "@/lib/queries/license";
+import { GAP_HEAT_COPY } from "@/components/live/desk-copy";
+import { inr as fmtInr } from "@/lib/format";
 import { getLatestVixClose, VIX_SYMBOL } from "@/lib/queries/vix";
 import { getBenchmarkMeta, getBenchmarkCloses, DEFAULT_BENCHMARK } from "@/lib/queries/benchmark";
 import { BenchmarkPanel } from "@/components/reports/benchmark-panel";
@@ -98,6 +106,10 @@ export default function RiskPage() {
   // projection notes in lib/queries/trades.ts, perf sweep 2026-08-29).
   const trades = getTrackerTrades();
   const mtm = getMtmMap();
+  // v4.9.0 W2 FE-02: NSE's F&O bhavcopy marks, the derivative's first rung.
+  const contractMarks = getContractMarkMap(trades);
+  const banDay = getFoBanDayStatus();
+  const gapPro = getEntitlement().pro;
   const spot = getSpotMap();
   // Never fabricate a denominator (AGENTS.md #6). These used to fall back to
   // an invented ₹13L/₹4L when no capital was configured — which is every fresh
@@ -143,7 +155,7 @@ export default function RiskPage() {
       // Derivative: stored contract → close → entry — NEVER the underlying's
       // cash mark (owner ruling A-1; `storedMarkFor` is the one implementation
       // of the precedence, shared with the tracker and the Live Desk).
-      const mtmPrice = storedMarkFor(t, mtm) ?? t.closingPrice ?? entry;
+      const mtmPrice = storedMarkFor(t, mtm, contractMarks) ?? t.closingPrice ?? entry;
       return {
         id: t.id,
         symbol: t.symbol,
@@ -371,6 +383,33 @@ export default function RiskPage() {
     today,
   );
 
+  // FE-05: the same rows /risk prices (`inputs`), the same stop rule as
+  // computeExposure, each row's own gap series. Fix lane D2 (v4.9.0 W2): a
+  // STAGED row is read by its tranches exactly as computeExposure reads it
+  // (lib/analytics/exposure.ts, W0 B4b) — no stopped tranche = unmeasured (one
+  // stopless row), else one row per stopped tranche plus ONE stopless row for
+  // the unstopped remainder (so `stoplessRows` still counts positions). Each
+  // tranche is valued at the position's weighted-average entry (invariant 4,
+  // the same basis as exposure's capitalAtRiskAmt). An unstaged row keeps
+  // trailing ?? original.
+  const gapView = gapPro
+    ? (() => {
+        const series = getGapSeries(inputs.map((i) => ({ id: i.id, symbol: i.symbol, instrumentType: trades.find((t) => t.id === i.id)?.instrumentType ?? null, exchange: i.exchange ?? null, expiry: i.expiry ?? null, strike: i.strike ?? null, optionType: i.optionType ?? null })));
+        return gapHeat(
+          inputs.flatMap((i) => {
+            const side = i.side ?? "long";
+            const gaps = adverseGaps(series.get(i.id) ?? [], side);
+            const markP = Math.round(i.mtm * 100);
+            const row = (qty: number, stop: number | null) => ({ id: i.id, side, qty, investedP: Math.round(qty * i.entry * 100), stopP: stop === null ? null : Math.round(stop * 100), markP, gaps });
+            const tr = i.tranches && i.tranches.length > 0 ? i.tranches : null;
+            if (!tr) return [row(i.qty, i.trailingSl ?? i.originalSl ?? null)];
+            const stopped = tr.filter((t) => t.stop != null);
+            const unstoppedQty = tr.reduce((s, t) => s + (t.stop == null ? t.qty : 0), 0);
+            return [...stopped.map((t) => row(t.qty, t.stop)), ...(unstoppedQty > 0 ? [row(unstoppedQty, null)] : [])];
+          }),
+        );
+      })()
+    : null;
   return (
     <>
       <PageHeader title="Portfolio Risk" description="Live exposure across open positions — initial risk, open P&L and open risk at stop." />
@@ -380,6 +419,25 @@ export default function RiskPage() {
             loud, so the banner's opt-in notification keeps one record per
             account instead of re-announcing on every switch. */}
         <BreachBanner breaches={scanBreachesForSelectedAccount()} accountId={getSelectedAccountId()} />
+        {/* v4.9.0 W2 FE-03: the current session's ban-list state; a day with no
+            validated file is UNKNOWN, never "no ban" (the consent text's promise). */}
+        {/* v4.9.0 W2 FE-05: the heat triple, from the SAME function as the Live Desk
+            (`gapHeat`, each row's own gap series via `getGapSeries`). PRO ONLY, like
+            the desk's heat. A staged row is read by its tranche stops, as computeExposure reads it (fix lane D2). */}
+        {gapPro && gapView && gapView.atStopsP !== null && gapView.ifGapP !== null && (
+          <Card data-testid="risk-gap-heat">
+            <CardContent className="space-y-1 p-4 text-sm">
+              <p>{GAP_HEAT_COPY.pair(fmtInr(gapView.atStopsP / 100), fmtInr(gapView.ifGapP / 100))}</p>
+              {gapView.gapBasis === "lower-bound" && <p className="text-xs text-muted-foreground">{GAP_HEAT_COPY.lowerBound(gapView.notMeasuredRows)}</p>}
+              {gapView.stoplessRows > 0 && <p className="text-xs text-muted-foreground">{GAP_HEAT_COPY.stopless(fmtInr(gapView.stoplessP / 100), gapView.stoplessRows)}</p>}
+            </CardContent>
+          </Card>
+        )}
+        {banDay && (
+          <p className={`text-xs ${banDay.status === "unknown" ? "text-warning" : "text-muted-foreground"}`} data-testid="fo-ban-day">
+            {foBanDayLine(banDay)}
+          </p>
+        )}
         {/* The page's ONE capital nudge — the cockpit, margin gauge and limits
             check below all show "—" for %-of-capital figures instead of a
             number computed on an invented base (invariant 6). */}

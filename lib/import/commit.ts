@@ -4742,7 +4742,7 @@ export function updateManualTrade(
     if (isDerivativeInstrument(t)) {
       // The premium would land under the underlying's symbol and erase its
       // cash mark (owner ruling, fix wave 3 audit) — say so instead.
-      markNote = " The current price was not stored: marks for options and futures are not stored in this version.";
+      markNote = " The current price was not stored: a typed mark for an option or future is not stored; the F&O bhavcopy (Settings) stores NSE's close.";
     } else {
       // Same typed-door rule as the create path above: replace the day's row.
       writeTypedMark({ symbol: t.symbol, tradingsymbol: t.tradingsymbol, price: fields.currentPrice, asOfDate: todayIstIso() });

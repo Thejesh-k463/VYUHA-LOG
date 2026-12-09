@@ -207,3 +207,122 @@ export function sectorConcentration(rows: readonly HeatRow[]): ConcentrationRow[
     }))
     .sort((a, b) => b.exposureP - a.exposureP || (a.group ?? "").localeCompare(b.group ?? ""));
 }
+
+// ---------------------------------------------------------------------------
+// v4.9.0 W2 FE-05 — THE HEAT TRIPLE, one pure function for the desk AND /risk.
+//
+//   A  "at stops"       Σ max(qty × (entry − stop), 0) over the STOPPED rows —
+//                        exactly `portfolioHeat().openRiskP` (W0 LB-01 basis);
+//   B  "if they gap"    Σ max(qty × (entry − fill), 0) over the same rows, where
+//                        fill = min(stop, mark × (1 − g95)) for a long (mirror
+//                        for a short): the stop fills no better than the row's
+//                        OWN 95th-percentile adverse overnight gap from the mark.
+//                        fill is never better than the stop, so B ≥ A row by row;
+//   C  "stopless"       Σ qty × mark over the rows with NO stop, with its count —
+//                        NEVER summed into A or B (a stopless row has no loss
+//                        limit to measure, only an exposure).
+//
+// g95 is measured on the row's OWN series (open vs the previous close): an
+// equity's price_history bars, a derivative's own contract's opn_pric /
+// prvs_clsg_pric (fo_contract_marks). Fewer than GAP_MIN_SESSIONS gaps →
+// "not measured": the row is counted, contributes its at-stop loss to B, and B
+// becomes a LOWER BOUND (`gapBasis`). A row with no mark is the same. Nothing
+// here is printed on the free wire: the loaders return null there.
+// ---------------------------------------------------------------------------
+
+/** Gaps a row needs before its own 95th percentile is read (review FE-05). */
+export const GAP_MIN_SESSIONS = 20;
+
+/** One session's open against the previous session's close, both REAL levels. */
+export interface GapBar {
+  open: number;
+  prevClose: number;
+}
+
+/**
+ * The adverse overnight gaps of one series as positive fractions: a long is hurt
+ * by an open BELOW the previous close, a short by one ABOVE it; a favourable
+ * gap is 0 (it still counts as a session). Bars without a usable pair are skipped.
+ */
+export function adverseGaps(bars: readonly GapBar[], side: "long" | "short"): number[] {
+  const out: number[] = [];
+  for (const b of bars) {
+    if (!(b.prevClose > 0) || !(b.open > 0)) continue;
+    const move = (b.open - b.prevClose) / b.prevClose;
+    out.push(Math.max(side === "long" ? -move : move, 0));
+  }
+  return out;
+}
+
+/** Nearest-rank 95th percentile, or null under GAP_MIN_SESSIONS gaps. */
+export function gap95(gaps: readonly number[]): number | null {
+  if (gaps.length < GAP_MIN_SESSIONS) return null;
+  const s = [...gaps].sort((a, b) => a - b);
+  return s[Math.ceil(0.95 * s.length) - 1];
+}
+
+export interface GapHeatRow {
+  id: number;
+  side: "long" | "short";
+  qty: number;
+  /** `qty × avgEntry` in paise — the SAME entry value the tracker row's riskAtStopP is measured from. */
+  investedP: Paise;
+  /** Per-unit levels in PAISE. */
+  stopP: Paise | null;
+  markP: Paise | null;
+  /** The row's own adverse gaps (`adverseGaps`), oldest first. */
+  gaps: readonly number[];
+}
+
+export interface GapHeatView {
+  /** A — null when no row has a stop (LB-01: unmeasured is not ₹0). */
+  atStopsP: Paise | null;
+  /** B — null exactly when A is. */
+  ifGapP: Paise | null;
+  /** "complete" when every stopped row had its own g95; else B is a lower bound. */
+  gapBasis: "complete" | "lower-bound";
+  /** Stopped rows whose gap was not measured (< GAP_MIN_SESSIONS gaps, or no mark). */
+  notMeasuredRows: number;
+  /** C — Σ qty × mark (entry when unmarked) over the rows with no stop. Never summed. */
+  stoplessP: Paise;
+  stoplessRows: number;
+}
+
+export function gapHeat(rows: readonly GapHeatRow[]): GapHeatView {
+  let a = 0;
+  let b = 0;
+  let stopped = 0;
+  let notMeasured = 0;
+  let stoplessP = 0;
+  let stoplessRows = 0;
+  for (const r of rows) {
+    if (r.stopP === null) {
+      stoplessRows += 1;
+      stoplessP += r.markP === null ? r.investedP : Math.round(r.qty * r.markP);
+      continue;
+    }
+    stopped += 1;
+    const sign = r.side === "long" ? 1 : -1;
+    // tracker-row.ts's own formula: long investedP − qty × stop, short mirrored.
+    const lossAt = (level: number) => sign * (r.investedP - r.qty * level);
+    const atStop = Math.max(lossAt(r.stopP), 0);
+    a += atStop;
+    const g = r.markP === null ? null : gap95(r.gaps);
+    if (g === null) {
+      notMeasured += 1;
+      b += atStop;
+      continue;
+    }
+    const gapped = r.side === "long" ? r.markP! * (1 - g) : r.markP! * (1 + g);
+    const fill = r.side === "long" ? Math.min(r.stopP, gapped) : Math.max(r.stopP, gapped);
+    b += Math.max(Math.round(lossAt(fill)), atStop);
+  }
+  return {
+    atStopsP: stopped === 0 ? null : a,
+    ifGapP: stopped === 0 ? null : b,
+    gapBasis: notMeasured > 0 ? "lower-bound" : "complete",
+    notMeasuredRows: notMeasured,
+    stoplessP,
+    stoplessRows,
+  };
+}

@@ -21,6 +21,7 @@ import {
   panelDismissals,
   brokerReference,
   clinicExperiments,
+  tradeTickets,
   clinicCache,
 } from "@/lib/db/schema";
 import { recordAudit, recordAuditMany } from "@/lib/audit";
@@ -174,6 +175,8 @@ export interface AccountDeleteCounts {
   panelDismissals: number;
   /** v4.7.0 C2: Edge Clinic experiments — purge snapshots them; merge MOVES them. */
   clinicExperiments: number;
+  /** v4.9.0 W2 (FE-01): trade tickets — purge snapshots them; merge MOVES them. */
+  tradeTickets: number;
 }
 
 export interface AccountDeletePreview {
@@ -290,6 +293,7 @@ function gatherCounts(accountId: number): AccountDeleteCounts {
     brokerConnections: countRows(brokerConnections, accountId),
     panelDismissals: countRows(panelDismissals, accountId),
     clinicExperiments: countRows(clinicExperiments, accountId),
+    tradeTickets: countRows(tradeTickets, accountId),
   };
 }
 
@@ -845,6 +849,30 @@ export function deleteAccount(opts: {
       .where(inArray(ledgerEntries.refTradeId, chunk))
       .all(),
   ) as { ledgerId: number; tradeId: number }[];
+  // v4.9.0 W2 (FE-01): trade tickets linked to the doomed trades. purge: the
+  // tickets themselves are snapshotted whole below (accountRows.tradeTickets).
+  // merge: a ticket on a dropped DUPLICATE is re-pointed at the target's
+  // surviving copy unless that copy already has a ticket (one-to-one), else it
+  // is unlinked with its ref in the envelope (the IPO precedent, L7).
+  const ticketRefRows = collectIdChunks(doomedIds, (chunk) =>
+    db
+      .select({ ticketId: tradeTickets.id, tradeId: tradeTickets.matchedTradeId, source: tradeTickets.matchSource, matchedAt: tradeTickets.matchedAt })
+      .from(tradeTickets)
+      .where(inArray(tradeTickets.matchedTradeId, chunk))
+      .all(),
+  ) as { ticketId: number; tradeId: number; source: "auto" | "manual" | null; matchedAt: string | null }[];
+  const ticketRepoints: { ticketId: number; tradeId: number }[] = [];
+  if (mode === "merge") {
+    const taken = new Set<number>();
+    for (const ref of ticketRefRows) {
+      const partner = identity!.partnerOf.get(ref.tradeId);
+      if (partner == null || taken.has(partner)) continue;
+      const held = db.select({ id: tradeTickets.id }).from(tradeTickets).where(eq(tradeTickets.matchedTradeId, partner)).get();
+      if (held) continue;
+      taken.add(partner);
+      ticketRepoints.push({ ticketId: ref.ticketId, tradeId: partner });
+    }
+  }
   // ACCDEL-IPO-REFS (v4.3.0 wave 2J): the IPO records pointing at those trades,
   // gathered BEFORE anything is unlinked — the account-delete counterpart of the
   // `ipoRefs` lib/queries/delete.ts and `removeBrokerRows` write, same envelope
@@ -972,6 +1000,9 @@ export function deleteAccount(opts: {
     // source experiment open on a cell the target is already testing is set aside
     // (`abandoned`) and moves too.
     clinicExperiments: asRows(mode === "purge" ? db.select().from(clinicExperiments).where(eq(clinicExperiments.accountId, accountId)).all() : []),
+    // v4.9.0 W2 (FE-01) — the user's own plans: a purge snapshots every ticket;
+    // a merge destroys none (they MOVE).
+    tradeTickets: asRows(mode === "purge" ? db.select().from(tradeTickets).where(eq(tradeTickets.accountId, accountId)).all() : []),
   };
 
   // ── Broker-stated figures (v3.9 `broker_reference`) ──────────────────────
@@ -1030,6 +1061,7 @@ export function deleteAccount(opts: {
       // one: the restore then invented a link the user never made
       // (counted-once#0/#1).
       ipoRefs: ipoRefEnvelope,
+      ticketRefs: ticketRefRows,
       account: account as unknown as Record<string, unknown> & { id: number; name: string },
       accountRows: destroyedRows,
       referenceRows: destroyedRefRows.length ? (destroyedRefRows as unknown as Record<string, unknown>[]) : undefined,
@@ -1087,6 +1119,8 @@ export function deleteAccount(opts: {
         tx.delete(brokerReference).where(eq(brokerReference.accountId, accountId)).run();
         // v4.7.0 C2 — snapshotted above (destroyedRows.clinicExperiments).
         tx.delete(clinicExperiments).where(eq(clinicExperiments.accountId, accountId)).run();
+        // v4.9.0 W2 — snapshotted above (destroyedRows.tradeTickets).
+        tx.delete(tradeTickets).where(eq(tradeTickets.accountId, accountId)).run();
       } else {
         const targetId = r.target!.id;
         // K1: first, the IPO links that follow the target's surviving copy of a
@@ -1112,6 +1146,14 @@ export function deleteAccount(opts: {
         // the dedup unique index.
         forEachIdChunk(doomedIds, (chunk) => tx.update(ipos).set({ tradeId: null }).where(inArray(ipos.tradeId, chunk)).run());
         forEachIdChunk(doomedIds, (chunk) => tx.update(ledgerEntries).set({ refTradeId: null }).where(inArray(ledgerEntries.refTradeId, chunk)).run());
+        // v4.9.0 W2 (FE-01): tickets on a dropped duplicate — re-pointed where the plan
+        // above allows, every other one unlinked (its ref rides in the envelope).
+        for (const rp of ticketRepoints) {
+          tx.update(tradeTickets).set({ matchedTradeId: rp.tradeId }).where(eq(tradeTickets.id, rp.ticketId)).run();
+        }
+        forEachIdChunk(doomedIds, (chunk) =>
+          tx.update(tradeTickets).set({ matchedTradeId: null, matchSource: null, matchedAt: null }).where(inArray(tradeTickets.matchedTradeId, chunk)).run(),
+        );
         forEachIdChunk(doomedIds, (chunk) => tx.delete(trades).where(inArray(trades.id, chunk)).run());
 
         // Account-keyed moves — trade ids never change, so every child link
@@ -1276,6 +1318,8 @@ export function deleteAccount(opts: {
           tx.update(clinicExperiments).set({ status: "abandoned" }).where(eq(clinicExperiments.id, c)).run();
         }
         tx.update(clinicExperiments).set({ accountId: targetId }).where(eq(clinicExperiments.accountId, accountId)).run();
+        // v4.9.0 W2 (FE-01): the source's trade tickets MOVE with its trades (ids unchanged, links intact).
+        tx.update(tradeTickets).set({ accountId: targetId }).where(eq(tradeTickets.accountId, accountId)).run();
 
         // R10 (v4.3.0 fix wave 1): the source's kept "not fetched" Dhan notices
         // follow its trades, whatever the connections choice — the fact is

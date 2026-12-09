@@ -59,7 +59,8 @@ export type RuleId =
   | "intra-range-split"
   | "tradingsymbol-pairing"
   | "exec-bill-writer"
-  | "exemption-112a";
+  | "exemption-112a"
+  | "ticket-risk-null";
 
 export interface FieldRule {
   id: RuleId;
@@ -345,6 +346,21 @@ export const REGISTRY: FieldRule[] = [
     provenance:
       "v4.9.0 W0 D1 (audit M3 / test-integrity F1): lib/analytics/capital-gains.ts:306 at HEAD 560fe40, " +
       "`ltcgExemption: r.exemption || fallbackRates.ltcgExemption`, exempted a lone ₹1 L gold-ETF LTCG — ₹0 tax shown, ₹12,500 due.",
+  },
+  {
+    id: "ticket-risk-null",
+    field: "riskAmount",
+    rule:
+      "`trade_tickets.risk_amount_paise` (`riskAmount`, rupees at runtime) is NULL unless the user TYPED a ₹ risk budget on " +
+      "the ticket. Null is 'no budget stated', never ₹0 — a ticket list or review that reads it as 0 prints a budget nobody set.",
+    forbidden: "`?? 0`, `&&`, `||`, `> 0` / `>= 0` / `< 0` / `<= 0`, `!x`, `x ? :`, `Boolean(x)`, `if (x)`",
+    allowed: "`== null` / `!= null`, a null-checked local, passing it on unchanged (the writer's own validation of the typed input)",
+    // Ticket files only: `riskAmount` is also the TRADES column (frozen R), read under its own rules elsewhere.
+    triggers: ["tradeTickets", "TradeTicket", "trade-tickets"],
+    roots: ["lib/queries", "components/calculator", "app/api/tickets", "app/review"],
+    provenance:
+      "v4.9.0 W2 B-TICKET (FE-01): W2-A design review — `risk_amount_paise` NULL unless a ₹ budget was typed (null != 0); " +
+      "registered with the table's first reader (W2.0 NEXT REGISTRATIONS).",
   },
 ];
 
@@ -1185,7 +1201,7 @@ export function scanSource(fileName: string, text: string, only?: RuleId[]): Vio
     if (!r.triggers.some((t) => text.includes(t))) continue;
     // The three null-vs-0 money rules share ONE scanner; each states its own
     // fields and its own roots.
-    if (r.id === "mtf-funded-0" || r.id === "open-position-funded" || r.id === "own-capital-null") {
+    if (r.id === "mtf-funded-0" || r.id === "open-position-funded" || r.id === "own-capital-null" || r.id === "ticket-risk-null") {
       for (const f of r.fields ?? [r.field]) out.push(...scanFunded(parse(), file, f, r.id));
     }
     if (r.id === "raw-date") out.push(...scanRawDate(parse(), file));

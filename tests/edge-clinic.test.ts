@@ -368,7 +368,11 @@ describe("behaviour checks per segment", () => {
   it("same-day re-entry after a loss: the 3rd trade follows a flat-ish 2nd — arms reported with counts", () => {
     const r = byId("re-entry");
     expect(r.arms).toHaveLength(2);
-    expect(r.arms[0].n + r.arms[1].n).toBe(74); // every trade but the first
+    // v4.9.0 FE-12: both arms hold trades WITH a prior outcome — the latest exit at
+    // or before the trade's ENTRY. The book's three trades of day 1 are entered
+    // 09:20 / 09:30 / 09:40, before any closes (10:00), so none has a prior: 72,
+    // where exit order said 74 ("every trade but the first").
+    expect(r.arms[0].n + r.arms[1].n).toBe(72);
   });
 
   it("an arm under minArm is insufficient with the counts in the copy", () => {

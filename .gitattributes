@@ -1,0 +1,2 @@
+# The official ITR-3 schema is pure CRLF; its sha256 pin is of the bytes as published.
+tests/fixtures/itr/*.json -text

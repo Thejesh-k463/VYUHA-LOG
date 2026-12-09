@@ -395,7 +395,9 @@ const PERFORMANCE_FIELDS = [
   // underlying's cash price. Without them the page marked an open option at
   // the index spot and fed that into XIRR/TWR. Two columns, not a widening to
   // getTrackerTrades() — the 2026-08-29 sweep's narrow projection stands.
-  "instrumentType", "tradingsymbol",
+  "instrumentType", "tradingsymbol", "exchange", "expiry", "strike", "optionType",
+  // v4.9.0 W2 fix lane D3: a short's open value needs its side and opening (sell) average — still the narrow projection.
+  "avgSellPrice", "side",
 ] as const satisfies readonly (keyof Trade)[];
 
 export type PerformanceTrade = Pick<Trade, (typeof PERFORMANCE_FIELDS)[number]> & RPlanFlags;
@@ -613,6 +615,11 @@ const ARJUN_FIELDS = [
   "side",
   // … and (v4.7.0 C2) the typed intra-trade range `maeInputsOf` prefers over bars.
   "intraHigh", "intraLow",
+  // … and (v4.9.0 W3 FE-12) the behaviour event model's book key and the one
+  // trace a same-day covered short leaves on a NULL-side row: "after a loss" is
+  // decided within one tax person's book (the All view must not interleave two
+  // people), and `sideOf` reads the intraday-short note on a flat row.
+  "accountId", "importNotes",
 ] as const satisfies readonly (keyof Trade)[];
 
 export type ArjunTrade = Pick<Trade, (typeof ARJUN_FIELDS)[number]>;

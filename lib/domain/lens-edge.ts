@@ -30,6 +30,7 @@
 // read site is forced to branch.
 
 import type { Kpis } from "@/lib/analytics/metrics";
+import type { KpiEvidenceSet } from "@/lib/analytics/evidence";
 import { chargesTotals, type ChargeReportTrade } from "@/lib/analytics/charges-report";
 import type { Insight } from "@/lib/intelligence/insight";
 import type { BatchGroup } from "./delete-scope";
@@ -126,6 +127,10 @@ export interface LensEdge {
   maxLossStreak: number;
   /** +n consecutive wins / -n consecutive losses, at the group's latest exit. */
   currentStreak: number;
+  /** v4.9.0 W2 FE-07 — the evidence chips (win rate, expectancy), clustered by
+   *  entry day over the group's OWN members. Inside the Pro object, so the free
+   *  wire carries none by construction. Absent when the caller computed none. */
+  evidence?: KpiEvidenceSet;
 }
 
 /** Insights per group the popups will render. The cap is a presentation
@@ -146,7 +151,7 @@ export interface LensRow {
 export function toLensRow(
   k: Kpis,
   pro: boolean,
-  extras?: { chargeHeads?: LensChargeHeads | null; insights?: Insight[] },
+  extras?: { chargeHeads?: LensChargeHeads | null; insights?: Insight[]; evidence?: KpiEvidenceSet },
 ): LensRow {
   const totals: LensTotals = {
     count: k.count,
@@ -178,6 +183,7 @@ export function toLensRow(
       currentStreak: k.currentStreak,
     },
   };
+  if (extras?.evidence && row.edge) row.edge.evidence = extras.evidence;
   if (extras?.insights?.length) row.insights = extras.insights.slice(0, GROUP_INSIGHT_CAP);
   return row;
 }

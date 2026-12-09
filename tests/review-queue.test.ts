@@ -201,6 +201,26 @@ describe("the window states what it held back", () => {
   });
 });
 
+describe("FE-08 (v4.9.0 W2): ranked over the WHOLE queue, then windowed", () => {
+  let big = 0;
+  beforeAll(() => {
+    clearTrades();
+    for (let i = 0; i < 20; i++) addTrade({ symbol: `S${i}`, isOpen: false, sellDate: "2026-08-28", netPnl: i % 2 ? 200 : -180 });
+    big = addTrade({ symbol: "BIG", isOpen: false, sellDate: "2026-06-02", netPnl: -40000 });
+    selectAccount(PRIMARY);
+  });
+
+  it("an old large loser reaches a 3-row window ahead of newer small scalps, with its chip", () => {
+    const q = review.getReviewQueue({ limit: 3 });
+    expect(q.rows[0].id).toBe(big);
+    expect(q.why[0]).toBe("200× the queue's typical loss size");
+    expect(q.rows).toHaveLength(3);
+    expect(q.why).toHaveLength(3);
+    expect(q.total).toBe(21);
+    expect(review.getUnreviewedCount()).toBe(21); // the count-only read agrees
+  });
+});
+
 describe("writes: the aggregate view is a view, not a place (invariant 9)", () => {
   let id = 0;
 

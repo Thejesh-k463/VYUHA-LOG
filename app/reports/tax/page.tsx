@@ -4,8 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { ExportButtons } from "@/components/ui/export-button";
 import { ItrExportButtons } from "@/components/reports/itr-export";
 import { getSettings } from "@/lib/queries/settings";
-import { getDividendLedgerEntries } from "@/lib/queries/ledger";
-import { getTaxBase, countItrRows, getFySummaries } from "@/lib/queries/tax-itr";
+import { getTaxBase, countItrRows, getFySummaries, getDividendSummaries } from "@/lib/queries/tax-itr";
 import { currentFy as deriveCurrentFy } from "@/lib/analytics/tax";
 import { monthlyByHead, MONTHLY_HEAD_CAVEAT } from "@/lib/analytics/monthly";
 import {
@@ -24,7 +23,7 @@ import { needsPersonChoice, resolveTaxScope, taxScopeHeader } from "@/lib/querie
 import { TaxPersonLine, TaxPersonPicker } from "@/components/reports/tax-person-scope";
 import { BfLossEditor } from "@/components/reports/bf-loss-editor";
 import { section } from "@/lib/analytics/statute";
-import { summariseByCompanyFy, tdsThresholdFor, type DividendEvent } from "@/lib/analytics/dividend-tds";
+import { tdsThresholdFor } from "@/lib/analytics/dividend-tds";
 import { inr } from "@/lib/format";
 import { Info } from "lucide-react";
 import { ProGate } from "@/components/system/pro-gate";
@@ -34,7 +33,6 @@ import { ReportTable, ReportThead, ReportTh, ReportTr, ReportTd } from "@/compon
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { fyOf } from "@/lib/domain/trading-day";
 
 export const dynamic = "force-dynamic";
 
@@ -177,14 +175,10 @@ export default async function TaxReportPage({
   // IND-6 — dividend & TDS: group "dividend" ledger entries (posted by corporate
   // actions) by company + FY and estimate the 10% TDS above each FY's threshold (`tdsThresholdFor`).
   // Filtered in SQL — see getDividendLedgerEntries; same rows, same order.
-  const dividendEvents: DividendEvent[] = getDividendLedgerEntries(scope.accountIds)
-    .map((e) => ({
-      symbol: e.symbol,
-      fy: fyOf(e.date, fyStartMonth, currentFy),
-      date: e.date,
-      grossAmount: e.amountPaise / 100,
-    }));
-  const dividendRows = summariseByCompanyFy(dividendEvents);
+  // v4.9.0 W2 — composed ONCE in lib/queries/tax-itr.ts (`getDividendSummaries`),
+  // which the CA packet reads too; `person` resolves the same scope as
+  // getTaxBase(person) above.
+  const dividendRows = getDividendSummaries(person);
 
   // WHEN income arrived, split the way the return splits it. Not a monthly bill.
   const monthHeads = monthlyByHead(

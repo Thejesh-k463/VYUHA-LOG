@@ -12,7 +12,7 @@
  */
 
 import type { OwnCapitalUnstated } from "@/lib/analytics/positions";
-import type { ConcentrationRow, HeatView } from "@/lib/live/heat";
+import type { ConcentrationRow, GapHeatView, HeatView } from "@/lib/live/heat";
 import type { StopResult } from "@/lib/live/stop";
 import type { Exchange, ProviderId, Staleness } from "@/lib/quotes/types";
 import type { Bar, Paise, TrackerRow } from "@/lib/live/types";
@@ -77,6 +77,13 @@ export interface DeskRow extends TrackerRow {
    * engine does no arithmetic with it — an identity fact, like `isin`.
    */
   instrumentType: string | null;
+  /**
+   * v4.9.0 W2 FE-02: the NSE F&O bhavcopy note shown beside the mark pill
+   * ("untraded on <day>, NSE carried the previous close" / "not in the NSE
+   * file"), from `foMarkNoteFor` in desk-copy.ts; null for anything else.
+   * Optional only so older hand-built test rows still type-check.
+   */
+  foMarkNote?: string | null;
   /** ISO date of the first entry — the chart's left anchor. */
   entryDate: string | null;
   lotSize: number | null;
@@ -196,6 +203,11 @@ export interface LiveDeskData {
    * as "no risk on this book", which is the opposite of "you cannot see this".
    */
   heat: HeatView | null;
+  /**
+   * v4.9.0 W2 FE-05 — the heat triple (`gapHeat`, lib/live/heat.ts). PRO ONLY and
+   * ABSENT (not null) on the free wire, so the payload never names it.
+   */
+  gapHeat?: GapHeatView;
   /** PRO (Q55). `null` = not entitled; `[]` = an empty book. Two facts, two values. */
   concentration: ConcentrationRow[] | null;
   accounts: DeskAccount[];

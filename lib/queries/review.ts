@@ -1,5 +1,6 @@
 import "server-only";
-import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { rankReviewQueue } from "@/lib/analytics/review-order";
 import { db } from "@/lib/db";
 import { trades, weeklyReviews } from "@/lib/db/schema";
 import type { Trade } from "@/lib/db/schema";
@@ -77,16 +78,20 @@ export function weekEndOf(weekStart: string): string {
 // ---------------------------------------------------------------------------
 
 export interface ReviewQueue {
-  /** The windowed page, newest close first. */
+  /** The windowed page, in `rankReviewQueue` order (most informative first). */
   rows: SlimTrade[];
   /** The FULL unwindowed count, so the UI can say "showing N of M". */
   total: number;
   /** The window actually applied (echoed so the caller need not re-derive it). */
   limit: number;
+  /** v4.9.0 W2 FE-08 — "why it's here", parallel to `rows` (`rankReviewQueue`'s chip). */
+  why: string[];
 }
 
 /**
- * Closed trades this account has not reviewed, newest `sellDate` first.
+ * Closed trades this account has not reviewed, MOST INFORMATIVE first (v4.9.0
+ * FE-08, `rankReviewQueue`: |net| against the queue's median |net|, then newest
+ * `sellDate`, then id) — before W2 it was newest `sellDate` first.
  *
  * Projected on SLIM_TRADE_FIELDS because each row opens the EXISTING journal
  * dialog, which is typed against `SlimTrade` — a narrower projection would be
@@ -102,15 +107,38 @@ export function getReviewQueue({ limit = REVIEW_QUEUE_LIMIT }: { limit?: number 
   const where = accountId > 0 ? and(unreviewedClosed, eq(trades.accountId, accountId)) : unreviewedClosed;
 
   const window = Number.isFinite(limit) ? Math.max(1, Math.min(Math.trunc(limit), 5000)) : REVIEW_QUEUE_LIMIT;
-  const rows = db
-    .select(pickCols(SLIM_TRADE_FIELDS))
+  // v4.9.0 W2 FE-08: rank EVERY unreviewed closed row in scope (three narrow
+  // columns), THEN window — the old ORDER BY + LIMIT windowed before ranking.
+  // The order and its chip are `rankReviewQueue`'s (pure, a total order).
+  const all = db
+    .select({ id: trades.id, netPnl: trades.netPnl, sellDate: trades.sellDate })
     .from(trades)
     .where(where)
-    .orderBy(desc(trades.sellDate), desc(trades.createdAt))
-    .limit(window)
-    .all() as SlimTrade[];
-  const total = db.select({ n: sql<number>`count(*)` }).from(trades).where(where).get()?.n ?? 0;
-  return { rows, total, limit: window };
+    .all();
+  const ranked = rankReviewQueue(all, window);
+  const ids = ranked.map((r) => r.id);
+  const fetched = ids.length
+    ? (db.select(pickCols(SLIM_TRADE_FIELDS)).from(trades).where(inArray(trades.id, ids)).all() as SlimTrade[])
+    : [];
+  const byId = new Map(fetched.map((r) => [r.id, r]));
+  const rows: SlimTrade[] = [];
+  const why: string[] = [];
+  for (const r of ranked) {
+    const row = byId.get(r.id);
+    if (!row) continue;
+    rows.push(row);
+    why.push(r.why);
+  }
+  return { rows, total: all.length, limit: window, why };
+}
+
+/** The queue's size alone — a `count(*)`, for callers that need no rows (the
+ *  dashboard's review card): `getReviewQueue` now ranks every row first. */
+export function getUnreviewedCount(): number {
+  const accountId = getSelectedAccountId();
+  const unreviewedClosed = and(eq(trades.isOpen, false), isNull(trades.reviewedAt));
+  const where = accountId > 0 ? and(unreviewedClosed, eq(trades.accountId, accountId)) : unreviewedClosed;
+  return db.select({ n: sql<number>`count(*)` }).from(trades).where(where).get()?.n ?? 0;
 }
 
 export interface ReviewStats {

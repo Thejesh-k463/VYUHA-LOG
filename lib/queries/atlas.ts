@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, gt, gte, inArray, lte } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { atlasDaily, atlasMetric, atlasStaleness, instruments, priceHistory, settings } from "@/lib/db/schema";
+import { atlasBreadthHistory, atlasDaily, atlasMetric, atlasStaleness, instruments, priceHistory, settings } from "@/lib/db/schema";
 import { bundledIsinBySymbol } from "@/lib/import/isin-symbol";
 import {
   alignToAnchor,
@@ -61,6 +61,8 @@ import nseIndexMapJson from "@/lib/data/nse-index-map.json";
 import sectorMapJson from "@/lib/data/sector-map.json";
 import stockUniverseJson from "@/lib/data/stock-universe.json";
 import { dayOf } from "@/lib/domain/trading-day";
+import { previousTradingDay } from "@/lib/domain/market-calendar";
+import { alignUniverse, computeBreadthSessions, type RegimeResult } from "@/lib/atlas";
 import { getEntitlement } from "@/lib/queries/license";
 import { getTrackerTrades } from "@/lib/queries/trades";
 import {
@@ -377,6 +379,9 @@ export function refreshAtlasSnapshot(opts: { force?: boolean; now?: Date } = {})
   }
 
   const checksum = sha256(checksumInput(bars));
+  // v4.9.0 W2 FE-04: the breadth stamp history, on EVERY refresh (even an
+  // unchanged one), so an emptied table (a restore drops it) refills.
+  refreshBreadthHistory(bars);
   const stored = getStoredSnapshot();
   if (!opts.force && stored && stored.inputChecksum === checksum && stored.specVersion === SPEC_VERSION) {
     return { recomputed: false, reason: "checksum_unchanged", snapshot: stored };
@@ -1310,4 +1315,108 @@ export function getAtlasPageData(): AtlasPageData {
   const ent = getEntitlement();
   if (!ent.pro) return { preview: true, entitlementState: ent.state, view: null };
   return { preview: false, entitlementState: ent.state, view: getAtlasView() };
+}
+
+// ---------------------------------------------------------------------------
+// v4.9.0 W2 FE-04 — atlas_breadth_history (migration 0088): the two regime
+// inputs, each with the coverage it was computed over, for every session the
+// stored bars produce. DERIVED: never backed up, dropped on restore, refilled
+// here. The label is NEVER stored — it is re-derived at read time under the
+// CURRENT thresholds (design review A3). The trades table is never written.
+// ---------------------------------------------------------------------------
+
+/**
+ * Sessions computed per refresh. MEASURED (box-3 probe, 2,000 symbols × 400
+ * sessions, a dev machine with three other test runs going): the full rebuild
+ * took 13.5 s (alignment 0.37 s + ~34 ms a session); one session ~59 ms. So the
+ * rebuild is INCREMENTAL — only sessions missing (or bound to an older history
+ * start) — newest first, at most this many per refresh (~2.4 s); an emptied
+ * table refills over successive refreshes.
+ */
+export const BREADTH_SESSIONS_PER_REFRESH = 40;
+
+/**
+ * Each row is bound to the FIRST bar date it was computed from: older history
+ * arriving (a backfill) changes the net high-low over the 252-session lookback,
+ * so every row bound to a later start is recomputed. A bar CORRECTION inside the
+ * window does not re-bind a row (stated limit).
+ */
+const breadthBinding = (firstBarDate: string, asOf: string) => sha256(`${SPEC_VERSION}|${firstBarDate}|${asOf}`);
+
+export function refreshBreadthHistory(bars: ReturnType<typeof readUniverseBars>, cap = BREADTH_SESSIONS_PER_REFRESH): number {
+  if (bars.length === 0) return 0;
+  let first = bars[0].date;
+  const dates = new Set<string>();
+  for (const b of bars) {
+    dates.add(b.date);
+    if (b.date < first) first = b.date;
+  }
+  const stored = new Map(
+    db.select({ asOf: atlasBreadthHistory.asOf, c: atlasBreadthHistory.inputChecksum }).from(atlasBreadthHistory).all().map((r) => [r.asOf, r.c]),
+  );
+  // A row for a session the bars no longer hold (an older backup restored) is stale evidence.
+  const gone = [...stored.keys()].filter((d) => !dates.has(d));
+  const missing = [...dates]
+    .filter((d) => stored.get(d) !== breadthBinding(first, d))
+    .sort()
+    .reverse()
+    .slice(0, cap);
+  if (missing.length === 0 && gone.length === 0) return 0;
+  const rows =
+    missing.length === 0
+      ? []
+      : computeBreadthSessions(alignUniverse(toSeries(bars), isEquitySymbol).aligned, { only: new Set(missing) });
+  db.transaction((tx) => {
+    if (gone.length) tx.delete(atlasBreadthHistory).where(inArray(atlasBreadthHistory.asOf, gone)).run();
+    for (const r of rows) {
+      const cov =
+        r.above_sma50_coverage_ppm === null || r.net_high_low_coverage_ppm === null
+          ? null
+          : Math.min(r.above_sma50_coverage_ppm, r.net_high_low_coverage_ppm);
+      const values = {
+        asOf: r.as_of,
+        aboveSma50Ppm: r.above_sma50_ppm,
+        netHighLow: r.net_high_low,
+        coveragePpm: cov,
+        specVersion: SPEC_VERSION,
+        inputChecksum: breadthBinding(first, r.as_of),
+      };
+      tx.insert(atlasBreadthHistory)
+        .values(values)
+        .onConflictDoUpdate({ target: atlasBreadthHistory.asOf, set: { ...values, generatedAt: new Date().toISOString() } })
+        .run();
+    }
+  });
+  return rows.length;
+}
+
+export interface TradeBreadth {
+  /** The session BEFORE entry (the market the decision was made in). */
+  session: string;
+  regime: RegimeResult | null;
+  /** The printed line: label with the thresholds' formula, or "no breadth for <date>". */
+  line: string;
+}
+
+/**
+ * The breadth stamp for one entry day: previousTradingDay(entry) → the stored
+ * row → `classifyRegime` under the CURRENT thresholds, with the stored
+ * coverage (the floor check runs on the real figure). No row → blank + why.
+ */
+export function getTradeBreadth(entryDate: string | null): TradeBreadth | null {
+  const day = dayOf(entryDate);
+  if (!day) return null;
+  const session = previousTradingDay(day);
+  const row = db.select().from(atlasBreadthHistory).where(eq(atlasBreadthHistory.asOf, session)).get();
+  if (!row || row.specVersion !== SPEC_VERSION) return { session, regime: null, line: `no breadth for ${session}` };
+  const cov = row.coveragePpm ?? undefined;
+  const regime = classifyRegime(
+    {
+      aboveSma50: row.aboveSma50Ppm === null ? null : { value_ppm: row.aboveSma50Ppm, denominator: 0, coverage_ppm: cov ?? 0 },
+      netHighLow: row.netHighLow === null ? null : { value: row.netHighLow, denominator: 0, coverage_ppm: cov ?? 0 },
+    },
+    getRegimeThresholds(),
+    COVERAGE_FLOOR_PPM,
+  );
+  return { session, regime, line: `Market on ${session}: ${regime.regime} — ${regime.formula}` };
 }

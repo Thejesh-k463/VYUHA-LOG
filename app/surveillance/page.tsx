@@ -10,6 +10,8 @@ import { fmtDate } from "@/lib/format";
 import { ShieldAlert, Ban } from "lucide-react";
 import { ReportTable, ReportThead, ReportTh, ReportTr, ReportTd } from "@/components/ui/report-table";
 import { EmptyState } from "@/components/ui/empty-state";
+import { getFoBanDayStatus } from "@/lib/queries/fo-ban";
+import { foBanDayLine } from "@/lib/domain/fo-ban-day";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +41,7 @@ export default function SurveillancePage() {
   const aliasMap = getAliasMap();
   const report = computeRestrictions(held, list, (s) => resolveTicker(s, aliasMap));
   const loaded = report.totalRestricted > 0;
+  const banDay = getFoBanDayStatus();
 
   return (
     <>
@@ -118,6 +121,13 @@ export default function SurveillancePage() {
           </CardContent>
         </Card>
 
+        {/* v4.9.0 W2 FE-03: the current session's ban-list state; a day with no
+            validated file is UNKNOWN, never "no ban" (the consent text's promise). */}
+        {banDay && (
+          <p className={`text-xs ${banDay.status === "unknown" ? "text-warning" : "text-muted-foreground"}`} data-testid="fo-ban-day">
+            {foBanDayLine(banDay)}
+          </p>
+        )}
         {loaded && (
           <section className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-7">
             <Stat label="Restricted" value={String(report.totalRestricted)} />

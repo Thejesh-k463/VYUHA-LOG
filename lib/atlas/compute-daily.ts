@@ -37,7 +37,7 @@ import { groupByLabel, groupByLevel, type ClassificationRef } from "./levels";
 import { classifyRegime, DEFAULT_REGIME_THRESHOLDS, type RegimeResult, type RegimeThresholds } from "./regime";
 import { buildGapMap, computeReturns, computeYtd, type CaGap, type ReturnWindowResult, type YtdResult } from "./returns";
 import { computeRelativeStrength, rsiExtremes, type RsResult, type RsiExtremesResult } from "./rs";
-import { computeSmaBreadthSet, type SmaBreadthResult } from "./sma-breadth";
+import { computeSmaBreadth, computeSmaBreadthSet, type SmaBreadthResult } from "./sma-breadth";
 import { computeVolumeExpansion, type VolumeResult } from "./volume";
 import {
   CA_GAP_THRESHOLD_PPM,
@@ -104,6 +104,13 @@ export interface AtlasHistoryEntry {
   new_highs: number;
   new_lows: number;
   net_high_low: number | null;
+  /**
+   * v4.9.0 W2 FE-04: the coverage each regime input was computed over, so a
+   * stored breadth row keeps the fact `classifyRegime`'s floor check needs
+   * (never a weaker one). `coverage_ppm` of the SMA50 metric / net high-low.
+   */
+  above_sma50_coverage_ppm: number | null;
+  net_high_low_coverage_ppm: number | null;
   volume_expansion_median_ppm: number | null;
   returns_ppm: Record<string, number | null>;
 }
@@ -305,16 +312,7 @@ export function computeAtlasDaily(
   const input_checksum = opts.sha256(checksumInput(bars));
 
   const all = toSeries(bars);
-  const eligible: Series[] = [];
-  const nonEquity: string[] = [];
-  for (const s of all) {
-    if (opts.isEligible && !opts.isEligible(s.symbol)) nonEquity.push(s.symbol);
-    else eligible.push(s);
-  }
-
-  const anchor = modalAnchor(eligible);
-  const alignment = alignToAnchor(eligible, anchor);
-  const aligned = alignment.aligned;
+  const { nonEquity, anchor, alignment, aligned } = alignUniverse(all, opts.isEligible);
   const included = aligned.length;
 
   // Corporate-action guard — ONE map for every consumer (design review A5).
@@ -670,8 +668,62 @@ export function computeHistory(aligned: Series[], opts: HistoryOptions): AtlasHi
       new_highs: hl.counts.highs,
       new_lows: hl.counts.lows,
       net_high_low: hl.netHighLow.value,
+      above_sma50_coverage_ppm: sma[50]?.metric.coverage_ppm ?? null,
+      net_high_low_coverage_ppm: hl.netHighLow.coverage_ppm,
       volume_expansion_median_ppm: vol.medianExpansion.value_ppm,
       returns_ppm,
+    });
+  }
+  return out;
+}
+
+/**
+ * The eligible universe aligned to its modal anchor — the ONE alignment
+ * `computeAtlasDaily` and the breadth history (`computeBreadthSessions`) share.
+ */
+export function alignUniverse(all: Series[], isEligible?: (symbol: string) => boolean) {
+  const eligible: Series[] = [];
+  const nonEquity: string[] = [];
+  for (const s of all) {
+    if (isEligible && !isEligible(s.symbol)) nonEquity.push(s.symbol);
+    else eligible.push(s);
+  }
+  const anchor = modalAnchor(eligible);
+  const alignment = alignToAnchor(eligible, anchor);
+  return { eligible, nonEquity, anchor, alignment, aligned: alignment.aligned };
+}
+
+/** One session's two regime inputs with the coverage each was computed over (FE-04). */
+export interface BreadthSession {
+  as_of: IsoDate;
+  above_sma50_ppm: number | null;
+  above_sma50_coverage_ppm: number | null;
+  net_high_low: number | null;
+  net_high_low_coverage_ppm: number | null;
+}
+
+/**
+ * v4.9.0 W2 FE-04 — the regime inputs for EVERY session of the aligned universe
+ * (or only `only`, when given: the incremental rebuild), by the same
+ * definitions and the same per-session slice as `computeHistory`. PURE.
+ */
+export function computeBreadthSessions(
+  aligned: Series[],
+  opts: { only?: ReadonlySet<IsoDate>; highLow?: HighLowOptions } = {},
+): BreadthSession[] {
+  const out: BreadthSession[] = [];
+  for (const date of sessionCalendar(aligned)) {
+    if (opts.only && !opts.only.has(date)) continue;
+    const slice = truncateTo(aligned, date).filter((s) => s.bars[s.bars.length - 1].date === date);
+    const base = slice.length;
+    const sma = computeSmaBreadth(slice, 50, base);
+    const hl = computeHighLow(slice, base, opts.highLow);
+    out.push({
+      as_of: date,
+      above_sma50_ppm: sma.metric.value_ppm,
+      above_sma50_coverage_ppm: sma.metric.coverage_ppm,
+      net_high_low: hl.netHighLow.value,
+      net_high_low_coverage_ppm: hl.netHighLow.coverage_ppm,
     });
   }
   return out;

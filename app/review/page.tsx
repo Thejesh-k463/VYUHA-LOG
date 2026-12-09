@@ -23,6 +23,8 @@ import { mistakeReport } from "@/lib/analytics/behavior";
 import { exitTriggers } from "@/lib/analytics/exit-behaviour";
 import { metricCaveatLine, metricDetail } from "@/lib/domain/metric-help";
 import { toSlimTrade } from "@/lib/domain/slim-trade";
+import { exitDateOf } from "@/lib/domain/side";
+import { provenPlannedFor } from "@/lib/queries/trade-tickets";
 
 export const dynamic = "force-dynamic";
 
@@ -103,6 +105,16 @@ export default function ReviewPage() {
   const thisWeek: ProcessScore = byWeek.get(thisMonday) ?? processScore([], cfg);
   const ritual: ProcessScore = byWeek.get(ritualMonday) ?? processScore([], cfg);
 
+  // LB-08 (v4.9.0 W2): "planned" PROVEN — closed trades this week whose Trade Ticket
+  // was saved before the first entry fill. The process score's levels row keeps its
+  // own numerator (score_at_completion is frozen on it); this is a separate figure.
+  const thisWeekEnd = weekEndOf(thisMonday);
+  const weekClosed = trades.filter((t) => {
+    const d = exitDateOf(t);
+    return !t.isOpen && d != null && d >= thisMonday && d <= thisWeekEnd;
+  });
+  const proven = provenPlannedFor(weekClosed);
+
   // ── Panel 2 — the queue ──────────────────────────────────────────────────
   const queue = getReviewQueue();
   // The stamped rows are windowed like everything else on this desk, and the
@@ -179,6 +191,7 @@ export default function ReviewPage() {
         <ProGate>
           <ReviewQueuePanel
             rows={queue.rows}
+            why={queue.why}
             total={queue.total}
             limit={queue.limit}
             reviewed={reviewed}
@@ -206,6 +219,13 @@ export default function ReviewPage() {
             comparison={weekOverWeek(scores, thisMonday, thisWeek.score)}
             detail={metricDetail("processScore")}
           />
+          <p className="-mt-2 text-xs text-muted-foreground" data-testid="proven-planned">
+            <span className="font-medium text-foreground">Planned before the fill (Trade Ticket):</span>{" "}
+            {proven.closed === 0
+              ? "— no closed trades this week"
+              : `${proven.planned} of ${proven.closed} closed trade${proven.closed === 1 ? "" : "s"} · tickets cover ${proven.linked} of ${proven.closed}`}
+            {" "}— {metricCaveatLine("processProvenPlanned")}
+          </p>
 
           <SundayRitualPanel
             weekLabel={isoWeekLabel(ritualMonday)}

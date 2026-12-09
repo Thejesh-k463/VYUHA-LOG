@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { trades } from "@/lib/db/schema";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { parseSignal } from "@/lib/domain/signal";
-import type { SignalTradeRow } from "@/lib/analytics/signal-book";
+import type { ShortfallRow } from "@/lib/analytics/shortfall";
 import { getSelectedAccountId } from "./accounts";
 
 /**
@@ -32,7 +32,7 @@ import { getSelectedAccountId } from "./accounts";
  * tree that reads the column's content, and `tests/signal-book-page.test.ts`
  * scans lib/, app/ and components/ for a second reader.
  */
-export const getSignalTrades = cache((): SignalTradeRow[] => {
+export const getSignalTrades = cache((): ShortfallRow[] => {
   const accountId = getSelectedAccountId();
   const where = accountId > 0 ? and(eq(trades.accountId, accountId), isNotNull(trades.signalJson)) : isNotNull(trades.signalJson);
   const rows = db
@@ -55,13 +55,16 @@ export const getSignalTrades = cache((): SignalTradeRow[] => {
       side: trades.side,
       importNotes: trades.importNotes,
       signalJson: trades.signalJson,
+      // v4.9.0 W2 FE-09 — the STORED charges total, read by the shortfall ledger
+      // as the fee line (never recomputed — invariant 3's reader rule).
+      chargesTotal: trades.chargesTotal,
     })
     .from(trades)
     .where(where)
     .orderBy(desc(trades.sellDate), desc(trades.createdAt), desc(trades.id))
     .all();
 
-  const out: SignalTradeRow[] = [];
+  const out: ShortfallRow[] = [];
   for (const r of rows) {
     const signal = parseSignal(r.signalJson);
     if (!signal) continue;

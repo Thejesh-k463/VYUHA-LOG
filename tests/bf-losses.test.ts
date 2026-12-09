@@ -293,7 +293,7 @@ describe("the pages actually pass the seed (drift guard on the one-line wiring)"
   it("both computeTaxTimeline call sites hand toSeedLots(getBfLossRows()) as the second argument", async () => {
     const fs = await import("node:fs");
     const path = await import("node:path");
-    for (const rel of ["app/reports/tax/page.tsx", "app/reports/itr/page.tsx"]) {
+    for (const rel of ["app/reports/tax/page.tsx", "lib/queries/tax-itr.ts"]) { // v4.9.0 W2: /reports/itr composes via getItrModel
       const src = fs.readFileSync(path.join(process.cwd(), rel), "utf8");
       // toSeedLots must appear INSIDE computeTaxTimeline's argument list (the
       // old [\s\S]*? form matched a toSeedLots anywhere later in the file).

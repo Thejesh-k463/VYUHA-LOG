@@ -448,7 +448,9 @@ describe("the wiring: the page hands the client the aggregate, never the rows", 
 
   it("app/page.tsx passes `aggregate`, not `trades`, to DashboardClient", () => {
     const src = read("app/page.tsx");
-    expect(src).toContain("getDashboardAggregate(parseDashboardFilters(");
+    // v4.9.0 W2 B-INSIGHT: the filters are parsed once and shared with the Pro evidence read (dashboard-insight.ts).
+    expect(src).toContain("const filters = parseDashboardFilters(");
+    expect(src).toContain("getDashboardAggregate(filters)");
     expect(src).toMatch(/<DashboardClient[\s\S]*?aggregate=\{aggregate\}/);
     expect(src, "the whole book must not ride on the RSC payload").not.toMatch(/<DashboardClient[^>]*\btrades=\{/);
   });

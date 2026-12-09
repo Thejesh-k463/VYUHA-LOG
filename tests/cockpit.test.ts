@@ -131,9 +131,36 @@ describe("holdingBehaviour", () => {
     expect(holdingBehaviour(rows).insufficient).toBe(true);
   });
 
-  it("floors a same-day trade at 1 day, never 0", () => {
+  // v4.9.0 FE-12 (audit 42 U4): the 1-day floor is gone. Same-day trades are
+  // measured in MINUTES (both stamps) and never pooled with the multi-day days.
+  it("measures an intraday book in minutes — 10 min winners vs 5h40m losers reads ~34x, not 1d/1d/1x", () => {
+    const rows = [
+      ...many(15, { netPnl: 100, entryTime: "09:30", exitTime: "09:40" }),
+      ...many(15, { netPnl: -100, entryTime: "09:30", exitTime: "15:10" }),
+    ];
+    const h = holdingBehaviour(rows);
+    expect(h.intraday.avgWinMinutes).toBe(10);
+    expect(h.intraday.avgLossMinutes).toBe(340);
+    expect(h.intraday.ratio).toBe(34);
+    expect(h.intraday.insufficient).toBe(false);
+    // The multi-day figure holds no same-day trade.
+    expect(h.avgWinDays).toBeNull();
+    expect(h.winners).toBe(0);
+  });
+
+  it("an untimed same-day trade has no knowable hold: counted, never floored", () => {
     const rows = [...many(20, { netPnl: 100 }), ...many(20, { netPnl: -100 })];
-    expect(holdingBehaviour(rows).avgWinDays).toBe(1);
+    const h = holdingBehaviour(rows);
+    expect(h.avgWinDays).toBeNull();
+    expect(h.intraday.avgWinMinutes).toBeNull();
+    expect(h.untimedSameDay).toBe(40);
+  });
+
+  it("a short's hold runs from its sale (entry) to its buy-back (exit)", () => {
+    const h = holdingBehaviour([
+      t({ netPnl: 100, buyQty: 10, sellQty: 10, side: "short", sellDate: "2026-06-01", buyDate: "2026-06-04" }),
+    ]);
+    expect(h.avgWinDays).toBe(3);
   });
 });
 
@@ -159,12 +186,20 @@ describe("sizingBehaviour", () => {
 
 describe("tiltBehaviour", () => {
   it("separates trades after a win from trades after a loss", () => {
-    // Alternating outcomes give a clean split.
+    // Alternating outcomes give a clean split. v4.9.0 FE-12: each trade opens
+    // and closes on its OWN day (buyDate = sellDate, 40 distinct days). The old
+    // fixture shared buyDate 06-01, so under the prior-outcome rule (latest exit
+    // at or before this ENTRY) no trade had a predecessor — every one was
+    // entered on 06-01, before any had closed — and the old 39 was exit order.
+    const day = (i: number) => new Date(Date.UTC(2026, 5, 1 + i)).toISOString().slice(0, 10);
     const rows = Array.from({ length: 40 }, (_, i) =>
-      t({ netPnl: i % 2 === 0 ? 500 : -500, sellDate: `2026-06-${String((i % 28) + 1).padStart(2, "0")}` }),
+      t({ netPnl: i % 2 === 0 ? 500 : -500, buyDate: day(i), sellDate: day(i) }),
     );
     const tb = tiltBehaviour(rows);
     expect(tb.afterWin.trades + tb.afterLoss.trades).toBe(39); // first has no predecessor
+    expect(tb.afterWin.trades).toBe(20);
+    expect(tb.afterLoss.trades).toBe(19);
+    expect(tb.unordered).toBe(0);
   });
 
   it("measures the longest winning and losing streaks", () => {
@@ -178,13 +213,29 @@ describe("tiltBehaviour", () => {
     expect(tb.longestLossStreak).toBe(5);
   });
 
-  it("counts same-day re-entries after a loss — the revenge signal", () => {
+  it("an UNTIMED same-day pair cannot be ordered: refused and counted, never guessed", () => {
+    // v4.9.0 FE-12 (audit 42 U2): the old count compared two exit dates and
+    // said 1. Without times, nothing says the second trade was entered after
+    // the first closed.
     const rows = [
       t({ netPnl: -500, sellDate: "2026-06-01" }),
-      t({ netPnl: -200, sellDate: "2026-06-01" }), // same day, straight back in
-      t({ netPnl: 300, sellDate: "2026-06-05" }),
+      t({ netPnl: -200, sellDate: "2026-06-01" }),
+      t({ netPnl: 300, buyDate: "2026-06-05", sellDate: "2026-06-05" }),
     ];
-    expect(tiltBehaviour(rows).sameDayReentryAfterLoss).toBe(1);
+    const tb = tiltBehaviour(rows);
+    expect(tb.sameDayReentryAfterLoss).toBe(0);
+    expect(tb.unordered).toBe(2);
+  });
+
+  it("counts a TIMED same-day re-entry after a loss — the revenge signal", () => {
+    const rows = [
+      t({ netPnl: -500, entryTime: "09:30", exitTime: "10:00" }),
+      t({ netPnl: -200, entryTime: "10:05", exitTime: "10:40" }), // entered 5 min after the loss closed
+      t({ netPnl: 300, buyDate: "2026-06-05", sellDate: "2026-06-05" }),
+    ];
+    const tb = tiltBehaviour(rows);
+    expect(tb.sameDayReentryAfterLoss).toBe(1);
+    expect(tb.unordered).toBe(0);
   });
 
   it("ignores breakeven trades when deciding what came 'after'", () => {

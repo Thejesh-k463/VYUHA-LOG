@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+// v4.9.0 W2 B-TICKET: the calculator now mounts the Trade Ticket panel, which calls useRouter(); a static render has no app router.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }) }));
 import fs from "node:fs";
 import path from "node:path";
 import React from "react";

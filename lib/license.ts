@@ -270,7 +270,12 @@ export const PRO_FEATURES: { href: string; label: string; partial?: true }[] = [
   // it must check `getEntitlement()` and gate just the capability. The tests
   // enforce both directions.
   { href: `/trades${serializeTradesQuery({ add: "open" })}`, label: "Open-trade tracking — live positions with SL/TSL/target and risk", partial: true },
-  { href: "/lenses", label: "Lenses — per-group win rate, profit factor, expectancy and avg R (grouping, counts and cleanup stay free)", partial: true },
+  { href: "/lenses", label: "Lenses — per-group win rate, profit factor, expectancy and avg R, with the 95% evidence interval (grouping, counts and cleanup stay free)", partial: true },
+  // v4.9.0 W2 FE-07 (session decision): the dashboard's evidence chips — a Pro
+  // CAPABILITY on the free dashboard (invariant 7: every figure of the record
+  // stays free; only the interval beside win rate and expectancy is sold).
+  // app/page.tsx reads getEntitlement and carries no <ProGate>.
+  { href: "/", label: "Dashboard evidence chips — the 95% interval beside win rate and expectancy, grouped by trading day (every figure stays free)", partial: true },
   // v4.0 Live Desk (owner ruling Q55). The tracker's own RECORD is free —
   // positions, the mark and P&L — because it is the journal looking at itself
   // (invariant 7). What is sold is the forward-looking arithmetic on top of

@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { TargetActiveClient, type DailySummary, type SegLimit } from "@/components/targets/target-active-client";
 import { getTrades } from "@/lib/queries/trades";
 import { getMtmMap } from "@/lib/queries/mtm";
+import { getContractMarkMap } from "@/lib/queries/fo-marks";
 import { db } from "@/lib/db";
 import { riskConfig } from "@/lib/db/schema";
 import { deriveOpenPositions } from "@/lib/analytics/positions";
@@ -43,7 +44,7 @@ export default function TargetActivePage() {
   const daily = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
 
   // open option positions
-  const positions = deriveOpenPositions(trades, mtm, today).filter((p) => p.bucket === "active");
+  const positions = deriveOpenPositions(trades, mtm, today, getContractMarkMap(trades)).filter((p) => p.bucket === "active");
   const openOptions = positions.filter((p) => OPTION_SEGS.includes(p.segment)).length;
 
   const worst = daily.reduce<DailySummary | null>((w, d) => (w == null || d.net < w.net ? d : w), null);

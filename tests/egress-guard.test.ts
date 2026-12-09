@@ -58,7 +58,7 @@ const ALLOWED_HOSTS: Record<string, string> = {
   "api.telegram.org":
     "Telegram EOD digest + test alert (lib/telegram/send.ts, v3.6.0 decision #6) AND, since v4.7.0 C5, the Pro stop/target alerts (lib/jobs/telegram-alerts.ts → the same sendTelegram, behind POST /api/telegram/alerts) — consent-gated: off by default, sends only behind telegramGate (enabled AND current disclosure ack, enforced server-side in app/api/telegram/*, lib/telegram/digest-gate.ts and lib/telegram/alert-gate.ts; the alerts also need Pro, their own toggle, a live feed and an open market), and carries only the user's own recorded numbers and levels. ONE file names this host — pinned below.",
   "nsearchives.nseindia.com":
-    "NSE bhavcopy CSV for EOD auto-MTM (lib/jobs/auto-mtm.ts) — opt-in, disabled by default.",
+    "NSE bhavcopy CSV for EOD auto-MTM (lib/jobs/auto-mtm.ts) — opt-in, disabled by default. Since v4.9.0 W2 the SAME host also serves, each behind its own opt-in switch (OFF by default) and the NSE data disclosure ack, the F&O bhavcopy and the F&O securities-in-ban file (lib/jobs/fo-bhavcopy.ts, lib/jobs/fo-ban.ts).",
   "www.nseindia.com":
     "Referer HEADER VALUE on the bhavcopy request (NSE 403s without it) — no request is ever made TO this host.",
   "github.com":
@@ -84,6 +84,8 @@ const DYNAMIC_URL_CALL_SITES: Record<string, string> = {
     "Search v2 (v3.9) — the floating panel is the palette's second surface over the SAME engine and fetches the same searchUrl(q, cats) from use-search-session.ts: a SAME-ORIGIN relative path pinned to the literal /api/search prefix by tests/search-panel.test.ts; no host, no egress.",
   "lib/jobs/auto-mtm.ts":
     "builds the bhavcopy URL from the NSE_ARCHIVE constant (nsearchives.nseindia.com) — the literal is checked below.",
+  "lib/jobs/fo-bhavcopy.ts":
+    "v4.9.0 W2 FE-02/FE-03 — `getNseArchive` fetches URLs built from NSE_FO_ARCHIVE (nsearchives.nseindia.com/content/fo) and, for the ban job, NSE_FO_BAN_ARCHIVE (nsearchives.nseindia.com/archives/fo/sec_ban) — the literals are checked below. Opt-in, OFF by default, gated on the NSE data disclosure ack; www.nseindia.com only as the Referer value.",
   "lib/import/api/angelone.ts":
     "prefixes paths with the BASE constant (apiconnect.angelone.in) — the literal is checked below.",
   "lib/quotes/angelone.ts":

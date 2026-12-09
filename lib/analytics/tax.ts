@@ -11,6 +11,7 @@ import {
   turnoverContribution,
 } from "./turnover";
 import { bucketFor, resolveCgHead, type CgAssetClass } from "./cg-heads";
+import { grandfatheredCost } from "./capital-gains";
 import { entryDateOf, exitDateOf, type SideInput } from "@/lib/domain/side";
 import { normalizeDate, fyOf } from "@/lib/domain/trading-day";
 
@@ -42,6 +43,13 @@ export interface TaxTrade {
    *  transfer expenditure (dossier §G2). */
   mtfInterest?: number;
   pledgeCharges?: number;
+  /**
+   * v4.9.0 W2 — the TOTAL 31-Jan-2018 FMV (`fmvTotalOf`, per-share × qty) for a
+   * lot acquired before 01-02-2018; null/absent = none on record. The SAME input
+   * `classifyGain` grandfathers with, so this summary and the set-off engine state
+   * one LTCG for a pre-2018 lot (s.55(2)(ac)).
+   */
+  fmv31Jan2018?: number | null;
   isOpen: boolean;
 }
 
@@ -133,7 +141,12 @@ export function taxByFy(
       // expenses, which is the whole asymmetry (proviso to S.48 vs S.36(1)(xv)).
       const addBackStt = Math.max(0, t.sttCtt ?? 0);
       const addBackMtf = Math.max(0, t.mtfInterest ?? 0) + Math.max(0, t.pledgeCharges ?? 0);
-      s[bucketFor(head.head)] += t.netPnl + addBackStt + addBackMtf;
+      // v4.9.0 W2 — grandfathering by THE rule classifyGain applies (same
+      // eligibility, same `grandfatheredCost`): this branch used to skip it, so a
+      // pre-2018 lot read ungrandfathered here and grandfathered in the set-off
+      // engine. Unrounded per row, as before, so a book with no FMV is unchanged.
+      const cost = head.grandfatherEligible ? grandfatheredCost(t.buyValue, t.fmv31Jan2018 ?? null, t.sellValue) : t.buyValue;
+      s[bucketFor(head.head)] += t.netPnl - (cost - t.buyValue) + addBackStt + addBackMtf;
       s.sttAddedBack += addBackStt;
       s.notDeductedMtf += addBackMtf;
     } else if (t.segment === "eq_intraday") {

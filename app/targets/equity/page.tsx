@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { TargetEquityClient, type MtfSummary } from "@/components/targets/target-equity-client";
 import { getTrades } from "@/lib/queries/trades";
 import { getMtmMap } from "@/lib/queries/mtm";
+import { getContractMarkMap } from "@/lib/queries/fo-marks";
 import { db } from "@/lib/db";
 import { riskConfig } from "@/lib/db/schema";
 import { deriveOpenPositions, mtfFundedStated } from "@/lib/analytics/positions";
@@ -38,7 +39,7 @@ export default function TargetEquityPage() {
   const equityCapital = getBucketCapital().equityCapital;
 
   // No margin map: nothing estimates a funded amount any more (D7).
-  const positions = deriveOpenPositions(trades, mtm, today).filter((p) => p.bucket === "equity");
+  const positions = deriveOpenPositions(trades, mtm, today, getContractMarkMap(trades)).filter((p) => p.bucket === "equity");
   // Largest position by invested ₹ (same winner as largest % when capital is
   // known); its pct is null when no capital is configured — the client renders
   // "—" rather than a fake 0% concentration.

@@ -7,6 +7,8 @@ import { CATEGORY_META, parseRestrictedList } from "@/lib/analytics/restrictions
 import { parseNseSurveillance } from "@/lib/import/nse-surveillance";
 import { replaceRestrictionCategories } from "@/lib/queries/restrictions";
 import { recordAudit } from "@/lib/audit";
+import { createHash } from "node:crypto";
+import { readBanFile, recordBanHistory } from "@/lib/jobs/fo-ban";
 
 export const runtime = "nodejs";
 
@@ -39,6 +41,16 @@ export async function POST(req: Request) {
     if ("refused" in parsed) {
       return NextResponse.json({ ok: false, message: parsed.refused }, { status: 400 });
     }
+    // v4.9.0 W2 FE-03: an F&O ban file goes through the SAME reader as the
+    // opt-in job (`readBanFile`, over this same parser). A file with no symbols
+    // must STATE "NIL" — an empty body is a truncated or failed download, and
+    // writing it erased the ban (the old note below called it "real data"). A
+    // validated file is also kept as a dated history row with its sha256.
+    if (parsed.kind === "fo_ban") {
+      const ban = readBanFile(text, fileName);
+      if (!ban.ok) return NextResponse.json({ ok: false, message: ban.reason }, { status: 400 });
+      recordBanHistory(ban, createHash("sha256").update(text).digest("hex"));
+    }
     // The file's own date wins; the fallback is NAMED in the recap rather than
     // silently substituted.
     const fallbackDate = /^\d{4}-\d{2}-\d{2}$/.test(body.asOfDate)
@@ -55,7 +67,7 @@ export async function POST(req: Request) {
       `Imported ${rows.length} ${catLabels} row${rows.length === 1 ? "" : "s"} from the ${parsed.kindLabel}` +
       ` (as of ${asOf}${parsed.asOf ? "" : " — date not in the file, using the form date"})` +
       `, replacing ${deleted}.${skippedNote}` +
-      (rows.length === 0 ? " An empty ban day clears that category — nothing is currently banned." : "");
+      (rows.length === 0 ? " NSE states NIL for this day — nothing is banned." : "");
     recordAudit({
       entity: "restriction",
       action: "create",

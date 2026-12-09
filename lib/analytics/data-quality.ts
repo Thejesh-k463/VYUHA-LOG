@@ -1695,6 +1695,9 @@ export function assessDataQuality(i: QualityInputs): QualityReport {
   // penalty and a permanently red card; the honest report is that this check
   // is about cash positions, until a mark store keyed on the traded contract
   // exists. Option contract COMPLETENESS is still checked, below.
+  // v4.9.0 W2 (FE-02, B-MKT's note): the check stays equity-only; derivative
+  // marks come from the F&O bhavcopy when switched on (fo_contract_marks, keyed
+  // on the contract), never from a typed mark here.
   const unmarked = i.trades.filter(
     (t) => t.isOpen && t.instrumentType === "equity" && !(t.closingPrice && t.closingPrice > 0) && !i.markedTradeIds.has(t.id),
   );

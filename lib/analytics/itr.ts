@@ -34,7 +34,7 @@ import {
 import { section, STATUTE_CUTOVER_FY } from "./statute";
 import { assetClassFor, bucketFor, resolveCgHead, type CgAssetClass } from "./cg-heads";
 import { currentFy, fyDateOf, type TaxTrade } from "./tax";
-import { fmvTotalOf, type CapitalGainsTrade } from "./capital-gains";
+import { fmvTotalOf, grandfatheredCost, type CapitalGainsTrade } from "./capital-gains";
 import type { ItrScheduleTrade } from "./itr-schedule";
 import { fyOf } from "@/lib/domain/trading-day";
 
@@ -59,6 +59,11 @@ export interface ItrTrade {
   /** Added back in the capital-gains buckets only (dossier §G2). */
   mtfInterest?: number;
   pledgeCharges?: number;
+  /** v4.9.0 W2 — actual cost and the TOTAL 31-Jan-2018 FMV (`fmvTotalOf`), so a
+   *  pre-2018 lot is grandfathered here exactly as `classifyGain` does. Absent =
+   *  no adjustment (a business-head row never needs them). */
+  buyValue?: number;
+  fmv31Jan2018?: number | null;
   isOpen: boolean;
 }
 
@@ -216,7 +221,12 @@ export function itrPackByFy(
       const addBackStt = Math.max(0, t.sttCtt ?? 0);
       const addBackMtf = Math.max(0, t.mtfInterest ?? 0) + Math.max(0, t.pledgeCharges ?? 0);
       const key = bucketFor(head.head);
-      b.cg[key] = r2(b.cg[key] + t.netPnl + addBackStt + addBackMtf);
+      // v4.9.0 W2 — grandfathering by THE rule classifyGain applies (it was
+      // skipped here, so the ITR pack read a pre-2018 lot ungrandfathered).
+      const gfDelta = head.grandfatherEligible && t.buyValue != null
+        ? grandfatheredCost(t.buyValue, t.fmv31Jan2018 ?? null, t.sellValue) - t.buyValue
+        : 0;
+      b.cg[key] = r2(b.cg[key] + t.netPnl - gfDelta + addBackStt + addBackMtf);
       b.cg.sttAddedBack = r2(b.cg.sttAddedBack + addBackStt);
       b.cg.notDeductedMtf = r2(b.cg.notDeductedMtf + addBackMtf);
       b.cg.charges = r2(b.cg.charges + t.chargesTotal);
@@ -297,11 +307,12 @@ export function itrPageInputs(realised: readonly ItrPageRow[], ipoRows: readonly
   const ipos = ipoRows.map((r) => ({ r, cg: ipoCgTrade(r) }));
   return {
     pack: [
-      ...rows.map(({ t, assetClass, fyDate }) => ({
+      ...rows.map(({ t, assetClass, fmv, fyDate }) => ({
         segment: t.segment, assetClass, buyDate: t.buyDate, sellDate: t.sellDate, fyDate,
         grossPnl: t.grossPnl, netPnl: t.netPnl, sellValue: t.sellValue,
         chargesTotal: t.chargesTotal, sttCtt: t.sttCtt,
         mtfInterest: t.mtfInterest, pledgeCharges: t.pledgeCharges, isOpen: t.isOpen,
+        buyValue: t.buyValue, fmv31Jan2018: fmv,
       })),
       ...ipos.map(({ r, cg }) => ({
         ...cg, grossPnl: r.grossPnl, chargesTotal: r.chargesTotal, isOpen: r.isOpen,

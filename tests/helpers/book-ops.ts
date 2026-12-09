@@ -91,6 +91,9 @@ export interface BookMods {
   riskCap: typeof import("@/lib/queries/risk-cap");
   limits: typeof import("@/lib/risk/limits");
   edgeClinic: typeof import("@/lib/queries/edge-clinic");
+  /** v4.9.0 W2 (FE-01): trade tickets — the query layer and the post-commit seam the matcher rides. */
+  tickets: typeof import("@/lib/queries/trade-tickets");
+  afterCommit: typeof import("@/lib/import/after-commit");
   trashDir: string;
 }
 
@@ -118,6 +121,8 @@ export async function loadBookMods(): Promise<BookMods> {
     riskCap: await import("@/lib/queries/risk-cap"),
     limits: await import("@/lib/risk/limits"),
     edgeClinic: await import("@/lib/queries/edge-clinic"),
+    tickets: await import("@/lib/queries/trade-tickets"),
+    afterCommit: await import("@/lib/import/after-commit"),
     trashDir: (await import("@/lib/db")).trashDir,
   };
 }
@@ -247,6 +252,12 @@ export interface BookCtx {
    * op is pinned at the value it was planted with.
    */
   frozenRisk: Map<number, string>;
+  /**
+   * v4.9.0 W2 (I9) — the identity (dedup hash) each ticket a `writeTicket*` op
+   * linked was written FOR. A ticket that later names a trade of another
+   * identity was re-pointed at the wrong fill. Optional: only ticket ops set it.
+   */
+  ticketHash?: Map<number, string>;
 }
 
 // ── small helpers over the live connection ──────────────────────────────────
@@ -616,6 +627,29 @@ export interface BookOp {
   /** The real code path it drives. */
   drives: string;
   run: (db: BookDb, ctx: BookCtx) => Promise<void>;
+}
+
+/**
+ * v4.9.0 W2 (FE-01): write a ticket for the fill `tradeId` states, dated the
+ * IST day BEFORE its entry (created_at is server-owned; the harness back-dates
+ * it the way time would), valid through the fill day, and let the real matcher
+ * link it. `refused` when the matcher links anything else — that is a finding.
+ */
+function writeTicketOn(ctx: BookCtx, opName: string, tradeId: number): void {
+  const row = tradeById(ctx, tradeId);
+  if (!row) return record(ctx, opName, "skipped", "that row is not in the journal");
+  const day = row.buyDate ?? row.sellDate;
+  if (!day) return record(ctx, opName, "skipped", "that row states no entry day");
+  selectAccount(ctx, row.accountId);
+  const res = ctx.m.tickets.createTicket({ symbol: row.symbol, isin: row.isin, segment: row.segment, side: row.side === "short" ? "short" : "long" });
+  if (!res.ok) return record(ctx, opName, "refused", res.message);
+  const prev = new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  ctx.t.sqlite.prepare("UPDATE trade_tickets SET created_at = ?, valid_through = ? WHERE id = ?").run(`${prev} 03:30:00`, day, res.id);
+  ctx.m.tickets.runTicketMatcher(row.accountId);
+  const k = ctx.t.db.select().from(ctx.t.schema.tradeTickets).all().find((x) => x.id === res.id);
+  if (k?.matchedTradeId !== row.id) return record(ctx, opName, "refused", `the matcher linked #${k?.matchedTradeId ?? "nothing"}, not #${row.id}`);
+  (ctx.ticketHash ??= new Map()).set(res.id, row.dedupHash);
+  record(ctx, opName, "applied", `ticket #${res.id} linked to #${row.id} in account ${row.accountId}`);
 }
 
 /** Delete named rows through `/trades`' own path, scoped to their own book. */
@@ -1329,6 +1363,30 @@ export function routePull(ctx: BookCtx, parsed: ParsedFile, fileName: string, sn
  * variant that turned out to compose interestingly belongs in `OPS` instead.
  */
 export const VARIANTS: BookOp[] = [
+  // v4.9.0 W2 (FE-01) — THE TICKET OPS. Variants, not OPS: each writes a ticket
+  // the day before a seeded fill and lets the REAL matcher link it; the
+  // lifecycle sequences that move the link are listed in the harness file.
+  {
+    name: "writeTicketOnDupA",
+    needs: "A1's copy of the duplicate round trip is in the journal",
+    drives: "lib/queries/trade-tickets.ts createTicket + runTicketMatcher",
+    run: async (_db, ctx) => writeTicketOn(ctx, "writeTicketOnDupA", ctx.ids.dupA),
+  },
+  {
+    name: "writeTicketOnDupB",
+    needs: "A2's copy of the duplicate round trip is in the journal",
+    drives: "lib/queries/trade-tickets.ts createTicket + runTicketMatcher",
+    run: async (_db, ctx) => writeTicketOn(ctx, "writeTicketOnDupB", ctx.ids.dupB),
+  },
+  {
+    name: "afterCommitSeam",
+    needs: "nothing — what every import route calls after its commit",
+    drives: "lib/import/after-commit.ts afterCommit (the ticket matcher; the harness's import ops call commit.ts directly)",
+    run: async (_db, ctx) => {
+      ctx.m.afterCommit.afterCommit({ accountId: null, source: "file-import", added: 1 });
+      record(ctx, "afterCommitSeam", "applied", "matcher ran over every account");
+    },
+  },
   {
     // D1 / review S1 — THE MARK-ONLY SAVE. On /active the user pastes a price
     // with no stop: `app/api/positions/risk/route.ts` writes `riskAmount` back
@@ -1956,7 +2014,7 @@ export const isIncompatible = (first: string, second: string) =>
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface Violation {
-  code: "I1" | "I2" | "I3" | "I4" | "I5" | "I6" | "I7" | "I8";
+  code: "I1" | "I2" | "I3" | "I4" | "I5" | "I6" | "I7" | "I8" | "I9";
   detail: string;
 }
 
@@ -2301,6 +2359,32 @@ export async function checkInvariants(db: BookDb, ctx: BookCtx): Promise<Violati
           add("I2", `the tax person's ${key} is ${per[view][key]} in account ${view} but ${per[0][key]} in All accounts — one person, one figure`);
         }
       }
+    }
+  }
+
+  // ── I9 TICKET LINKS (v4.9.0 W2, FE-01) ────────────────────────────────────
+  // A ticket names at most one trade, that trade is IN the journal, in the
+  // ticket's OWN account, no trade is named by two tickets, and a ticket a
+  // `writeTicket*` op linked still names a trade of the identity it was written
+  // for (a merge re-point lands on the survivor of the SAME hash). No FK backs
+  // any of this: every lifecycle site handles the link by hand.
+  {
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const holder = new Map<number, number>();
+    for (const k of ctx.t.db.select().from(ctx.t.schema.tradeTickets).all()) {
+      if (!(k.accountId > 0)) add("I9", `ticket #${k.id} is filed in account ${k.accountId} — 0 is a view, not a place`);
+      if (k.matchedTradeId == null) continue;
+      const tr = byId.get(k.matchedTradeId);
+      if (!tr) {
+        add("I9", `ticket #${k.id} names trade #${k.matchedTradeId}, which is not in the journal (a dangling link)`);
+        continue;
+      }
+      if (tr.accountId !== k.accountId) add("I9", `ticket #${k.id} (account ${k.accountId}) names trade #${tr.id} in account ${tr.accountId}`);
+      const other = holder.get(tr.id);
+      if (other != null) add("I9", `trade #${tr.id} is named by two tickets, #${other} and #${k.id}`);
+      holder.set(tr.id, k.id);
+      const h = ctx.ticketHash?.get(k.id);
+      if (h != null && tr.dedupHash !== h) add("I9", `ticket #${k.id} was written for identity ${h} and now names #${tr.id} (${tr.dedupHash})`);
     }
   }
 

@@ -180,6 +180,32 @@ export function openLotsOf<T extends OpenLotSource>(
   });
 }
 
+/**
+ * v4.9.0 W2 B-TAX (W0 "not done") — the LTCG runway's lots, on the SAME tranche
+ * rule as `openLotsOf`: a staged ladder's open quantity is one lot per FIFO
+ * tranche, DATED FROM ITS OWN ENTRY LEG. The runway used to date the whole
+ * ladder from the parent's first buy, so a tranche bought ten months later read
+ * "already long-term" (or "crosses in 12 days") a year early. Every other open
+ * trade is one lot from its buy date, as before. Same negative-leg-id rule.
+ */
+export function runwayLotsOf<T extends OpenLotSource>(
+  trades: readonly T[],
+  openTranches: ReadonlyMap<number, readonly { legId: number; tradeDate: string; price: number; openQty: number }[]>,
+  markOf: (t: T) => number,
+): { id: number; symbol: string; segment: string; buyDate: string | null; unrealised: number }[] {
+  return trades.flatMap((t) => {
+    const mtm = markOf(t);
+    const tranches = openTranches.get(t.id);
+    if (tranches && tranches.length > 0) {
+      return tranches.map((tr) => ({
+        id: -tr.legId, symbol: t.symbol, segment: t.segment, buyDate: tr.tradeDate, unrealised: (mtm - tr.price) * tr.openQty,
+      }));
+    }
+    const qty = Math.max(t.buyQty - t.sellQty, 0) || t.buyQty;
+    return [{ id: t.id, symbol: t.symbol, segment: t.segment, buyDate: t.buyDate, unrealised: (mtm - t.avgBuyPrice) * qty }];
+  });
+}
+
 // ── LTCG exemption headroom ─────────────────────────────────────────────────
 
 /**

@@ -8,6 +8,7 @@ import { applyBhavcopyMtm, type BhavcopyMtmResult } from "@/lib/import/mtm-bhavc
 import { toDdmmyyyy } from "@/lib/domain/trading-day";
 import { latestBhavcopyDate, previousTradingDay } from "@/lib/domain/market-calendar";
 import { getMtmMap } from "@/lib/queries/mtm";
+import { getContractMarkMap } from "@/lib/queries/fo-marks";
 import { detectBreaches, type AlertPositionInput, type Breach } from "@/lib/risk/alerts";
 import { storedMarkFor } from "@/lib/analytics/positions";
 import { sideOf } from "@/lib/domain/side";
@@ -163,6 +164,11 @@ export function scanBreaches(scope?: BreachScanScope): Breach[] {
       // `storedMarkFor` needs it: a derivative reads its own contract's mark,
       // never the underlying's (owner ruling A-1).
       instrumentType: tradesTable.instrumentType,
+      // v4.9.0 W2 FE-02: the contract key's fields (NSE F&O bhavcopy marks).
+      exchange: tradesTable.exchange,
+      expiry: tradesTable.expiry,
+      strike: tradesTable.strike,
+      optionType: tradesTable.optionType,
       buyQty: tradesTable.buyQty,
       sellQty: tradesTable.sellQty,
       avgBuyPrice: tradesTable.avgBuyPrice,
@@ -177,6 +183,7 @@ export function scanBreaches(scope?: BreachScanScope): Breach[] {
     .where(accountId > 0 ? and(isOpen, eq(tradesTable.accountId, accountId)) : isOpen)
     .all();
   const mtm = getMtmMap();
+  const contractMarks = getContractMarkMap(open);
   const inputs: AlertPositionInput[] = open.map((t) => {
     const isShort = sideOf(t) === "short";
     return {
@@ -190,7 +197,7 @@ export function scanBreaches(scope?: BreachScanScope): Breach[] {
       // — that rung raised "NIFTY: mark 23450 has reached your target 150" on
       // an option whose premium had not moved. The 0 tail stays: it is the
       // "no mark at all" signal `detectBreaches` skips on (`!(p.mtm > 0)`).
-      mtm: storedMarkFor(t, mtm) ?? t.closingPrice ?? 0,
+      mtm: storedMarkFor(t, mtm, contractMarks) ?? t.closingPrice ?? 0,
       slPlanned: t.slPlanned,
       trailingSl: t.trailingSl,
       targetPlanned: t.targetPlanned,

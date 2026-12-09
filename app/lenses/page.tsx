@@ -6,6 +6,7 @@ import { getEntitlement } from "@/lib/queries/license";
 import { LENSES, lensGroups, groupIds, type LensKind } from "@/lib/domain/lenses";
 import { toLensRow, type LensGroupRow } from "@/lib/domain/lens-edge";
 import { computeKpis } from "@/lib/analytics/metrics";
+import { kpiEvidence } from "@/lib/analytics/evidence";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +46,12 @@ export default function LensesPage() {
       const members = groupIds(group, trades)
         .map((id) => byId.get(id))
         .filter((t) => t != null);
-      return { group, row: toLensRow(computeKpis(members), pro) };
+      // v4.9.0 W2 FE-07: the evidence chips are computed only when entitled —
+      // they sit inside the Pro edge object, and a free visit pays nothing. None
+      // on the Outcome lens: a group SELECTED on its result has a tautological
+      // win rate and expectancy, and an interval on it would dress that up.
+      const evidence = pro && lens.kind !== "outcome" ? kpiEvidence(members) : undefined;
+      return { group, row: toLensRow(computeKpis(members), pro, evidence ? { evidence } : undefined) };
     });
   }
 

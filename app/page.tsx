@@ -16,6 +16,8 @@ import { scanBreachesForSelectedAccount } from "@/lib/jobs/auto-mtm";
 import { getSelectedAccountId } from "@/lib/queries/accounts";
 import { getDashboardTrades, getDashboardAggregate } from "@/lib/queries/trades";
 import { parseDashboardFilters } from "@/lib/analytics/dashboard-aggregate";
+import { getEntitlement } from "@/lib/queries/license";
+import { dashboardInsight } from "@/components/dashboard/dashboard-insight";
 import { getSettings, getGlobalRisk } from "@/lib/queries/settings";
 import { getBucketCapital } from "@/lib/queries/bucket-capital";
 import { getGoalView, getAggregateGoalProgress } from "@/lib/queries/goals";
@@ -49,11 +51,13 @@ async function DashboardFigures({
   monthlyStretch: number | null;
 }) {
   const sp = (await searchParams) ?? {};
-  const aggregate = getDashboardAggregate(parseDashboardFilters(sp, defaultBucket(workspace)));
+  const filters = parseDashboardFilters(sp, defaultBucket(workspace));
+  const aggregate = getDashboardAggregate(filters);
   return (
     <DashboardClient
       workspace={workspace}
       aggregate={aggregate}
+      {...dashboardInsight(filters, getEntitlement().pro)}
       monthlyBase={monthlyBase}
       monthlyStretch={monthlyStretch}
     />

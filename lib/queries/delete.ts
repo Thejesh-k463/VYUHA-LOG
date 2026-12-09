@@ -1,7 +1,7 @@
 import "server-only";
 import { inArray, eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { trades, tradeLegs, tradeAttachments, importBatches, ipos, ledgerEntries, brokerReference } from "@/lib/db/schema";
+import { trades, tradeLegs, tradeAttachments, importBatches, ipos, ledgerEntries, brokerReference, tradeTickets } from "@/lib/db/schema";
 import { recordAudit, recordAuditMany } from "@/lib/audit";
 import { writeTrashSnapshot, stashAttachmentFiles } from "@/lib/trash";
 import { resolveDeleteScope, type DeletePreview } from "@/lib/domain/delete-scope";
@@ -206,6 +206,12 @@ export function deleteTradesByIds(
   const ipoRefRows = collectIdChunks(allowedIds, (chunk) =>
     db.select({ ipoId: ipos.id, tradeId: ipos.tradeId }).from(ipos).where(inArray(ipos.tradeId, chunk)).all(),
   ) as { ipoId: number; tradeId: number }[];
+  // v4.9.0 W2 FE-01 — trade tickets linked to these trades. The ticket is the
+  // user's own plan and is KEPT; only the link is cleared (matched_*), and the
+  // pair goes into the snapshot so a Trash restore re-links it (lib/trash.ts).
+  const ticketRefRows = collectIdChunks(allowedIds, (chunk) =>
+    db.select({ ticketId: tradeTickets.id, tradeId: tradeTickets.matchedTradeId, source: tradeTickets.matchSource, matchedAt: tradeTickets.matchedAt }).from(tradeTickets).where(inArray(tradeTickets.matchedTradeId, chunk)).all(),
+  ) as { ticketId: number; tradeId: number; source: "auto" | "manual" | null; matchedAt: string | null }[];
 
   // The recovery, before anything is touched. See the header: no snapshot, no
   // delete.
@@ -226,6 +232,7 @@ export function deleteTradesByIds(
       // vanished from every consumer. `env.ipoRefs == null` now means a
       // pre-4.3.0 envelope and nothing else; `[]` means "nothing to re-link".
       ipoRefs: ipoRefRows,
+      ticketRefs: ticketRefRows,
       referenceRows: referenceRows.length ? (referenceRows as unknown as Record<string, unknown>[]) : undefined,
       reason,
       accountId,
@@ -262,6 +269,10 @@ export function deleteTradesByIds(
       // does in a single statement; on a 2,000-trade delete it was 2,000 of the
       // 4,010 statements the operation took.
       forEachIdChunk(allowedIds, (chunk) => tx.update(ipos).set({ tradeId: null }).where(inArray(ipos.tradeId, chunk)).run());
+      // Trade tickets: unlinked, never deleted (snapshotted above as ticketRefs).
+      forEachIdChunk(allowedIds, (chunk) =>
+        tx.update(tradeTickets).set({ matchedTradeId: null, matchSource: null, matchedAt: null }).where(inArray(tradeTickets.matchedTradeId, chunk)).run(),
+      );
       // Unlink ledger entries the same way. Leaving the id in place looked
       // harmless — there are no real foreign keys, nothing crashes — but a
       // dangling ref is a link to a trade that does not exist, and the next

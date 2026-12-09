@@ -361,6 +361,11 @@ function StalenessChip({
           {NOT_PRICED_BY_FEED}
         </Badge>
       )}
+      {row.foMarkNote ? (
+        <Badge variant="secondary" size="xs" data-testid="fo-mark-note">
+          {row.foMarkNote}
+        </Badge>
+      ) : null}
     </span>
   );
 }

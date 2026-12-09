@@ -35,8 +35,9 @@ import {
 import { todayIstIso } from "@/lib/domain/trading-day";
 import { readCapRows } from "@/lib/queries/risk-cap";
 import { resolvePerTradeCap } from "@/lib/risk/limits";
-import { getSelectedAccountId } from "./accounts";
+import { getAccounts, getSelectedAccountId } from "./accounts";
 import { getClinicTrades } from "./trades";
+import { sequenceKeyFor } from "@/lib/analytics/behaviour-events";
 
 /**
  * EDGE CLINIC — the server half (v4.7.0 C2; design D2/D3/D5 + the review's
@@ -100,14 +101,16 @@ export function clinicDigest(scopeKey: string, opts: ClinicOptions, ts: readonly
 }
 
 /**
- * The inputs for one scope. `accountId` 0 = the All view (every account, through
- * `getClinicTrades()`'s selected-scope read, which IS all when the selection is 0);
+ * The inputs for one scope. `accountId` 0 = the All view (every account, each row
+ * tagged with its behaviour `sequenceKey` — `allViewTrades`, v4.9.0 FE-12);
  * an id > 0 reads exactly that account. Used directly only where the account is
  * NOT the selection: an experiment's own account (review change 3).
  */
 export function clinicInputsFor(accountId: number, today: string = todayIstIso()): ClinicInputs {
   const selected = getSelectedAccountId();
-  const ts = accountId === selected ? getClinicTrades() : getClinicTrades(accountId > 0 ? [accountId] : allAccountIds());
+  const ts = accountId > 0
+    ? (accountId === selected ? getClinicTrades() : getClinicTrades([accountId]))
+    : allViewTrades();
   const opts = engineOptions(today);
   const scopeKey = scopeKeyOf(accountId);
   return { accountId, scopeKey, trades: ts, opts, digest: clinicDigest(scopeKey, opts, ts) };
@@ -115,6 +118,20 @@ export function clinicInputsFor(accountId: number, today: string = todayIstIso()
 
 function allAccountIds(): number[] {
   return db.select({ id: accounts.id }).from(accounts).all().map((r) => r.id);
+}
+
+/**
+ * The All view's book (v4.9.0 FE-12): every account's rows, each tagged with its
+ * behaviour `sequenceKey` (the account's tax person, else the account), so the
+ * engine never reads one person's loss as "before" another person's trade. Read
+ * per account through `getClinicTrades([id])` (the projection carries no account
+ * column), then put back in id order — the digest hashes that order.
+ */
+function allViewTrades(): ClinicTrade[] {
+  const keyOf = sequenceKeyFor(getAccounts());
+  return allAccountIds()
+    .flatMap((id) => getClinicTrades([id]).map((t) => ({ ...t, sequenceKey: keyOf(id) })))
+    .sort((a, b) => a.id - b.id);
 }
 
 /**

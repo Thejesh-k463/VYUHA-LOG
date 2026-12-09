@@ -8,7 +8,7 @@ import { needsPersonChoice, resolveTaxScope } from "@/lib/queries/tax-scope";
 import { TaxPersonLine, TaxPersonPicker } from "@/components/reports/tax-person-scope";
 import { getMtmMap } from "@/lib/queries/mtm";
 import { getSettings } from "@/lib/queries/settings";
-import { daysBetween, fyWindowFor, openLotsOf, type OpenLot, type RealisedCgBuckets } from "@/lib/analytics/harvest";
+import { daysBetween, fyWindowFor, openLotsOf, runwayLotsOf, type OpenLot, type RealisedCgBuckets } from "@/lib/analytics/harvest";
 import { closedOnOrAfter, fyDateOf } from "@/lib/analytics/tax";
 import { classifyGain, fmvTotalOf, MTF_NOT_DEDUCTED_NOTE } from "@/lib/analytics/capital-gains";
 import { assetClassFor, heldMoreThanMonths, holdingMonthsFor } from "@/lib/analytics/cg-heads";
@@ -160,17 +160,14 @@ export default async function HarvestPage({
     currentFy,
   );
 
+  // v4.9.0 W2 — one runway lot per open FIFO tranche, dated from its OWN entry
+  // leg (runwayLotsOf); the parent's first buy dated every tranche of a ladder.
   const runway = ltcgRunway(
-    trades
-      .filter((t) => t.isOpen)
-      .map((t) => {
-        const qty = Math.max(t.buyQty - t.sellQty, 0) || t.buyQty;
-        const price = mtm.get(t.symbol.toUpperCase()) ?? t.closingPrice ?? t.avgBuyPrice;
-        return {
-          id: t.id, symbol: t.symbol, segment: t.segment, buyDate: t.buyDate,
-          unrealised: (price - t.avgBuyPrice) * qty,
-        };
-      }),
+    runwayLotsOf(
+      trades.filter((t) => t.isOpen),
+      openTranches,
+      (t) => mtm.get(t.symbol.toUpperCase()) ?? t.closingPrice ?? t.avgBuyPrice,
+    ),
     today,
   );
 

@@ -446,6 +446,46 @@ export const FEED_BLOCKED_COPY = {
 export const NOT_PRICED_BY_FEED = "Not priced by this feed";
 
 /**
+ * v4.9.0 W2 FE-02 — what the desk says about an option's or future's NSE F&O
+ * bhavcopy mark (lib/domain/contract-key.ts), beside the staleness pill:
+ *   • a contract mark on a zero-volume day: NSE's ClsPric is the PREVIOUS close
+ *     carried forward, so the day is named and the carry said;
+ *   • a contract with NO NSE key (MCX, BSE / SENSEX / BANKEX, no expiry day):
+ *     the F&O file can never price it, and the row says so instead of looking
+ *     like a missing download.
+ * A live quote outranks both (the note describes a stored mark only); a keyed
+ * contract with no stored row says nothing — its close or entry is what it shows.
+ */
+/**
+ * v4.9.0 W2 FE-05 — the heat triple's words (`gapHeat`, lib/live/heat.ts). The
+ * third figure is printed apart and never added: a stopless row has no loss
+ * limit to measure, only an exposure.
+ */
+export const GAP_HEAT_COPY = {
+  pair: (atStops: string, ifGap: string) => `${atStops} at stops · ${ifGap} if they gap`,
+  lowerBound: (n: number) =>
+    `${n} row${n === 1 ? "" : "s"} with under 20 sessions of its own gaps — not measured, counted at the stop, so the gap figure is a lower bound.`,
+  stopless: (amount: string, k: number) => `stopless ${amount} across ${k} row${k === 1 ? "" : "s"}`,
+} as const;
+
+export const FO_MARK_COPY = {
+  untraded: (day: string) => `untraded on ${day}, NSE carried the previous close`,
+  notInFile: "not in the NSE file",
+} as const;
+
+export function foMarkNoteFor(o: {
+  instrumentType: string | null;
+  quoted: boolean;
+  keyed: boolean;
+  contract: { untraded: boolean; asOf: string | null } | null;
+}): string | null {
+  if (o.instrumentType !== "option" && o.instrumentType !== "future") return null;
+  if (o.quoted) return null;
+  if (o.contract) return o.contract.untraded && o.contract.asOf ? FO_MARK_COPY.untraded(o.contract.asOf) : null;
+  return o.keyed ? null : FO_MARK_COPY.notInFile;
+}
+
+/**
  * Does THIS row, under THIS feed, carry that label?
  *
  * PURE, and keyed on the provider STRING rather than on a capability flag, so

@@ -456,6 +456,32 @@ describe("account delete / merge carry the experiments; restore of a pre-4.7 bac
   }, 40_000);
 });
 
+describe("v4.9.0 FE-12 — the All view keys behaviour on the TAX PERSON, never interleaving two books", () => {
+  it("each All-view row carries its account's person; one person across two accounts is one sequence", () => {
+    // A loss in A at 09:20–09:40 and a win in a second account (E, its own account
+    // here — B was merged away above) entered 10:00 the same day.
+    const E = 5;
+    t.db.insert(t.schema.accounts).values({ id: E, name: "Book E", isDefault: false }).run();
+    const day = "2026-11-02";
+    const ids = [
+      t.db.insert(t.schema.trades).values(closed(A, 0, { buyDate: day, sellDate: day, entryTime: "09:20", exitTime: "09:40", netPnl: -500, rMultiple: -1 })).returning({ id: t.schema.trades.id }).get().id,
+      t.db.insert(t.schema.trades).values(closed(E, 1, { buyDate: day, sellDate: day, entryTime: "10:00", exitTime: "10:30", netPnl: 400, rMultiple: 1 })).returning({ id: t.schema.trades.id }).get().id,
+    ];
+    const keyOf = (id: number) => q.clinicInputsFor(ALL).trades.find((x) => x.id === id)?.sequenceKey;
+    try {
+      expect(keyOf(ids[0])).toBe(`account:${A}`);
+      expect(keyOf(ids[1])).toBe(`account:${E}`);
+      t.db.update(t.schema.accounts).set({ taxIdentity: "Same Person" }).run();
+      expect(keyOf(ids[0])).toBe("SAME PERSON");
+      expect(keyOf(ids[1])).toBe("SAME PERSON");
+    } finally {
+      for (const id of ids) t.db.delete(t.schema.trades).where(await_eq(t.schema.trades.id, id)).run();
+      t.db.update(t.schema.accounts).set({ taxIdentity: null }).run();
+      t.db.delete(t.schema.accounts).where(await_eq(t.schema.accounts.id, E)).run();
+    }
+  });
+});
+
 describe("ENGINE_VERSION is pinned to the engine's output (golden report)", () => {
   /** A fixed book across two segments, four setups, two grades and the F&O cuts. */
   function goldenBook(): ClinicTrade[] {
@@ -483,6 +509,12 @@ describe("ENGINE_VERSION is pinned to the engine's output (golden report)", () =
     // c3.0 (v4.7.0 C3): sizing over kellySample() — no cap-unit R, no basis-less sale — at the floor 30, plus `sizingSample`.
     // c3.1 (v4.7.0 audit, owner Q3 / review R4 / CG-1): the ceiling per 1R, `lossHi`, off-grid empirical Kelly null.
     // c4.0 (v4.8.0 F1): `decay.band` out; `decay.trace` (≤ 120 points) / `usual` / `recent` in.
-    expect({ ENGINE_VERSION, hash }).toEqual({ ENGINE_VERSION: "c4.0", hash: "7993ee25daf0902acb186bfefc6580707ea4bbf46e3b10f02b332d0312cf63e4" });
+    // c5.0 (v4.9.0 W3 FE-12): one behaviour event model — side-aware exit order, the WHOLE-BOOK prior-outcome
+    //   rule, unordered refusals with coverage, k-th by entry, days hold = multi-day only. On this book a full
+    //   by-path diff against c4.0 moves 42 leaves, ALL under `behaviour` (no cell, F&O cut or deflation
+    //   figure): the after-win/loss and size arms re-count by the prior rule (eq_intraday after-loss
+    //   unclear → likely), the days hold arms lose same-day rows (index options 28 / 9 → 0 / 0) and the
+    //   15 rows whose stored short side inverts their dates (unknown hold).
+    expect({ ENGINE_VERSION, hash }).toEqual({ ENGINE_VERSION: "c5.0", hash: "a6bf370ab24a9f4c0cb429f9abf715eec6dc2a7ef460889eba73ceae3b832937" });
   });
 });

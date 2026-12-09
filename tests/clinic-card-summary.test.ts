@@ -213,7 +213,7 @@ describe("the compute writes the summary next to the report", () => {
     const ins = q.clinicInputs();
     expect(ins.digest).toBe(row.digest);
     expect(row.reportJson).toBe(JSON.stringify(edgeClinic(ins.trades, ins.opts)));
-    expect(row.engineVersion).toBe("c4.0");
+    expect(row.engineVersion).toBe("c5.0"); // v4.9.0 W3 FE-12
   });
 
   it("a thin book stores a summary with NO finding and the teaser; the All view stores its own", () => {

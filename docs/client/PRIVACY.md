@@ -56,7 +56,13 @@ Exactly four kinds, and only one of them is automatic:
    daily files per app open from the same archive, 1.5 seconds apart, until
    your 252-day window is complete; and *the history backfill* — up to 252
    past daily files, one every 1.5 seconds, and only when you press the
-   button and confirm it.
+   button and confirm it. And, if you switch each on (each is off by
+   default, and each asks you to read what it downloads first), the F&O
+   bhavcopy and the F&O ban list, from the same host: one F&O file each
+   trading evening, from which each contract's close (options) or settlement
+   price (futures) is stored here, and the day's securities-in-ban file, kept
+   as a dated history — a day that could not be downloaded is shown as
+   unknown, never as no ban.
    The backfill is never automatic, it can be stopped at any point, and
    whatever it has already saved is kept. These files are the same public
    market data served to everyone: they carry no account, no identifier and

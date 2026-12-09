@@ -2,6 +2,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { TrackerClient } from "@/components/trackers/tracker-client";
 import { getTrackerTrades } from "@/lib/queries/trades";
 import { getMtmMap } from "@/lib/queries/mtm";
+import { getContractMarkMap } from "@/lib/queries/fo-marks";
 import { getBucketCapital } from "@/lib/queries/bucket-capital";
 import { deriveOpenPositions } from "@/lib/analytics/positions";
 import { accrueMtfInterest } from "@/lib/jobs/mtf-accrual";
@@ -46,7 +47,7 @@ export default function EquityTrackerPage() {
   const isinById = new Map(trades.map((t) => [t.id, t.isin]));
   // No margin map: nothing estimates a funded amount any more (D7), so the
   // per-broker own-margin % is read only by the /risk margin check.
-  const positions = deriveOpenPositions(trades, mtm, today)
+  const positions = deriveOpenPositions(trades, mtm, today, getContractMarkMap(trades))
     .filter((p) => p.bucket === "equity")
     .map((p) => {
       // D7 (close-readers#1) — a row whose funding the journal never recorded

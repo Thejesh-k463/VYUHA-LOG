@@ -159,8 +159,10 @@ describe("the calculator branches ledger-vs-scalar, and says when it ignores the
 describe("the ITR taxes-paid surface emits blank, never 0", () => {
   it("the page reads the ledger through the pure schedule builder", () => {
     const page = read(ITR_PAGE);
-    expect(page).toMatch(/taxesPaidByFy\(/);
-    expect(page).toMatch(/taxesPaidExportRows\(/);
+    // v4.9.0 W2 B-TAX: the page reads getItrModel (lib/queries/tax-itr.ts), the ONE ITR composer.
+    const model = read("lib/queries/tax-itr.ts");
+    expect(model).toMatch(/taxesPaidByFy\(/);
+    expect(model).toMatch(/taxesPaidExportRows\(/);
     // The rendered amount column falls back to an em dash on null, never 0.
     expect(page).toMatch(/l\.amount === null \? <span/);
   });

@@ -11,7 +11,11 @@ import { riskConfig } from "@/lib/db/schema";
 import { resolvePerTradeCap, withSegmentCap } from "@/lib/risk/limits";
 import { breachReport, disciplineByWeek } from "@/lib/analytics/discipline";
 import { PROCESS_SCORE_FLOOR } from "@/lib/analytics/process-score";
-import { computeFnoReality } from "@/lib/analytics/sebi-reality";
+import { cohortMirror, computeFnoReality, fnoNetByFy, pickCohortYear, type CohortScope } from "@/lib/analytics/sebi-reality";
+import { fyDateOf } from "@/lib/analytics/tax";
+import { getSelectedAccountId } from "@/lib/queries/accounts";
+import { needsPersonChoice, resolveTaxScope } from "@/lib/queries/tax-scope";
+import { getSettings } from "@/lib/queries/settings";
 import { playbookStats, mistakeReport, emotionReport, playbookRuleCost, PLAYBOOK_RULE_PREFIX } from "@/lib/analytics/behavior";
 import { getPlaybooks } from "@/lib/queries/playbooks";
 import { inr, num } from "@/lib/format";
@@ -30,7 +34,7 @@ import { provenanceRowOf, rProvenanceCounts, rProvenanceLine } from "@/lib/analy
 const COLS = [
   { key: "week", label: "Week" }, { key: "weekStart", label: "Starting" },
   { key: "trades", label: "Trades" }, { key: "riskCapRespectedPct", label: "Risk cap %" },
-  { key: "dailyStopRespectedPct", label: "Daily stop %" }, { key: "planningPct", label: "Planned %" },
+  { key: "dailyStopRespectedPct", label: "Daily stop %" }, { key: "planningPct", label: "Levels recorded %" },
   { key: "processScore", label: "Process score" }, { key: "refusal", label: "Why no score" },
 ];
 
@@ -73,6 +77,16 @@ export function DisciplineTab() {
     refusal: w.refusal?.reason ?? "",
   }));
   const fnoReality = computeFnoReality(trades);
+  // v4.9.0 W2 FE-06 — binary placement beside SEBI's loss-making share. `trades`
+  // is the selected view's read (invariant 8); the scope names that VIEW, and All
+  // accounts over two tax persons gets no figure (SEBI counts ONE person).
+  const accountId = getSelectedAccountId();
+  const cohortScope: CohortScope =
+    accountId > 0 ? { kind: "account" } : needsPersonChoice(resolveTaxScope(null)) ? { kind: "many-persons" } : { kind: "person-all-accounts" };
+  const cohort = cohortMirror(
+    pickCohortYear(fnoNetByFy(trades.map((t) => ({ ...t, fyDate: fyDateOf(t) })), getSettings()?.fyStartMonth ?? 4).years),
+    cohortScope,
+  );
 
   // P2.4 — behavioral rollups: which playbooks pay, what mistakes cost, how emotions trade.
   const behaviorTrades = trades.map((t) => ({
@@ -169,7 +183,7 @@ export function DisciplineTab() {
           </CardContent>
         </Card>
 
-        <SebiRealityCard reality={fnoReality} />
+        <SebiRealityCard reality={fnoReality} cohort={cohort} />
 
         <Card className="p-0">
           <CardHeader className="flex-row items-center justify-between">

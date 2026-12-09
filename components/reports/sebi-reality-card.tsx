@@ -2,7 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { inr, inrCompact } from "@/lib/format";
 import { Info } from "lucide-react";
-import type { FnoReality } from "@/lib/analytics/sebi-reality";
+import type { CohortMirror, FnoReality } from "@/lib/analytics/sebi-reality";
 
 function Mini({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
@@ -13,7 +13,7 @@ function Mini({ label, value, tone }: { label: string; value: string; tone?: str
   );
 }
 
-export function SebiRealityCard({ reality }: { reality: FnoReality }) {
+export function SebiRealityCard({ reality, cohort }: { reality: FnoReality; cohort?: CohortMirror }) {
   const { facts } = reality;
   const pnlTone = reality.netPnl > 0 ? "text-profit" : reality.netPnl < 0 ? "text-loss" : "text-muted-foreground";
 
@@ -57,6 +57,15 @@ export function SebiRealityCard({ reality }: { reality: FnoReality }) {
           </>
         ) : (
           <p className="text-sm text-muted-foreground">{reality.verdict}</p>
+        )}
+
+        {/* v4.9.0 W2 FE-06 — which of SEBI's two groups one FY falls in: binary,
+            never a percentile or a rank; the scope line names the view. */}
+        {cohort && (
+          <div className="rounded-lg border border-border px-3 py-2 text-sm" data-testid="sebi-cohort" data-cohort={cohort.kind === "placed" ? cohort.side : cohort.kind}>
+            <div>{cohort.line}</div>
+            {cohort.kind === "placed" && <div className="mt-0.5 text-[0.6875rem] text-muted-foreground">{cohort.scopeLine}</div>}
+          </div>
         )}
 
         <p className="text-[0.6875rem] text-muted-foreground">

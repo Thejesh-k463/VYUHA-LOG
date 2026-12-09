@@ -15,6 +15,8 @@
 //    line, never silently netted (invariant 6: no invented reconciliation).
 
 import type { FySummary } from "@/lib/analytics/tax";
+import type { ClinicCard } from "@/lib/analytics/edge-clinic-contract";
+import type { EvidenceGrade } from "@/lib/analytics/edge-clinic";
 
 export interface FirstReadHead {
   key: "stcg111A" | "stcgOther" | "ltcg112A" | "ltcg112" | "cgUndetermined" | "intradaySpeculative" | "fnoBusiness";
@@ -77,6 +79,62 @@ export const FIRST_READ_COPY = {
   taxLink: "Open the tax report",
   choosePerson: "This view holds more than one tax person, so no single figure is shown.",
 } as const;
+
+// ── The ONE behaviour sentence (v4.9.0 W2 B-INSIGHT, UX-02 remainder) ─────────
+//
+// PRO (owner ruling B4: the split stays free, only this sentence is checked).
+// It is the Edge Clinic's own graded reading, never a second engine: the first
+// finding of the cached weekly note (`getClinicCard`, the Arjun's Eye card's
+// source), printed with the Clinic's grade as its evidence chip. Rules:
+//  * NEVER ADVICE — a finding whose verb is "imperative" is skipped (only an
+//    `established` cell carries one), as is an `insufficient` one (headline "—");
+//    the headline alone is printed, never the "Test: …" detail.
+//  * Otherwise the whole-book teaser's "trades still needed" (the Clinic's own
+//    `tradesStillNeeded`, linked — never recomputed here).
+//  * No cached report → says so; nothing to say → null (no sentence at all).
+// Scope: the Clinic reads the SELECTED account's whole book (all years), not
+// the tax person's FY — the sentence carries that scope line. A card from
+// another engine version (`engineChanged`) has no report and reads not-computed.
+
+export type FirstReadBehaviour =
+  | { kind: "finding"; label: string; grade: EvidenceGrade; headline: string; provenanceLine: string }
+  | { kind: "needs-trades"; grade: EvidenceGrade; tradesStillNeeded: number; closedTrades: number }
+  | { kind: "not-computed" };
+
+/** Which VIEW the Clinic read: one selected account, or All accounts over ONE
+ *  tax person (two persons never reach here — the First read is a picker then). */
+export type BehaviourScope = "account" | "person-all-accounts";
+
+/** The scope line — states the VIEW, never "this account" under All accounts. Pure. */
+export function behaviourScopeLine(scope: BehaviourScope): string {
+  return scope === "account"
+    ? "From the Edge Clinic's last reading of this account's whole book, all years."
+    : "From the Edge Clinic's last reading of every account of this tax person, all years.";
+}
+
+export const FIRST_READ_BEHAVIOUR_COPY = {
+  notComputed: "No Edge Clinic reading yet — it is computed on the Edge Clinic page.",
+  clinicLink: "Open the Edge Clinic",
+} as const;
+
+/** The "needs n more trades" sentence. Pure. */
+export function needsTradesLine(n: number): string {
+  return `The Edge Clinic needs ${n} more trade${n === 1 ? "" : "s"} before it can read a behaviour from this book.`;
+}
+
+/** The ONE behaviour sentence from the Clinic's cached card, or null. Pure. */
+export function firstReadBehaviour(card: ClinicCard): FirstReadBehaviour | null {
+  if (!card.hasReport) return { kind: "not-computed" };
+  const f = card.finding;
+  if (f && f.verb !== "imperative" && f.grade !== "insufficient" && f.headline !== "—") {
+    return { kind: "finding", label: f.label, grade: f.grade, headline: f.headline, provenanceLine: f.provenanceLine };
+  }
+  const t = card.teaser;
+  if (t && t.tradesStillNeeded != null && t.tradesStillNeeded > 0) {
+    return { kind: "needs-trades", grade: t.grade, tradesStillNeeded: t.tradesStillNeeded, closedTrades: t.closedTrades };
+  }
+  return null;
+}
 
 /** The add-back sentence, or null when nothing was added back. Pure. */
 export function addBackLine(read: Pick<FirstRead, "addedBack">, inr: (n: number) => string): string | null {

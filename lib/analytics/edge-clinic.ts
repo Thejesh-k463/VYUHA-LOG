@@ -43,6 +43,7 @@ import { PLAYBOOK_RULE_PREFIX } from "@/lib/analytics/behavior";
 import { DTE_BANDS } from "@/lib/analytics/options-seller-depth";
 import { isFnoSegment } from "@/lib/analytics/sebi-reality";
 import { sideOf } from "@/lib/domain/side";
+import { behaviourEvents, priorOutcomes, sameDayReentries, type Prior } from "@/lib/analytics/behaviour-events";
 import { SEGMENT_LABELS, type Segment } from "@/lib/domain/constants";
 import * as S from "@/lib/analytics/edge-clinic-stats";
 import { SETUP_GRADES, type SetupGrade } from "@/lib/analytics/edge-clinic-contract";
@@ -62,8 +63,13 @@ import { SETUP_GRADES, type SetupGrade } from "@/lib/analytics/edge-clinic-contr
  *        on the sizing card, an off-grid empirical Kelly / fc is null, the refusal names its reason
  *   c4.0 v4.8.0 wave F1 — `decay.band` (one t-interval per trade, 71 % of the cached report) is gone;
  *        `decay` carries `trace` (the rolling mean, at most 120 points), `usual` and `recent`
+ *   c5.0 v4.9.0 wave W3 (FE-12) — one behaviour event model (lib/analytics/behaviour-events.ts):
+ *        cell series in side-aware EXIT order; after-win/loss, size-creep and re-entry by the
+ *        prior-outcome rule (latest exit at or before this ENTRY, same tax person), unordered
+ *        same-day pairs refused with coverage; k-th trade by ENTRY order; the days hold arm
+ *        holds multi-day trades only (same-day trades are minutes, never pooled as 0 days)
  */
-export const ENGINE_VERSION = "c4.0";
+export const ENGINE_VERSION = "c5.0";
 
 /** Finance (No. 2) Act 2024 STT step for F&O — must equal `STT_EPOCH_2024` in lib/db/seed-data.ts (a test pins it). */
 export const FNO_STT_EPOCH = "2024-10-01";
@@ -133,6 +139,12 @@ export interface ClinicTrade {
   entryDte: number | null;
   lotSize: number | null;
   importNotes?: string | null;
+  /**
+   * v4.9.0 FE-12: the behaviour sequence (the account's tax person, else the
+   * account) — "after a loss" is never decided across two people's books. Set by
+   * lib/queries/edge-clinic.ts on the All view; absent = one book.
+   */
+  sequenceKey?: string | null;
 }
 
 export interface ClinicOptions {
@@ -444,33 +456,15 @@ export function dayOf(s: string | null | undefined): string | null {
   return null;
 }
 
-/** Whole days since the epoch for an ISO day, validated (no `new Date` on a raw field). */
-function dayNumber(iso: string | null): number | null {
-  if (!iso) return null;
-  const [y, mo, d] = iso.split("-").map(Number);
-  if (!(mo >= 1 && mo <= 12) || !(d >= 1)) return null;
-  const DAY_MS = 86_400_000;
-  const monthStart = Date.UTC(y, mo - 1, 1);
-  const daysInMonth = Math.round((Date.UTC(y, mo, 1) - monthStart) / DAY_MS);
-  if (!Number.isFinite(monthStart) || d > daysInMonth) return null; // 2026-02-31 and friends
-  return Math.round(monthStart / DAY_MS) + d - 1;
-}
-
-/** Minutes after midnight for "HH:MM" / "HH:MM:SS", else null. */
-function minuteOf(s: string | null): number | null {
-  if (!s) return null;
-  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(s.trim());
-  if (!m) return null;
-  const h = Number(m[1]);
-  const mi = Number(m[2]);
-  if (h > 23 || mi > 59) return null;
-  return h * 60 + mi + (m[3] ? Number(m[3]) / 60 : 0);
-}
-
-/** Chronological = sellDate then exitTime (as `tiltBehaviour` sorts), ties by id. */
+/**
+ * Chronological = EXIT order of the behaviour events (v4.9.0 FE-12): the side-aware
+ * exit date (a short closes on its buy-back — `sellDate` is its ENTRY), then the
+ * exit time, ties by id. The series every cell reads (CUSUM, ΔE, decay) — the
+ * order outcomes were realised. "After X" checks never read this order; they read
+ * `priorOutcomes` (lib/analytics/behaviour-events.ts).
+ */
 function chronological(trades: ClinicTrade[]): ClinicTrade[] {
-  const key = (t: ClinicTrade) => `${dayOf(t.sellDate ?? t.buyDate) ?? ""}${t.exitTime ?? ""}`;
-  return [...trades].sort((a, b) => key(a).localeCompare(key(b)) || a.id - b.id);
+  return behaviourEvents(trades.filter((t) => !t.isOpen)).map((e) => e.trade);
 }
 
 const isOptionSegment = (s: Segment) => s === "index_option" || s === "stock_option" || s === "commodity_option";
@@ -627,7 +621,42 @@ function gapCheck(spec: GapSpec, ctx: Ctx): GapCheck {
   };
 }
 
-function behaviourChecks(seg: Segment, ts: ClinicTrade[], ctx: Ctx, provLine: string): GapCheck[] {
+/** Whole-book order facts (v4.9.0 FE-12), computed once over the closed book. */
+interface BookOrder {
+  /** Each closed trade's prior outcome (lib/analytics/behaviour-events.ts). */
+  prior: Map<number, Prior>;
+  /** Trades that are same-day re-entries after a loss (`sameDayReentries`). */
+  reentry: Set<number>;
+  /**
+   * k for the k-th ENTRY of its (book, entry day); absent when the day holds two
+   * or more entries and any lacks an entry time — that order is unknown, refused.
+   */
+  ordinal: Map<number, number>;
+}
+
+function bookOrder(closed: readonly ClinicTrade[]): BookOrder {
+  const events = behaviourEvents(closed);
+  const priors = priorOutcomes(events);
+  const prior = new Map<number, Prior>(events.map((e, k) => [e.trade.id, priors[k]]));
+  const reentry = new Set(sameDayReentries(events, priors).map((x) => x.reentry.trade.id));
+  const byDay = new Map<string, typeof events>();
+  for (const e of events) {
+    if (!e.entryDate) continue;
+    const key = `${e.sequenceKey}|${e.entryDate}`;
+    const arr = byDay.get(key) ?? [];
+    arr.push(e);
+    byDay.set(key, arr);
+  }
+  const ordinal = new Map<number, number>();
+  for (const day of byDay.values()) {
+    if (day.length > 1 && day.some((e) => e.entryMin == null)) continue;
+    day.sort((a, b) => (a.entryMin ?? 0) - (b.entryMin ?? 0) || a.trade.id - b.trade.id);
+    day.forEach((e, i) => ordinal.set(e.trade.id, i + 1));
+  }
+  return { prior, reentry, ordinal };
+}
+
+function behaviourChecks(seg: Segment, ts: ClinicTrade[], ctx: Ctx, provLine: string, order: BookOrder): GapCheck[] {
   const where = `in ${SEGMENT_LABELS[seg]}`;
   const afterWin: number[] = [];
   const afterLoss: number[] = [];
@@ -637,32 +666,40 @@ function behaviourChecks(seg: Segment, ts: ClinicTrade[], ctx: Ctx, provLine: st
   const reentry: number[] = [];
   const rest: number[] = [];
   const ord: [number[], number[], number[]] = [[], [], []];
-  let lastDay: string | null = null;
-  let ordinal = 0;
 
-  for (let i = 0; i < ts.length; i++) {
-    const cur = ts[i];
+  // v4.9.0 FE-12: ONE event model. "After a win / loss" = the prior outcome (the
+  // latest exit at or before this ENTRY, same book); a same-day re-entry = a prior
+  // LOSS that exited on this entry's date (`sameDayReentries`, the rule the cockpit
+  // reads too). An UNORDERED prior (same-day, no stamps) is refused from every arm
+  // and shows as coverage — never guessed.
+  // The prior outcome and the day ordinal are WHOLE-BOOK facts (`bookOrder`): an
+  // option loss at 10:00 makes a 10:05 equity entry "after a loss" here exactly as
+  // on Arjun's Eye. This segment's card reads them for its own trades.
+  let orderable = 0;
+  let withR = 0;
+  for (const cur of ts) {
     const r = rOf(cur);
-    const day = dayOf(cur.sellDate ?? cur.buyDate);
-    ordinal = day != null && day === lastDay ? ordinal + 1 : 1;
-    lastDay = day;
-    if (r != null && day != null) ord[Math.min(ordinal, 3) - 1].push(r);
-
-    const prev = i > 0 ? ts[i - 1] : null;
-    if (prev && prev.netPnl !== 0) {
-      const won = prev.netPnl > 0;
+    const p = order.prior.get(cur.id) ?? { kind: "unordered" as const };
+    if (r != null) withR++;
+    if (p.kind === "unordered") continue;
+    if (r != null) orderable++;
+    if (p.kind === "ordered" && p.outcome !== "flat") {
+      const won = p.outcome === "win";
       if (r != null) (won ? afterWin : afterLoss).push(r);
       sizeScope++;
       if (fin(cur.riskAmount) && cur.riskAmount > 0 && cur.riskSource !== "cap") {
         (won ? sizeAfterWin : sizeAfterLoss).push(cur.riskAmount);
       }
     }
-    if (r != null && prev) {
-      const prevDay = dayOf(prev.sellDate ?? prev.buyDate);
-      if (prev.netPnl < 0 && day != null && prevDay === day) reentry.push(r);
-      else rest.push(r);
-    }
+    // Both re-entry arms are trades WITH an ordered prior outcome (as before: the
+    // book's first trade has nothing to re-enter after).
+    if (r != null && p.kind === "ordered") (order.reentry.has(cur.id) ? reentry : rest).push(r);
+    const k = order.ordinal.get(cur.id);
+    if (r != null && k != null) ord[Math.min(k, 3) - 1].push(r);
   }
+  const orderCoverage = withR > 0 && orderable < withR ? { withData: orderable, of: withR } : null;
+  const kthN = ord[0].length + ord[1].length + ord[2].length;
+  const kthCoverage = withR > 0 && kthN < withR ? { withData: kthN, of: withR } : null;
 
   return [
     gapCheck(
@@ -675,7 +712,8 @@ function behaviourChecks(seg: Segment, ts: ClinicTrade[], ctx: Ctx, provLine: st
           { label: "after a win", values: afterWin },
           { label: "after a loss", values: afterLoss },
         ],
-        coverage: null,
+        // FE-12: trades whose prior outcome could be ordered, of those with an R.
+        coverage: orderCoverage,
         provenanceLine: provLine,
       },
       ctx,
@@ -691,7 +729,7 @@ function behaviourChecks(seg: Segment, ts: ClinicTrade[], ctx: Ctx, provLine: st
           { label: "2nd of the day", values: ord[1] },
           { label: "3rd+ of the day", values: ord[2] },
         ],
-        coverage: null,
+        coverage: kthCoverage,
         provenanceLine: provLine,
       },
       ctx,
@@ -722,7 +760,7 @@ function behaviourChecks(seg: Segment, ts: ClinicTrade[], ctx: Ctx, provLine: st
           { label: "other trades", values: rest },
           { label: "same-day re-entries after a loss", values: reentry },
         ],
-        coverage: null,
+        coverage: orderCoverage,
         provenanceLine: provLine,
       },
       ctx,
@@ -761,18 +799,14 @@ function holdClock(seg: Segment, ts: ClinicTrade[], ctx: Ctx, provLine: string):
   const dL: number[] = [];
   const mW: number[] = [];
   const mL: number[] = [];
-  for (const t of ts) {
-    if (t.netPnl === 0) continue;
-    const a = dayNumber(dayOf(t.buyDate));
-    const b = dayNumber(dayOf(t.sellDate));
-    if (a == null || b == null) continue;
-    const days = Math.abs(b - a);
-    (t.netPnl > 0 ? dW : dL).push(days);
-    if (days === 0) {
-      const e = minuteOf(t.entryTime);
-      const x = minuteOf(t.exitTime);
-      if (e != null && x != null) (t.netPnl > 0 ? mW : mL).push(Math.abs(x - e));
-    }
+  // v4.9.0 FE-12: the event model's hold — calendar days for a multi-day trade,
+  // minutes for a timed same-day one, never pooled (a same-day trade used to sit
+  // in the days arms as 0); an untimed same-day trade has no knowable hold.
+  for (const e of behaviourEvents(ts)) {
+    if (e.outcome === "flat") continue;
+    const win = e.outcome === "win";
+    if (e.hold.kind === "days") (win ? dW : dL).push(e.hold.days);
+    else if (e.hold.kind === "minutes") (win ? mW : mL).push(e.hold.minutes);
   }
   const days = holdMeasure("days", dW, dL, ctx);
   const minutes = holdMeasure("minutes", mW, mL, ctx);
@@ -1172,10 +1206,11 @@ export function edgeClinic(trades: readonly ClinicTrade[], opts: ClinicOptions):
     oneLotOverCap: f.oneLotOverCap,
   }));
 
+  const order = bookOrder(closed);
   const behaviour: SegmentBehaviour[] = segments.map((seg) => {
     const segTs = closed.filter((t) => t.segment === seg);
     const provLine = byKey.get(`${seg}|all`)!.copy.provenanceLine;
-    return { segment: seg, checks: behaviourChecks(seg, segTs, ctx, provLine), hold: holdClock(seg, segTs, ctx, provLine) };
+    return { segment: seg, checks: behaviourChecks(seg, segTs, ctx, provLine, order), hold: holdClock(seg, segTs, ctx, provLine) };
   });
 
   const provenance = closed.length ? rProvenanceCounts(closed.map(provenanceRowOf)) : { ...EMPTY_R_PROVENANCE };

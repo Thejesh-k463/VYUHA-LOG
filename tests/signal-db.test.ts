@@ -330,6 +330,16 @@ describe("getSignalTrades", () => {
     expect(all.length).toBe(mine.length + primary.length);
   });
 
+  it("v4.9.0 W2 FE-09: each row carries its STORED charges total (the shortfall ledger's fee line)", () => {
+    selectAccount(0);
+    const rows = signals.getSignalTrades();
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) {
+      const stored = (t.sqlite.prepare("SELECT charges_total_paise AS c FROM trades WHERE id = ?").get(r.id) as { c: number }).c;
+      expect(r.chargesTotal, `row ${r.id}`).toBe(stored / 100); // paise in the DB, rupees here (invariant 1)
+    }
+  });
+
   it("drops the tombstone and an envelope it cannot read — never a blank row on screen", () => {
     selectAccount(PRIMARY);
     const before = signals.getSignalTrades().length;

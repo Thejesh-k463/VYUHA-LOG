@@ -496,7 +496,8 @@ describe("B-2 /reports/performance never prices a derivative at the underlying's
   const OPTION_UNREALISED = (130 - 120) * 75; //      750  — its own close, no contract mark stored
   const EQUITY_UNREALISED = (2100 - 2000) * 10; //  1,000  — the cash mark, unchanged for equities
   const FUTURE_UNREALISED = (1450 - 1410) * 500; // 20,000 — the FUTURE's own mark, not RELIANCE cash
-  const UNREALISED = OPTION_UNREALISED + EQUITY_UNREALISED + FUTURE_UNREALISED; // 21,750
+  const CLOSE_FUT_UNREALISED = (CLOSE_FUT_ENTRY - CLOSE_FUT_CLOSE) * 500; // −25,000 — the HDFCBANK short at its own close (side rule, v4.9.0 W2 fix lane D3)
+  const UNREALISED = OPTION_UNREALISED + EQUITY_UNREALISED + FUTURE_UNREALISED + CLOSE_FUT_UNREALISED; // −3,250
 
   /** What the underlying-first rung produced: spot premium + a phantom future loss. */
   const UNREALISED_AT_UNDERLYING =

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { runAutoMtm } from "@/lib/jobs/auto-mtm";
 import { isAutoMtmEnabled, runBhavcopyCatchup } from "@/lib/jobs/bhavcopy-catchup";
+import { runFoMarks } from "@/lib/jobs/fo-bhavcopy";
+import { runFoBan } from "@/lib/jobs/fo-ban";
 
 export const runtime = "nodejs";
 
@@ -24,5 +26,16 @@ export async function POST() {
       /* offline, blocked, or refused — the envelope says which; never thrown to the client */
     });
   }
+  // v4.9.0 W2 FE-02 / FE-03: the two opt-in NSE F&O downloads ride the same
+  // background trigger. Each is a no-op unless its OWN switch is on AND the NSE
+  // data disclosure is acknowledged (checked inside the job, server-side); both
+  // run one after the other (the host sees one request at a time) and are fired
+  // with `void` like the catch-up above: a hanging host (3 attempts x 30 s per
+  // file) must never hold the runner's response.
+  void (async () => {
+    await runFoMarks().catch(() => null);
+    await runFoBan().catch(() => null);
+  })();
+  // The body stays the auto-MTM outcome only (pinned: tests/seams-v42-fix4 S5a).
   return NextResponse.json({ ok: true, ...outcome });
 }

@@ -28,6 +28,7 @@ import {
   type CalcSnapshot,
 } from "@/lib/domain/calc-snapshot";
 import { writeStored } from "@/components/layout/use-stored-value";
+import { TradeTicketPanel } from "@/components/calculator/trade-ticket-panel";
 import { INDEX_CONTRACTS, INDEX_LOTS_AS_OF, resolveIndexLot } from "@/lib/domain/index-contracts";
 
 const selectCls =
@@ -642,6 +643,22 @@ export function TradeCalculator({
           )}
         </CardContent>
       </Card>
+      {/* v4.9.0 W2 (FE-01): the Trade Ticket — the plan above, written down before the fill. */}
+      <TradeTicketPanel
+        prefill={{
+          symbol,
+          side,
+          segment,
+          exchange: effExchange,
+          entry: posOrNull(entry),
+          sl: posOrNull(sl),
+          target: posOrNull(target),
+          qty: qty > 0 ? qty : null,
+          riskBudget: posOrNull(riskBudget),
+          strike: isOptionSeg ? posOrNull(strike) : null,
+          optionType: effOptionType,
+        }}
+      />
       </div>
 
       {/* ---------------- Results ---------------- */}

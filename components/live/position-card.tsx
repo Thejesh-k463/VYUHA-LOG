@@ -167,6 +167,7 @@ export function PositionCard({
             {row.partial ? ` · ${POSITIONS_COPY.partiallyBooked(fmt.pct(row.partial.bookedPpm))}` : ""}
             {resultsIn !== null ? ` · ${resultsChip(resultsIn)}` : ""}
             {` · ${stalenessLabel(row.staleness, row.markAsOf ? fmt.shortDate(row.markAsOf) : null)}`}
+            {row.foMarkNote ? ` · ${row.foMarkNote}` : ""}
           </DialogDescription>
           {row.corpActions.length > 0 && (
             <div className="flex flex-wrap gap-2">

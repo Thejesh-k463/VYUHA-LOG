@@ -1052,3 +1052,78 @@ describe("v4.7.0 C6 — native pulls meet the book they restate", () => {
     expect(v.some((x) => x.startsWith("I8 ") && x.includes("one contract stored as two open rows"))).toBe(true);
   }, 60_000);
 });
+
+/**
+ * v4.9.0 W2 B-TICKET (FE-01) — trade tickets across the book's operations.
+ * The ticket ops are VARIANTS, not OPS: crossing two more ops with every OP
+ * would add ~2 × 2 × |OPS| pair scenarios at 90-130 ms each locally (> 15x on
+ * the Windows runner) for links only five lifecycle sites move. These are the
+ * W2-A "16 sequences" the harness can drive; the rest (re-import of the same
+ * hash, backup restore, broker-remove) are pinned in
+ * tests/trade-ticket-lifecycle.test.ts. I9 (book-ops.ts) checks every step:
+ * each ticket links <= 1 trade, in the journal, in its own account, of the
+ * identity it was written for.
+ * Measured 2026-12-10 03:03 IST, locally, with three other builders' suites
+ * running beside it (so the figures are high): the six its 175-810 ms, the block
+ * 10.6 s; the whole file 596 tests in 121 s (it was 590 before, same load). The
+ * 60 s timeouts follow the C2 block's precedent for the Windows runner.
+ */
+describe("v4.9.0 W2 — trade tickets across the book's operations", () => {
+  const ticketsIn = (accountId: number) =>
+    t.db.select().from(t.schema.tradeTickets).all().filter((k) => k.accountId === accountId);
+  const linkedTo = (tradeId: number) => t.db.select().from(t.schema.tradeTickets).all().filter((k) => k.matchedTradeId === tradeId);
+
+  it("I9 can fire — a ticket naming a trade that is not in the journal", async () => {
+    tpl.reset();
+    const ctx = freshCtx(t, m, ids);
+    t.sqlite.prepare(
+      "INSERT INTO trade_tickets (account_id, symbol, segment, side, valid_through, matched_trade_id, match_source) VALUES (?, 'X', 'eq_delivery', 'long', '2026-12-31', 999999, 'auto')",
+    ).run(ids.acctA);
+    expect((await checkInvariants(t.db, ctx)).map((v) => v.code)).toContain("I9");
+  });
+
+  it("I9 can fire — a ticket in one account naming a trade in the other", async () => {
+    tpl.reset();
+    const ctx = freshCtx(t, m, ids);
+    t.sqlite.prepare(
+      "INSERT INTO trade_tickets (account_id, symbol, segment, side, valid_through, matched_trade_id, match_source) VALUES (?, 'X', 'eq_delivery', 'long', '2026-12-31', ?, 'auto')",
+    ).run(ids.acctA, ids.dupB);
+    expect(describeViolations(await checkInvariants(t.db, ctx)).some((v) => v.startsWith("I9 ") && v.includes("names trade"))).toBe(true);
+  });
+
+  it("write → delete → restore: linked before the delete, linked after the restore; the seam re-run changes nothing", async () => {
+    const { ctx, violations } = await runSequence(["writeTicketOnDupA", "deleteDupInA1", "restoreLatestSnapshot", "afterCommitSeam"]);
+    expect(violations.join("\n")).toBe("");
+    expect(ctx.log.map((l) => l.status)).toEqual(["applied", "applied", "applied", "applied"]);
+    expect(linkedTo(ids.dupA)).toHaveLength(1);
+  }, 60_000);
+
+  it("merge: B's ticket on the dropped duplicate is re-pointed at A's survivor; the un-merge leaves it there", async () => {
+    const { ctx, violations } = await runSequence(["writeTicketOnDupB", "mergeAccountBIntoA", "restoreSourceAccount"]);
+    expect(violations.join("\n")).toBe("");
+    expect(ctx.log.map((l) => l.status)).toEqual(["applied", "applied", "applied"]);
+    const k = linkedTo(ids.dupA);
+    expect(k).toHaveLength(1);
+    expect(k[0].accountId).toBe(ids.acctA);
+    expect(linkedTo(ids.dupB), "the restored duplicate comes back without a ticket (L7)").toHaveLength(0);
+  }, 60_000);
+
+  it("merge when the survivor already has a ticket: B's is unlinked, moves, and the un-merge never links it across books", async () => {
+    const { ctx, violations } = await runSequence(["writeTicketOnDupA", "writeTicketOnDupB", "mergeAccountBIntoA", "restoreSourceAccount"]);
+    expect(violations.join("\n")).toBe("");
+    expect(ctx.log.map((l) => l.status)).toEqual(["applied", "applied", "applied", "applied"]);
+    expect(linkedTo(ids.dupA)).toHaveLength(1);
+    expect(linkedTo(ids.dupB)).toHaveLength(0);
+    expect(ticketsIn(ids.acctA)).toHaveLength(2);
+  }, 60_000);
+
+  it("purge → un-purge: the account's ticket comes back once, linked to its own trade", async () => {
+    const { ctx, violations } = await runSequence(["writeTicketOnDupB", "purgeAccountB", "restoreSourceAccount"]);
+    expect(violations.join("\n")).toBe("");
+    expect(ctx.log.map((l) => l.status)).toEqual(["applied", "applied", "applied"]);
+    const k = linkedTo(ids.dupB);
+    expect(k).toHaveLength(1);
+    expect(k[0].accountId).toBe(ids.acctB);
+    expect(t.db.select().from(t.schema.tradeTickets).all()).toHaveLength(1);
+  }, 60_000);
+});

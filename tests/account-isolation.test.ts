@@ -549,15 +549,12 @@ describe("account-scoped table registry", () => {
     // nothing themselves. account-delete.ts moves / snapshots / deletes them.
     // (`clinic_cache` has NO account_id — it is keyed by scope, `acct:<id>`.)
     clinic_experiments: ["lib/queries/edge-clinic.ts", "lib/queries/account-delete.ts"],
-    // v4.9.0 W2.0 (migration 0084) — the user's trade tickets. SCHEMA LANDS FIRST
-    // with NO reader or writer anywhere in lib/ or app/ (the v3.7 wave-1 shape), so
-    // the list is EMPTY on purpose: listing account-delete.ts now would claim a
-    // boundary it does not yet enforce, and the query module does not exist (the
-    // "owner file is gone" check below would fail on it). B-TICKET, which writes
-    // the first reader, replaces this entry with EXACTLY:
-    //   trade_tickets: ["lib/queries/trade-tickets.ts", "lib/queries/account-delete.ts"],
-    // plus any route that writes the table itself (MUST_BE_DECLARED's rule).
-    trade_tickets: [],
+    // v4.9.0 W2 B-TICKET (FE-01, migration 0084) — the user's trade tickets.
+    // lib/queries/trade-tickets.ts lists through getSelectedAccountId() and writes
+    // only on getWriteAccountId() after refusing the All view (invariant 9);
+    // app/api/tickets/route.ts calls that module and writes nothing itself.
+    // account-delete.ts moves / snapshots / deletes them with the account.
+    trade_tickets: ["lib/queries/trade-tickets.ts", "lib/queries/account-delete.ts"],
   };
 
   it("every table carrying account_id has a declared owner", () => {

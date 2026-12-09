@@ -24,7 +24,7 @@ import {
   type CohortLevel,
   type RiskLensSummary,
 } from "@/lib/live/positions-view";
-import { DESK_COPY, EM_DASH, POSITIONS_COPY, SCOPE_COPY, lockedInAtStop, resultsChip } from "./desk-copy";
+import { DESK_COPY, EM_DASH, GAP_HEAT_COPY, POSITIONS_COPY, SCOPE_COPY, lockedInAtStop, resultsChip } from "./desk-copy";
 import * as fmt from "./desk-format";
 import { deskAction, isTypingTarget, nextIndex } from "./desk-keys";
 import type { DeskRow, LiveDeskData } from "./desk-types";
@@ -176,7 +176,7 @@ export function PositionsTab({
   onOpenChart: (row: DeskRow) => void;
   onLab: (row: DeskRow) => void;
 }) {
-  const { heat } = data;
+  const { heat, gapHeat } = data;
   const order = React.useMemo(() => positionsOrder(rows, { accountFilter, query }), [rows, accountFilter, query]);
 
   const [focusId, setFocusId] = React.useState<number | null>(null);
@@ -367,6 +367,16 @@ export function PositionsTab({
                   <span className="text-[11px] text-muted-foreground">{DESK_COPY.heatLowerBound}</span>
                 )}
               </p>
+              {/* v4.9.0 W2 FE-05: the heat triple — one function (`gapHeat`) for the desk and /risk. */}
+              {gapHeat && gapHeat.atStopsP !== null && gapHeat.ifGapP !== null && (
+                <p className="text-[12px] text-muted-foreground" data-testid="gap-heat">
+                  {GAP_HEAT_COPY.pair(fmt.money(gapHeat.atStopsP), fmt.money(gapHeat.ifGapP))}
+                  {gapHeat.gapBasis === "lower-bound" && <span className="block">{GAP_HEAT_COPY.lowerBound(gapHeat.notMeasuredRows)}</span>}
+                </p>
+              )}
+              {gapHeat && gapHeat.stoplessRows > 0 && (
+                <p className="text-[12px] text-muted-foreground">{GAP_HEAT_COPY.stopless(fmt.money(gapHeat.stoplessP), gapHeat.stoplessRows)}</p>
+              )}
               <div className="relative h-1 rounded-full bg-muted/20">
                 <div
                   className="h-1 rounded-full bg-loss"

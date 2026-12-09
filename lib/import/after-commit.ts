@@ -1,5 +1,6 @@
 import "server-only";
 import { startTrialIfUnset } from "@/lib/queries/license";
+import { runTicketMatcher } from "@/lib/queries/trade-tickets";
 
 /**
  * v4.9.0 W1 (UX-03) — THE ONE post-commit seam every trade-creating path calls
@@ -15,8 +16,8 @@ import { startTrialIfUnset } from "@/lib/queries/license";
  * Paths that create rows WITHOUT this seam (backup restore, Trash restore, the
  * seed) are covered by the backstop in `getEntitlement`.
  *
- * W2's Trade Ticket matcher registers here too; `ids` will carry the new
- * trade ids once the commit exposes them.
+ * W2's Trade Ticket matcher registers here too (below): it needs no inserted
+ * ids — it scans the account's open tickets against the whole book.
  *
  * NEVER THROWS. Every caller has already written the trades: a throw here
  * would answer "Import refused" (or ok:false) about rows that ARE saved and
@@ -45,5 +46,15 @@ export function afterCommit(e: AfterCommitEvent, now?: Date): void {
     startTrialIfUnset(now);
   } catch (err) {
     console.error(`[after-commit] trial stamp failed (${e.source}); the entitlement backstop will retry`, err);
+  }
+  // v4.9.0 W2 FE-01: the Trade Ticket matcher. Account-wide and idempotent (a
+  // null accountId — manual entry — scans every account's open tickets, each
+  // matching only its own account's trades); reads no clock. Never throws.
+  if (e.added > 0) {
+    try {
+      runTicketMatcher(e.accountId);
+    } catch (err) {
+      console.error(`[after-commit] ticket matcher failed (${e.source}); the next commit or the ticket list re-runs it`, err);
+    }
   }
 }
