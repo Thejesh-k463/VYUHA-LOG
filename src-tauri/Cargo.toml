@@ -27,3 +27,7 @@ serde_json = "1"
 # NB: reqwest 0.13 renamed the backend feature to plain `rustls` — `rustls-tls`
 # is the 0.12 spelling and fails resolution outright.
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+# A second launch focuses the first window and spawns no second sidecar (v4.9.0 SE-06).
+# Registered FIRST in src/lib.rs. Cargo.lock resolves 2.4.5 on purpose: 2.5.x needs
+# tauri ^2.12 and rustc 1.90, which would re-resolve the whole tauri tree (876+/285-).
+tauri-plugin-single-instance = "2"

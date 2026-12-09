@@ -10,7 +10,21 @@
 //   5. starts the Next.js standalone server bound to localhost.
 import fs from "node:fs";
 import path from "node:path";
+import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+// v4.9.0 W1 UX-01 — every `[vyuha]` step line in sidecar.log carries the elapsed
+// milliseconds since this process started (`[vyuha +1234ms] …`), so a slow cold
+// start can be traced step by step (seed copy, migration, rate cards, server.js
+// import, listen) from the log alone. Only `[vyuha]` lines are stamped; the Next
+// server's own output passes through untouched.
+for (const level of ["log", "warn", "error"]) {
+  const write = console[level].bind(console);
+  console[level] = (first, ...rest) =>
+    typeof first === "string" && first.startsWith("[vyuha]")
+      ? write(`[vyuha +${Math.round(performance.now())}ms]${first.slice("[vyuha]".length)}`, ...rest)
+      : write(first, ...rest);
+}
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -133,3 +147,4 @@ process.chdir(here);
 console.log(`[vyuha] starting on http://${process.env.HOSTNAME}:${process.env.PORT}  (db: ${dbPath})`);
 // On Windows an absolute path must be a file:// URL for dynamic import().
 await import(pathToFileURL(path.join(here, "server.js")).href);
+console.log("[vyuha] server.js loaded — the shell waits for /api/health to echo its boot token");
