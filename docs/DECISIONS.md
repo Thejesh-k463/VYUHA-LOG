@@ -10466,3 +10466,50 @@ The owner flipped the draft to Latest at 2026-10-05 08:23:19 UTC, 25 minutes aft
 - **F8:** the randomised show/withhold trial later, opt-in (R).
 
 **Next:** the v4.9.0 plan, covering every answer above plus STATE rows 24, 27, 28, 29 and 30. It is made by the planner, with the design reviewer on the money / guard-gated designs. The A3 downloads and the F1 public specs come first: rows 28 and 29 are date-critical, because the 7 Dec CAS change is already live.
+
+## 2026-12-09 — the two-release plan (v4.9.0 + v5.0.0): orchestrated, checked, and its scope questions answered
+
+**Owner (verbatim):** "First launch an orchestrator agent and plan for 2 release all the items and ask me questions if there are any so there will be 4.9.0 and v 5.0.0 (our best version which i will add few more features that makes it best product in the market) and 2. also i asked for a research to make vyuha the best product in the entire market , it is already done check those details (i don't remember task name or title exactly) and add those also to the plan and show me details and then ask question to finalize the plan".
+
+**The plan:** `VYUHA/LIVE-DESK-RESEARCH/26-V490-V500-PLAN/PLAN.md` (+ `QUESTIONS.md`, `SUMMARY.txt`), outside the repo.
+- One general-purpose orchestrator on Opus, 54 tool calls, about 25 min. Its inputs: the 51 answers, STATE §0 rows / §0.4 / §8.4, the ambition report, and four research packs (the TradeLyser teardown, the PLATFORM blueprint, the 16 Sep backlog sweep, and the ambition pack).
+- **v4.9.0, "True numbers, a first session that earns trust, and the CA packet":** 80 firm items + 5 from Q3.
+  - Pre-wave: the session's downloads, the F1 public specs, the question day.
+  - W0: correctness (calendar, tax, security, fonts, copy).
+  - W1: the first session.
+  - W2: the CA packet, the Trade Ticket, F&O marks / ban / breadth, the evidence work.
+  - W3: the v4.10-tagged concepts, then the data refresh.
+  - Migrations 0082–0087 pre-assigned to one W2.0 lane.
+- **v5.0.0, "The trader's book of record":** 22 items, in pillars V0 correctness, V1 the closed loop, V2 evidence, V3 craft, V4 reach. Plus FIVE empty owner slots O-1..O-5, added before v5.0.0's own question day.
+- About 20 items are killed, each by a named ruling (PLAN §1i).
+
+**Checked by this session before asking:**
+- PLATFORM `DECISIONS.md:57-58` (D22, "Both until parity");
+- VYUHA DECISIONS:3119-3124 ("Vyuha Desktop stays a full product");
+- `git -C PLATFORM log -1` = `60236bf` 2026-10-05;
+- `components/settings/appearance/tint-control.tsx` exists;
+- `lib/risk/portfolio.ts:182` (delta-gamma-vega stress);
+- no LLM code under `lib/` or `components/`.
+
+Citations the orchestrator marked "(sub)" came from read-only subagents.
+
+**Answers (CONFIRMED; (R) = recommended):**
+- **Q1:** no pick needed. The plan takes every desktop-relevant item from all four packs (R).
+- **Q2:** v5.0.0 = the desktop "book of record" (R). It does not target or block PLATFORM parity (D22 "VYUHA keeps shipping"). VYUHA records D22 here for the first time.
+- **Q3:** the v4.10-tagged concepts join v4.9.0 as W3: the behaviour event model, the rulebook strip without streaks, dependence-honest intervals, rolling verified snapshots. The "later" concepts go to v5.0.0 (R). This settles the reading of B3's "all of this".
+- **Q4:** commission the legal read NOW; v4.9.0 waits for it, because the CA packet ships whole (R).
+- **Q5:** the type-scale clean-up and the trades workspace redesign go to v5.0.0's craft pillar (R).
+- **Q6:** the options stress grid is reopened, for v5.0.0, evidence pillar (R).
+- **Q7: NOT settled.** "Recommended along with local models can we embed Models like Gemini, Claude and allow only Gemini flash or free models for query and claude sonnet models to only limit for query and then if user want they can bring their own model api key and run analysis - this is vague thought i want you to structure it, analyze and then ask again".
+  - Local narration is accepted, for v5.0.0, opt-in.
+  - The cloud / BYOK half goes to a researcher (provider terms, costs, E9 / D4 fit, drafted disclosures) and comes back as structured questions.
+- **Q8:** one "Look" list with saved Looks, v5.0.0 (R).
+- **Q9:** a session checks Apple notarisation's fee and what it removes from the first open; the owner decides on those numbers (R).
+- **Group B (onboarding, 6 questions):** NOT asked. Per STATE row 22 they go out only with mock-ups of the current wizard / strip and 2–3 shapes, on the question day.
+
+**Doc vs code inconsistencies the orchestrator found (to be fixed in v4.9.0):**
+- STATE §8.4 still calls the B1 share-card funnel and B2 referral codes "never built", but `scripts/license-list.mjs:8` exists (subagent-checked).
+- The audit names three FY bucketers that print "NaN-NaN"; the code has five unguarded sites.
+- The ₹5,000 dividend-TDS literal sits in two constants plus three copy sites.
+
+**CI note:** `6b6db34` (docs + one test list) re-ran its failed jobs once. The build job went green: FAIL-AJ, the Google Fonts fetch. The macOS Playwright job failed both runs, on DIFFERENT specs each time: first a load timeout plus a visibility check; then `z-live-positions:111` (a `waitForLoadState` timeout) and `z-search:164` (a console deep-equal). The same app code was 6/6 on `cdb6a7c`. Recorded as FAIL-B per STATE §0.3 V1 and not re-run again. `z-search`'s console flake joins the v4.9.0 residuals.
