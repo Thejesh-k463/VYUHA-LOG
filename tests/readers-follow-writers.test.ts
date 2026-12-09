@@ -653,8 +653,11 @@ export function reads(p: P, list: P[]) {
     expect(report.filesRead).toBeGreaterThan(500);
     // Only files whose text carries a trigger are PARSED — that is what keeps
     // the walk inside its budget. Measured locally 2026-09-15: 640 files read,
-    // 104 parsed, 745 ms for all three rules (budget: 3 s).
-    expect(report.filesParsed).toBeLessThan(200);
+    // 104 parsed, 745 ms for all three rules (budget: 3 s). Re-measured 2026-12-10
+    // (v4.9.0 W1, after the exemption-112a rule and the W0/W1 files): 783 read,
+    // 200 parsed, 1,435 ms — still inside the 3 s budget, which is the real guard;
+    // the parsed-file cap moves to 260 so it keeps catching a trigger that matches everything.
+    expect(report.filesParsed).toBeLessThan(260);
     expect(report.filesParsed).toBeGreaterThan(20);
     // A smoke ceiling only: the Windows runner is > 15x slower on file work, so
     // a 3 s assertion here would be a flake, not a guard. The measured local

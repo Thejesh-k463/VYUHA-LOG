@@ -1157,7 +1157,7 @@ lib/
   queries/   the ONLY layer that touches the database (server-only)
   domain/    shared constants and vocabulary
 drizzle/     migrations, applied in order at startup
-tests/       13475 unit + integration tests across 581 files (+ tests/load: 16 load cases, run separately)
+tests/       13475 unit + integration tests across 587 files (+ tests/load: 16 load cases, run separately)
 e2e/         205 Playwright flows through the real app, in 43 specs
 docs/
   client/    what a BUYER gets — install guide, getting-started deck
