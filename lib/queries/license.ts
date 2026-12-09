@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { db } from "@/lib/db";
 import { settings, trades, ipos } from "@/lib/db/schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { getMachineId } from "@/lib/machine-id.server";
 import { readSecret, sweepPlaintextSecrets } from "@/lib/vault";
 import { loadRevocationList } from "@/lib/revocation";
@@ -92,10 +92,7 @@ export function startTrialIfUnset(now: Date = new Date()): string | null {
  * in account #2 starts it exactly as one in account #1 does. Existence only —
  * it returns no row and no figure.
  */
-function anyBookRowExists(): boolean {
-  if (db.select({ id: trades.id }).from(trades).limit(1).get()) return true;
-  return db.select({ id: ipos.id }).from(ipos).limit(1).get() != null;
-}
+const anyBookRowExists = sql<number>`(exists(select 1 from ${trades}) or exists(select 1 from ${ipos}))`;
 
 /**
  * Monetization v2 — the app's one entitlement answer (licensed / trial /
@@ -113,12 +110,13 @@ export const getEntitlement = cache((): Entitlement & { enforcement: typeof LICE
   // secret to ciphertext (v2.99.80). Idempotent and best-effort.
   sweepPlaintextSecrets();
   const row = db
-    .select({ id: settings.id, licenseKey: settings.licenseKey, trialStartedAt: settings.trialStartedAt, clockHighWaterMark: settings.clockHighWaterMark })
+    // ONE statement per read (tests/load/b2-entitlement-cost.load.ts): the backstop's existence question rides on it.
+    .select({ id: settings.id, licenseKey: settings.licenseKey, trialStartedAt: settings.trialStartedAt, clockHighWaterMark: settings.clockHighWaterMark, hasBook: anyBookRowExists })
     .from(settings)
     .get();
 
   let trialStartedAt = row?.trialStartedAt ?? null;
-  if (row && trialStartedAt == null && anyBookRowExists()) {
+  if (row && trialStartedAt == null && Number(row.hasBook) === 1) {
     trialStartedAt = startTrialIfUnset();
   }
 
