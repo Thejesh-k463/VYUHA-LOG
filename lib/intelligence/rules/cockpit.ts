@@ -122,31 +122,58 @@ function reentryPairs(trades: CockpitTrade[]): { pairs: ReentryPair[]; timed: nu
 
 // ── The registry ───────────────────────────────────────────────────────────
 
-export const COCKPIT_RULES: InsightRule<CockpitRuleInput>[] = [
-  {
-    id: "session-edge",
-    watches: "expectancy per market session",
-    sampleFloor: 15, // MIN_SAMPLE per session bucket — enforced upstream via `thin`
+/**
+ * LB-19 (v4.9.0): "{session} is your strongest window" is said only when the
+ * best-vs-worst gap survives Benjamini–Yekutieli at the Clinic's q over every
+ * pair of tested sessions, under a day-clustered bootstrap (`timeEdge`'s
+ * `sessionEdge`). Otherwise the finding is "not yet distinguishable" WITH the
+ * interval. Same-day and overnight trades are separate rules, never pooled.
+ */
+function sessionEdgeRule(id: string, population: "intraday" | "delivery"): InsightRule<CockpitRuleInput> {
+  const who = population === "intraday" ? "same-day trades" : "trades held overnight or longer";
+  return {
+    id,
+    watches: `expectancy per market session, ${who}`,
+    sampleFloor: 15, // MIN_SAMPLE per session bucket — enforced upstream
     compute: ({ time }) => {
-      const sessions = time.bySession.filter((b) => !b.thin && b.expectancy != null);
-      if (sessions.length < 2) return null;
-      const sorted = [...sessions].sort((a, b) => (b.expectancy ?? 0) - (a.expectancy ?? 0));
-      const best = sorted[0], worst = sorted[sorted.length - 1];
-      if (best.key === worst.key || (best.expectancy ?? 0) <= (worst.expectancy ?? 0)) return null;
-      return {
-        id: "session-edge",
-        tone: "info",
-        headline: `${best.label} is your strongest window`,
-        detail: `₹${inr(best.expectancy ?? 0)} per trade across ${best.trades} trades, against ₹${inr(worst.expectancy ?? 0)} in the ${worst.label.toLowerCase()} over ${worst.trades}.`,
-        evidence: [
-          { label: best.label, value: `₹${inr(best.expectancy ?? 0)} / trade over ${best.trades}`, tone: "good" },
-          { label: worst.label, value: `₹${inr(worst.expectancy ?? 0)} / trade over ${worst.trades}`, tone: (worst.expectancy ?? 0) < 0 ? "warn" : "info" },
-        ],
+      const e = time.sessionEdge?.[population];
+      if (!e || e.gap <= 0) return null;
+      const { best, worst } = e;
+      const evidence = [
+        { label: best.label, value: `₹${inr(best.expectancy ?? 0)} / trade over ${best.trades}`, tone: "good" as const },
+        { label: worst.label, value: `₹${inr(worst.expectancy ?? 0)} / trade over ${worst.trades}`, tone: (worst.expectancy ?? 0) < 0 ? ("warn" as const) : ("info" as const) },
+        {
+          label: "gap, day-clustered 95% interval",
+          value: e.lo != null && e.hi != null ? `₹${inr(e.gap)} (₹${inr(e.lo)} to ₹${inr(e.hi)}) over ${e.days} trading days` : `₹${inr(e.gap)} (no interval: ${e.days} trading day${e.days === 1 ? "" : "s"})`,
+        },
+      ];
+      const base = {
+        id,
+        tone: "info" as const,
+        evidence,
         sampleSize: best.trades + worst.trades,
         coverage: { have: time.withTime, of: time.withTime + time.withoutTime, noun: "closed trades with an entry time" },
       };
+      if (e.survives) {
+        return {
+          ...base,
+          headline: `${best.label} is your strongest window for ${who}`,
+          detail: `₹${inr(best.expectancy ?? 0)} per trade across ${best.trades} trades, against ₹${inr(worst.expectancy ?? 0)} in the ${worst.label.toLowerCase()} over ${worst.trades} — a gap that holds after testing all ${e.family} session pairs.`,
+        };
+      }
+      const why = e.days < 10 ? ` with only ${e.days} trading day${e.days === 1 ? "" : "s"} behind it` : "";
+      return {
+        ...base,
+        headline: `No session stands out yet for ${who}`,
+        detail: `${best.label} averages ₹${inr(best.expectancy ?? 0)} per trade and the ${worst.label.toLowerCase()} ₹${inr(worst.expectancy ?? 0)}, but the gap is not yet distinguishable from chance once all ${e.family} session pairs are tested${why}.`,
+      };
     },
-  },
+  };
+}
+
+export const COCKPIT_RULES: InsightRule<CockpitRuleInput>[] = [
+  sessionEdgeRule("session-edge", "intraday"),
+  sessionEdgeRule("session-edge-delivery", "delivery"),
   {
     id: "holding-asymmetry",
     watches: "days held on winners vs losers",
@@ -414,7 +441,7 @@ const noIntraday = (): HoldingBehaviour["intraday"] => ({
 });
 
 const noAggregates = (): Omit<CockpitRuleInput, "trades"> => ({
-  time: { bySession: [], byWeekday: [], withTime: 0, withoutTime: 0, offHours: 0, insufficient: true },
+  time: { bySession: [], byWeekday: [], withTime: 0, withoutTime: 0, offHours: 0, insufficient: true, sessionEdge: { intraday: null, delivery: null } },
   holding: {
     avgWinDays: null, avgLossDays: null, ratio: null, winners: 0, losers: 0, insufficient: true,
     intraday: noIntraday(),
@@ -463,6 +490,22 @@ const aggregateFixture: CockpitRuleInput = {
     withoutTime: 2,
     offHours: 0,
     insufficient: false,
+    // LB-19: the intraday gap survives BY (fires "strongest window"); the
+    // overnight one does not (fires "not yet distinguishable").
+    sessionEdge: {
+      intraday: {
+        population: "intraday",
+        best: fixBucket("open", "Opening drive", 20, 900, 60),
+        worst: fixBucket("midday", "Midday chop", 18, -300, 35),
+        gap: 1200, lo: 640, hi: 1760, p: 0.0004, family: 1, days: 24, survives: true,
+      },
+      delivery: {
+        population: "delivery",
+        best: fixBucket("morning", "Morning trend", 16, 400, 55),
+        worst: fixBucket("afternoon", "Afternoon push", 15, 100, 50),
+        gap: 300, lo: -250, hi: 850, p: 0.28, family: 1, days: 14, survives: false,
+      },
+    },
   },
   holding: {
     avgWinDays: 2, avgLossDays: 8, ratio: 4, winners: 20, losers: 20, insufficient: false,

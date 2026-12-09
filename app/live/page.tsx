@@ -3,6 +3,8 @@ import { TrackerClient } from "@/components/live/tracker-client";
 import { DESK_COPY } from "@/components/live/desk-copy";
 import { loadLiveDesk } from "@/components/live/load-desk";
 import { getEntitlement } from "@/lib/queries/license";
+import { getRulebookToday } from "@/lib/queries/rulebook";
+import { RulebookStrip } from "@/app/sessions/_components/rulebook-strip";
 
 /**
  * `/live` — the Live Desk tracker (v4.0).
@@ -33,6 +35,10 @@ export default async function LiveDeskPage() {
   return (
     <>
       <PageHeader title={DESK_COPY.title} description={DESK_COPY.description} />
+      {/* v4.9.0 FE-11: today's rulebook — a server-rendered slot; components/live/* and the free-wire payload are untouched. */}
+      <div className="px-6 pt-4">
+        <RulebookStrip result={getRulebookToday()} />
+      </div>
       <TrackerClient data={data} pro={pro} />
     </>
   );

@@ -175,8 +175,8 @@ describe("nse-index-map — size indices", () => {
     expect([...bands].sort()).toEqual(["large", "micro", "mid", "small", "unclassified"]);
   });
 
-  // Re-pinned 2026-10-05 (v4.8.0 data refresh, the build's own output): 1155 → 1149 symbols, 1985 → 1984 rows.
-  it("the sectoral half is unchanged: 54 labels, 1149 symbols, 1984 membership rows", () => {
+  // Re-pinned 2026-12-10 (v4.9.0 data refresh, the build's own output; DUMMY* placeholders now excluded): 1149 → 1163 symbols, 1984 → 2002 rows.
+  it("the sectoral half is unchanged: 54 labels, 1163 symbols, 2002 membership rows", () => {
     const labels = new Set<string>();
     let rows = 0, withSectoral = 0;
     for (const v of Object.values(map.symbols)) {
@@ -185,8 +185,8 @@ describe("nse-index-map — size indices", () => {
       for (const i of v.indices) labels.add(i);
     }
     expect(labels.size).toBe(54);
-    expect(withSectoral).toBe(1149);
-    expect(rows).toBe(1984);
+    expect(withSectoral).toBe(1163);
+    expect(rows).toBe(2002);
     // No size index leaked into the sectoral membership array.
     for (const e of EIGHT) expect(labels.has(e)).toBe(false);
     expect(map.indexCount).toBe(62); // 54 sectoral + 8 size
@@ -212,8 +212,8 @@ describe("nse-index-map — formerSymbols (renamed tickers a journal still carri
   const former = (nseIndexMap as { formerSymbols?: Record<string, { isin: string; lastSeen: string | null }> }).formerSymbols ?? {};
   const symbols = (nseIndexMap as { symbols: Record<string, unknown> }).symbols;
 
-  it("carries the five tickers the 2026-10-05 refresh dropped, each with the old map's own ISIN", () => {
-    expect(Object.keys(former).sort()).toEqual(["AMARAJABAT", "HEG", "MINDAIND", "TATAMOTORS", "TATAMTRDVR"]);
+  it("carries the tickers the 2026-10-05 and 2026-12-10 refreshes dropped, each with the old map's own ISIN (never a DUMMY* placeholder)", () => {
+    expect(Object.keys(former).sort()).toEqual(["AMARAJABAT", "HEG", "ICICIPRULI", "MINDAIND", "TATAMOTORS", "TATAMTRDVR"]);
     expect(former.TATAMOTORS.isin).toBe("INE155A01022");
     expect(former.MINDAIND.isin).toBe("INE405E01023");
     expect(former.AMARAJABAT.isin).toBe("INE885A01032");

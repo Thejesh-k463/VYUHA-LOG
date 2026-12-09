@@ -515,6 +515,10 @@ describe("ENGINE_VERSION is pinned to the engine's output (golden report)", () =
     //   figure): the after-win/loss and size arms re-count by the prior rule (eq_intraday after-loss
     //   unclear → likely), the days hold arms lose same-day rows (index options 28 / 9 → 0 / 0) and the
     //   15 rows whose stored short side inverts their dates (unknown hold).
-    expect({ ENGINE_VERSION, hash }).toEqual({ ENGINE_VERSION: "c5.0", hash: "a6bf370ab24a9f4c0cb429f9abf715eec6dc2a7ef460889eba73ceae3b832937" });
+    //   FE-13 (same version): intervals and p from the day-clustered bootstrap, `clusters` / `nEff` on every
+    //   cell. This book trades one session per row, so no grade moves (all|all p 3.7e-9 → 9.1e-9, CI
+    //   +0.51..+0.95 → +0.50..+0.96 R); c4.0 → c5.0 grade changes on it: ONE, eq_intraday after-loss
+    //   unclear → likely (FE-12's whole-book prior). No demotion.
+    expect({ ENGINE_VERSION, hash }).toEqual({ ENGINE_VERSION: "c5.0", hash: "96abaa257930f2ca39e0b4d8b60bbf5326a6f9b88b7a1a2e1a4badf15993413e" });
   });
 });

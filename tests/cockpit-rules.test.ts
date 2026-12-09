@@ -176,13 +176,25 @@ describe("migrated findings are byte-identical to the pre-migration implementati
     );
   });
 
-  it("session + tilt + sizing scenario", () => {
-    // Two full sessions, wins first then losses — exercises the session,
-    // tilt and sizing rules in one report.
-    expectByteEqual([
+  // SUPERSEDED by v4.9.0 LB-19 (DECISIONS, W3 B-BEHAV): the frozen implementation
+  // called "Morning trend is your strongest window" off 40 trades of ONE day. The
+  // session finding now needs the gap to survive BY under a day-clustered
+  // bootstrap; one day has no spread, so it reads "not yet distinguishable". The
+  // frozen function stays verbatim; every OTHER finding of the scenario is still
+  // byte-identical.
+  it("session + tilt + sizing scenario (session finding superseded by LB-19)", () => {
+    const rows = [
       ...many(20, { entryTime: "10:30", netPnl: 500 }),
       ...many(20, { entryTime: "12:00", netPnl: -300 }),
-    ]);
+    ];
+    const rep = cockpitReport(rows);
+    const frozen = originalFindings(rep.time, rep.holding, rep.sizing, rep.tilt, rep.segments);
+    const isSession = (f: Finding) => /strongest window|No session stands out/.test(f.title);
+    expect(rep.findings.filter((f) => !isSession(f))).toEqual(frozen.filter((f) => !isSession(f)));
+    expect(frozen.map((f) => f.title)).toContain("Morning trend is your strongest window");
+    const session = rep.findings.filter(isSession);
+    expect(session.map((f) => f.title)).toEqual(["No session stands out yet for same-day trades"]);
+    expect(session[0].detail).toMatch(/only 1 trading day behind it/);
   });
 
   it("charge-drag scenario", () => {

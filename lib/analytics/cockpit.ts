@@ -30,6 +30,8 @@ import {
   priorCoverage,
   sameDayReentries,
 } from "@/lib/analytics/behaviour-events";
+import { clusterBootstrapPairGaps, EVIDENCE_MIN_CLUSTERS } from "@/lib/analytics/evidence";
+import { benjaminiYekutieli } from "@/lib/analytics/inference";
 
 export const MIN_SAMPLE = 15;
 
@@ -245,6 +247,104 @@ export interface TimeEdge {
   offHours: number;
   /** True when there is simply not enough timed data to say anything. */
   insufficient: boolean;
+  /**
+   * v4.9.0 LB-19: is the best session really better than the worst? Tested
+   * separately for same-day (intraday) trades and for trades held overnight or
+   * longer — never pooled. Null when fewer than two sessions clear MIN_SAMPLE.
+   */
+  sessionEdge: { intraday: SessionEdgeTest | null; delivery: SessionEdgeTest | null };
+}
+
+/**
+ * LB-19: the best-vs-worst session gap, with a day-clustered bootstrap interval
+ * (lib/analytics/evidence.ts) and Benjamini–Yekutieli control at the Clinic's q
+ * over the WHOLE family — every pair of tested session buckets, because "best"
+ * and "worst" are picked after looking at all of them.
+ */
+export interface SessionEdgeTest {
+  population: "intraday" | "delivery";
+  best: Bucket;
+  worst: Bucket;
+  /** best − worst expectancy, ₹ per trade. */
+  gap: number;
+  /** 95% bounds of the gap; NaN-free: null when the sessions give no spread. */
+  lo: number | null;
+  hi: number | null;
+  p: number | null;
+  /** Pairs tested (the BY family). */
+  family: number;
+  /** Distinct entry sessions (days) behind the two buckets. */
+  days: number;
+  /** The gap survives BY at SESSION_EDGE_Q with at least EVIDENCE_MIN_CLUSTERS days. */
+  survives: boolean;
+}
+
+/** The Edge Clinic's default q (`ClinicOptions.q`), so "established" means one thing app-wide. */
+export const SESSION_EDGE_Q = 0.05;
+
+function sessionEdgeTest(population: SessionEdgeTest["population"], rows: { t: CockpitTrade; session: string; day: string }[]): SessionEdgeTest | null {
+  const byKey = new Map<string, typeof rows>();
+  for (const r of rows) {
+    const arr = byKey.get(r.session) ?? [];
+    arr.push(r);
+    byKey.set(r.session, arr);
+  }
+  const tested = SESSIONS.filter((s) => (byKey.get(s.key)?.length ?? 0) >= MIN_SAMPLE).map((s) => ({
+    bucket: bucket(s.key, s.label, byKey.get(s.key)!.map((r) => r.t)),
+    rows: byKey.get(s.key)!,
+  }));
+  if (tested.length < 2) return null;
+
+  // Every pair's clustered gap from ONE shared day resample (per-day sums per bucket).
+  const k = tested.length;
+  const dayIdx = new Map<string, { sums: number[]; counts: number[] }>();
+  tested.forEach((b, a) => {
+    for (const r of b.rows) {
+      const d = dayIdx.get(r.day) ?? { sums: new Array<number>(k).fill(0), counts: new Array<number>(k).fill(0) };
+      d.sums[a] += r.t.netPnl;
+      d.counts[a]++;
+      dayIdx.set(r.day, d);
+    }
+  });
+  const days = [...dayIdx.keys()].sort().map((d) => dayIdx.get(d)!);
+  const gaps = clusterBootstrapPairGaps(days, k);
+
+  const pairs: { key: string; a: number; b: number; p: number }[] = [];
+  const results = new Map<string, { res: NonNullable<(typeof gaps)[number][number]>; days: number }>();
+  for (let i = 0; i < k; i++) {
+    for (let j = i + 1; j < k; j++) {
+      const key = `${i}|${j}`;
+      const res = gaps[i][j]!;
+      const g = { res, days: res.clusters };
+      results.set(key, g);
+      pairs.push({ key, a: i, b: j, p: Number.isFinite(res.p) && g.days >= EVIDENCE_MIN_CLUSTERS ? res.p : 1 });
+    }
+  }
+  const sig = new Set(benjaminiYekutieli(pairs.map((x) => ({ item: x.key, p: x.p })), SESSION_EDGE_Q).filter((r) => r.significant).map((r) => r.item));
+
+  const ranked = tested.map((x, i) => ({ ...x, i })).sort((x, y) => (y.bucket.expectancy ?? 0) - (x.bucket.expectancy ?? 0));
+  const best = ranked[0], worst = ranked[ranked.length - 1];
+  const [lo, hi] = best.i < worst.i ? [best.i, worst.i] : [worst.i, best.i];
+  const key = `${lo}|${hi}`;
+  const g = results.get(key)!;
+  // The stored gap is (later − earlier); orient it as best − worst.
+  const sign = best.i === hi ? 1 : -1;
+  const fin = (x: number) => Number.isFinite(x);
+  const bLo = fin(g.res.lo) ? sign * (sign === 1 ? g.res.lo : g.res.hi) : null;
+  const bHi = fin(g.res.hi) ? sign * (sign === 1 ? g.res.hi : g.res.lo) : null;
+  const gap = r2((best.bucket.expectancy ?? 0) - (worst.bucket.expectancy ?? 0));
+  return {
+    population,
+    best: best.bucket,
+    worst: worst.bucket,
+    gap,
+    lo: bLo == null ? null : r2(bLo),
+    hi: bHi == null ? null : r2(bHi),
+    p: fin(g.res.p) ? g.res.p : null,
+    family: pairs.length,
+    days: g.days,
+    survives: gap > 0 && sig.has(key) && g.days >= EVIDENCE_MIN_CLUSTERS,
+  };
 }
 
 export function timeEdge(trades: CockpitTrade[]): TimeEdge {
@@ -269,6 +369,16 @@ export function timeEdge(trades: CockpitTrade[]): TimeEdge {
     .map((d) => bucket(String(d), WEEKDAYS[d], dated.filter((t) => weekdayOf(t.sellDate ?? t.buyDate) === d)))
     .filter((b) => b.trades > 0);
 
+  // LB-19: same-day and overnight trades are tested apart (never pooled), each
+  // trade clustered on its side-aware entry session.
+  const intra: { t: CockpitTrade; session: string; day: string }[] = [];
+  const deliv: typeof intra = [];
+  for (const e of behaviourEvents(timed)) {
+    const session = sessionOf(e.trade.entryTime, entryDateOf(e.trade));
+    if (!session || !e.entryDate || !e.exitDate) continue;
+    (e.entryDate === e.exitDate ? intra : deliv).push({ t: e.trade, session, day: e.entryDate });
+  }
+
   return {
     bySession,
     byWeekday,
@@ -276,6 +386,7 @@ export function timeEdge(trades: CockpitTrade[]): TimeEdge {
     withoutTime: closed.length - timed.length,
     offHours: timed.filter((t) => sessionOf(t.entryTime, entryDateOf(t)) == null).length,
     insufficient: timed.length < MIN_SAMPLE,
+    sessionEdge: { intraday: sessionEdgeTest("intraday", intra), delivery: sessionEdgeTest("delivery", deliv) },
   };
 }
 
@@ -483,6 +594,87 @@ export function tiltBehaviour(trades: CockpitTrade[]): TiltBehaviour {
     unordered: priorCoverage(priors).unordered,
     insufficient: afterWin.length < MIN_SAMPLE || afterLoss.length < MIN_SAMPLE,
   };
+}
+
+// ── Quarterly behaviour trend (B9) ─────────────────────────────────────────
+
+/** One detector's figure in one quarter; null below MIN_SAMPLE (honesty rule 1). */
+export interface TrendFigure {
+  value: number | null;
+  n: number;
+}
+
+export interface QuarterTrend {
+  /** "2026-Q3" — the IST calendar quarter of the trade's ENTRY. */
+  quarter: string;
+  closed: number;
+  /** Tilt detector: expectancy after a loss and after a win (₹ per trade). */
+  afterLoss: TrendFigure;
+  afterWin: TrendFigure;
+  /** Re-entry detector: % of trades with an ordered prior that were same-day re-entries after a loss. */
+  reentryPct: TrendFigure;
+  /** Hold detectors: loser ÷ winner hold, same-day (minutes) and overnight+ (days), never pooled. */
+  holdRatioIntraday: TrendFigure;
+  holdRatioDays: TrendFigure;
+  /** Trades whose prior outcome could not be ordered (refused, counted). */
+  unordered: number;
+}
+
+const quarterOf = (iso: string) => `${iso.slice(0, 4)}-Q${Math.floor((Number(iso.slice(5, 7)) - 1) / 3) + 1}`;
+
+/**
+ * Ruling B9 (v4.9.0): a per-detector QUARTERLY trend — descriptive figures for
+ * each quarter, side by side. No streak mechanic, no "N quarters improved"
+ * count, no badge: a quarter's figure is a fact about that quarter. The prior
+ * outcome is a WHOLE-BOOK fact (the event model), bucketed by the quarter of
+ * the trade's entry; every figure below MIN_SAMPLE is null ("—"), never shown.
+ */
+export function behaviourTrend(trades: CockpitTrade[]): QuarterTrend[] {
+  const events = behaviourEvents(trades.filter(edgeMeasurable));
+  const priors = priorOutcomes(events);
+  const reentries = new Set(sameDayReentries(events, priors).map((r) => r.reentry.trade.id));
+  type Acc = { closed: number; al: number[]; aw: number[]; ordered: number; re: number; un: number; mw: number[]; ml: number[]; dw: number[]; dl: number[] };
+  const by = new Map<string, Acc>();
+  events.forEach((e, k) => {
+    if (!e.entryDate) return;
+    const q = quarterOf(e.entryDate);
+    const a = by.get(q) ?? { closed: 0, al: [], aw: [], ordered: 0, re: 0, un: 0, mw: [], ml: [], dw: [], dl: [] };
+    by.set(q, a);
+    a.closed++;
+    const p = priors[k];
+    if (p.kind === "unordered") a.un++;
+    if (p.kind === "ordered") {
+      a.ordered++;
+      if (reentries.has(e.trade.id)) a.re++;
+      if (p.outcome === "loss") a.al.push(e.trade.netPnl);
+      else if (p.outcome === "win") a.aw.push(e.trade.netPnl);
+    }
+    if (e.outcome !== "flat") {
+      const win = e.outcome === "win";
+      if (e.hold.kind === "minutes") (win ? a.mw : a.ml).push(e.hold.minutes);
+      else if (e.hold.kind === "days") (win ? a.dw : a.dl).push(e.hold.days);
+    }
+  });
+  const mean = (xs: number[]): TrendFigure => ({ value: xs.length >= MIN_SAMPLE ? r2(xs.reduce((s, x) => s + x, 0) / xs.length) : null, n: xs.length });
+  const ratio = (w: number[], l: number[]): TrendFigure => {
+    const n = Math.min(w.length, l.length);
+    if (w.length < MIN_SAMPLE || l.length < MIN_SAMPLE) return { value: null, n };
+    const aw = w.reduce((s, x) => s + x, 0) / w.length;
+    const al = l.reduce((s, x) => s + x, 0) / l.length;
+    return { value: aw > 0 ? r2(al / aw) : null, n };
+  };
+  return [...by.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([quarter, a]) => ({
+      quarter,
+      closed: a.closed,
+      afterLoss: mean(a.al),
+      afterWin: mean(a.aw),
+      reentryPct: { value: a.ordered >= MIN_SAMPLE ? r2((a.re / a.ordered) * 100) : null, n: a.ordered },
+      holdRatioIntraday: ratio(a.mw, a.ml),
+      holdRatioDays: ratio(a.dw, a.dl),
+      unordered: a.un,
+    }));
 }
 
 // ── Segment scorecard ──────────────────────────────────────────────────────

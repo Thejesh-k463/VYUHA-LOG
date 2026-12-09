@@ -134,6 +134,16 @@ function holdOf(entryDate: string | null, entryMin: number | null, exitDate: str
   return { kind: "minutes", minutes: Math.round((exitMin - entryMin) * 100) / 100 };
 }
 
+/**
+ * The IST session a trade was ENTERED in (side-aware, normalised) — the cluster
+ * key of FE-13's day-clustered bootstrap (lib/analytics/evidence.ts). Null when
+ * the opening leg states no date.
+ */
+export function entrySessionKey(t: Pick<BehaviourInput, "buyQty" | "sellQty" | "side" | "buyDate" | "sellDate" | "importNotes">): string | null {
+  const si = { buyQty: t.buyQty ?? 0, sellQty: t.sellQty ?? 0, side: t.side ?? null, buyDate: t.buyDate, sellDate: t.sellDate, importNotes: t.importNotes ?? null };
+  return normalizeDate(isShortSide(si) ? t.sellDate : t.buyDate);
+}
+
 /** One event per CLOSED trade (open positions have no outcome). Returned in EXIT order. */
 export function behaviourEvents<T extends BehaviourInput>(trades: readonly T[]): BehaviourEvent<T>[] {
   const out: BehaviourEvent<T>[] = [];

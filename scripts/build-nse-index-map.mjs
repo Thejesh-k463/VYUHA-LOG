@@ -148,6 +148,9 @@ function readConstituents(dir, f) {
   for (const r of rows.slice(1)) {
     const sym = (r[ix.symbol] ?? "").toUpperCase();
     if (!sym) continue;
+    // NSE parks a DUMMY* placeholder in a list while a constituent is being replaced; it is not a
+    // tradeable ticker and must never become a symbol or a formerSymbol (v4.9.0 W3 data refresh).
+    if (/^DUMMY/.test(sym)) continue;
     out.push({
       sym,
       industry: ix.industry >= 0 ? canonIndustry(r[ix.industry] ?? "") : "",
@@ -279,6 +282,7 @@ if (prev) {
 }
 for (const s of Object.keys(formerSymbols)) {
   if (symbols[s] || listedSymbols.has(s)) delete formerSymbols[s];
+  else if (/^DUMMY/.test(s)) delete formerSymbols[s];
 }
 
 const out = {

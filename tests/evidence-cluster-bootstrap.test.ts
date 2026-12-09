@@ -1,6 +1,6 @@
 // v4.9.0 W3 FE-13 — the day-clustered bootstrap in lib/analytics/evidence.ts (its one home).
 import { describe, expect, it } from "vitest";
-import { clusterBootstrap } from "@/lib/analytics/evidence";
+import { clusterBootstrap, clusterBootstrapPairGaps } from "@/lib/analytics/evidence";
 
 const mean = (xs: readonly { value: number }[]) => (xs.length ? xs.reduce((s, x) => s + x.value, 0) / xs.length : Number.NaN);
 const iidVarOfMean = (xs: readonly { value: number }[]) => {
@@ -55,6 +55,37 @@ describe("clusterBootstrap", () => {
     expect(Number.isNaN(one.lo)).toBe(true);
     expect(Number.isNaN(one.p)).toBe(true);
     expect(one.clusters).toBe(1);
+  });
+
+  it("a constant value over many sessions is a point interval with no p — not 'one day', not certainty", () => {
+    const obs = Array.from({ length: 30 }, (_, i) => ({ value: 1000, cluster: `d${i}` }));
+    const r = clusterBootstrap(obs, mean);
+    expect([r.lo, r.hi]).toEqual([1000, 1000]);
+    expect(Number.isNaN(r.p)).toBe(true);
+    expect(r.clusters).toBe(30);
+  });
+
+  it("clusterBootstrapPairGaps (one shared draw for every pair) agrees with a per-pair clusterBootstrap", () => {
+    const k = 3;
+    const obs = Array.from({ length: 180 }, (_, i) => ({ value: Math.sin(i * 1.9) * 500 + (i % 3) * 200, cluster: `d${i % 40}`, arm: i % 3 }));
+    const perDay = new Map<string, { sums: number[]; counts: number[] }>();
+    for (const o of obs) {
+      const d = perDay.get(o.cluster) ?? { sums: [0, 0, 0], counts: [0, 0, 0] };
+      d.sums[o.arm] += o.value; d.counts[o.arm]++;
+      perDay.set(o.cluster, d);
+    }
+    const gaps = clusterBootstrapPairGaps([...perDay.keys()].sort().map((d) => perDay.get(d)!), k);
+    for (const [i, j] of [[0, 1], [0, 2], [1, 2]]) {
+      const one = clusterBootstrap(obs.filter((o) => o.arm === i || o.arm === j), (s) => {
+        const a = s.filter((o) => o.arm === i), b = s.filter((o) => o.arm === j);
+        return a.length && b.length ? mean(b) - mean(a) : Number.NaN;
+      });
+      const g = gaps[i][j]!;
+      expect(g.point).toBeCloseTo(one.point, 9);
+      expect(g.se / one.se).toBeGreaterThan(0.85);
+      expect(g.se / one.se).toBeLessThan(1.15);
+      expect(g.lo > 0 || g.hi < 0).toBe(g.p < 0.05);
+    }
   });
 
   it("skips a resample whose statistic is undefined (an arm drawn empty)", () => {

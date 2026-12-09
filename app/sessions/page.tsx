@@ -8,6 +8,8 @@ import { getPlaybooks } from "@/lib/queries/playbooks";
 import { inr } from "@/lib/format";
 import { EmptyState } from "@/components/ui/empty-state";
 import { rProvenanceLine } from "@/lib/analytics/win-loss";
+import { getRulebookToday } from "@/lib/queries/rulebook";
+import { RulebookStrip } from "./_components/rulebook-strip";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +40,7 @@ function PlannedSymbolRow({ info }: { info: PlannedSymbolInfo }) {
 export default function SessionsPage() {
   const sessions = getSessionPlanPage(); const playbooks = getPlaybooks().filter((p) => !p.archived);
   return <><PageHeader title="Session Plan & Review" description="Commit the measurable plan before the market, then compare it with what the journal recorded." />
-  <div className="space-y-5 p-6"><Card><CardHeader><CardTitle>Pre-market plan</CardTitle></CardHeader><CardContent><SessionPlanner playbooks={playbooks.map((p) => ({ id: p.id, name: p.name }))} /></CardContent></Card>
+  <div className="space-y-5 p-6"><RulebookStrip result={getRulebookToday()} /><Card><CardHeader><CardTitle>Pre-market plan</CardTitle></CardHeader><CardContent><SessionPlanner playbooks={playbooks.map((p) => ({ id: p.id, name: p.name }))} /></CardContent></Card>
   <div className="space-y-3">{sessions.map((s) => <Card key={s.id}>
     <CardHeader className="flex-row items-center justify-between">
       <div><CardTitle>{s.sessionDate} · {s.market}</CardTitle><p className="text-xs text-muted-foreground">{s.plannedSymbols.join(", ") || "Open watchlist"}</p></div>

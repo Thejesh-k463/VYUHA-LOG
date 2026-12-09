@@ -13,7 +13,7 @@ import { getBarsMap } from "@/lib/queries/price-history";
 import { getAliasMap } from "@/lib/queries/aliases";
 import { resolveTicker } from "@/lib/analytics/aliases";
 import {
-  cockpitReport, edgeMeasurable, SESSIONS, MIN_SAMPLE, sessionSpanLabel,
+  cockpitReport, edgeMeasurable, SESSIONS, MIN_SAMPLE, sessionSpanLabel, behaviourTrend, type TrendFigure,
   type CockpitTrade, type Bucket,
 } from "@/lib/analytics/cockpit";
 import { computeMaeMfe, type MaeTradeInput } from "@/lib/analytics/mae-mfe";
@@ -53,6 +53,10 @@ import { ArjunClinicCard } from "@/components/edge-clinic/arjun-clinic-card";
 export const dynamic = "force-dynamic";
 
 const pnl = (v: number) => (v > 0 ? "text-profit" : v < 0 ? "text-loss" : "text-muted-foreground");
+/** A quarterly trend cell: "—" under MIN_SAMPLE, else the figure with its n. */
+function trendCell(f: TrendFigure, fmt: (v: number) => string): string {
+  return f.value == null ? "—" : `${fmt(f.value)} (n ${f.n})`;
+}
 /** A same-day hold: "35m" / "5h 40m". */
 const fmtHoldMinutes = (min: number) => {
   const m = Math.round(min);
@@ -129,6 +133,8 @@ export default function ArjunsEyePage() {
   const chargesById = Object.fromEntries(trades.map((t) => [t.id, t.chargesTotal]));
 
   const rep = cockpitReport(rows, chargesById, SEGMENT_LABELS as Record<string, string>);
+  // B9: the per-detector quarterly trend — descriptive, no streak mechanic.
+  const trend = behaviourTrend(rows);
   const { time, holding, sizing, tilt, segments } = rep;
 
   // The findings registry, run WITH the trade rows this time: the two
@@ -476,6 +482,47 @@ export default function ArjunsEyePage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* ── Quarterly trend (B9) ─────────────────────────────── */}
+      <Card>
+        <CardHeader><CardTitle>Each detector, quarter by quarter</CardTitle></CardHeader>
+        <CardContent>
+          {trend.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No closed trades with a date yet.</p>
+          ) : (
+            <>
+              <ReportTable>
+                <ReportThead>
+                  <ReportTh>Quarter</ReportTh>
+                  <ReportTh align="right">Closed</ReportTh>
+                  <ReportTh align="right">After a loss</ReportTh>
+                  <ReportTh align="right">After a win</ReportTh>
+                  <ReportTh align="right">Same-day re-entry %</ReportTh>
+                  <ReportTh align="right">Loss ÷ win hold, same-day</ReportTh>
+                  <ReportTh align="right">Loss ÷ win hold, overnight+</ReportTh>
+                </ReportThead>
+                <tbody>
+                  {trend.map((q) => (
+                    <ReportTr key={q.quarter}>
+                      <ReportTd className="font-medium">{q.quarter}</ReportTd>
+                      <ReportTd align="right">{q.closed}</ReportTd>
+                      <ReportTd align="right" className={pnl(q.afterLoss.value ?? 0)}>{trendCell(q.afterLoss, (v) => inr(v, { decimals: 0 }))}</ReportTd>
+                      <ReportTd align="right" className={pnl(q.afterWin.value ?? 0)}>{trendCell(q.afterWin, (v) => inr(v, { decimals: 0 }))}</ReportTd>
+                      <ReportTd align="right" muted>{trendCell(q.reentryPct, (v) => `${v}%`)}</ReportTd>
+                      <ReportTd align="right" muted>{trendCell(q.holdRatioIntraday, (v) => `${v}×`)}</ReportTd>
+                      <ReportTd align="right" muted>{trendCell(q.holdRatioDays, (v) => `${v}×`)}</ReportTd>
+                    </ReportTr>
+                  ))}
+                </tbody>
+              </ReportTable>
+              <p className="mt-3 text-[0.6875rem] text-muted-foreground">
+                Each figure describes its own quarter (by entry date); &ldquo;—&rdquo; marks fewer than {MIN_SAMPLE} trades behind it.
+                &ldquo;After&rdquo; is the last trade already closed when the trade was entered; trades that cannot be ordered are left out.
+              </p>
+            </>
+          )}
+        </CardContent>
+      </Card>
 
       {/* ── Sizing ────────────────────────────────────────────── */}
       <Card>

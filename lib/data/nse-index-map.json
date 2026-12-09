@@ -1,6 +1,6 @@
 {
- "asOf": "2026-10-05",
- "capturedAt": "2026-10-05",
+ "asOf": "2026-12-09",
+ "capturedAt": "2026-12-10",
  "source": "NSE index constituent lists (niftyindices.com)",
  "indexCount": 62,
  "provenance": {
@@ -10,9 +10,9 @@
  },
  "sizeIndices": {
   "Nifty 100": {
-   "asOf": "2026-10-05",
-   "effective_at": "2026-10-05",
-   "captured_at": "2026-10-05",
+   "asOf": "2026-12-10",
+   "effective_at": "2026-12-10",
+   "captured_at": "2026-12-10",
    "source": "https://niftyindices.com/IndexConstituent/ind_nifty100list.csv",
    "file": "ind_nifty100list.csv",
    "count": 100,
@@ -120,9 +120,9 @@
    ]
   },
   "Nifty 200": {
-   "asOf": "2026-10-05",
-   "effective_at": "2026-10-05",
-   "captured_at": "2026-10-05",
+   "asOf": "2026-12-10",
+   "effective_at": "2026-12-10",
+   "captured_at": "2026-12-10",
    "source": "https://niftyindices.com/IndexConstituent/ind_nifty200list.csv",
    "file": "ind_nifty200list.csv",
    "count": 200,
@@ -330,12 +330,12 @@
    ]
   },
   "Nifty 500": {
-   "asOf": "2026-10-05",
-   "effective_at": "2026-10-05",
-   "captured_at": "2026-10-05",
+   "asOf": "2026-12-10",
+   "effective_at": "2026-12-10",
+   "captured_at": "2026-12-10",
    "source": "https://niftyindices.com/IndexConstituent/ind_nifty500list.csv",
    "file": "ind_nifty500list.csv",
-   "count": 501,
+   "count": 500,
    "symbols": [
     "360ONE",
     "AADHARHFC",
@@ -481,7 +481,6 @@
     "DMART",
     "DOMS",
     "DRREDDY",
-    "DUMMYHEG",
     "ECLERX",
     "EICHERMOT",
     "EIDPARRY",
@@ -557,7 +556,7 @@
     "ICICIAMC",
     "ICICIBANK",
     "ICICIGI",
-    "ICICIPRULI",
+    "ICICILIFE",
     "IDBI",
     "IDEA",
     "IDFCFIRSTB",
@@ -841,9 +840,9 @@
    ]
   },
   "Nifty 50": {
-   "asOf": "2026-10-05",
-   "effective_at": "2026-10-05",
-   "captured_at": "2026-10-05",
+   "asOf": "2026-12-10",
+   "effective_at": "2026-12-10",
+   "captured_at": "2026-12-10",
    "source": "https://niftyindices.com/IndexConstituent/ind_nifty50list.csv",
    "file": "ind_nifty50list.csv",
    "count": 50,
@@ -901,12 +900,12 @@
    ]
   },
   "Nifty Microcap 250": {
-   "asOf": "2026-10-05",
-   "effective_at": "2026-10-05",
-   "captured_at": "2026-10-05",
+   "asOf": "2026-12-10",
+   "effective_at": "2026-12-10",
+   "captured_at": "2026-12-10",
    "source": "https://niftyindices.com/IndexConstituent/ind_niftymicrocap250_list.csv",
    "file": "ind_niftymicrocap250_list.csv",
-   "count": 254,
+   "count": 250,
    "symbols": [
     "AARTIPHARM",
     "ABFRL",
@@ -941,7 +940,6 @@
     "BORORENEW",
     "CAMPUS",
     "CAPILLARY",
-    "CCAVENUE",
     "CEIGALL",
     "CELLO",
     "CENTUM",
@@ -956,10 +954,6 @@
     "DBREALTY",
     "DCBBANK",
     "DIACABS",
-    "DUMMYINGL1",
-    "DUMMYINGL2",
-    "DUMMYINXGN",
-    "DUMMYTRVN",
     "DYNAMATECH",
     "E2E",
     "EBGNG",
@@ -1059,6 +1053,7 @@
     "PARKHOSPS",
     "PCJEWELLER",
     "PDSL",
+    "PFIZER",
     "PGHL",
     "PGIL",
     "PICCADIL",
@@ -1165,9 +1160,9 @@
    ]
   },
   "Nifty Midcap 150": {
-   "asOf": "2026-10-05",
-   "effective_at": "2026-10-05",
-   "captured_at": "2026-10-05",
+   "asOf": "2026-12-10",
+   "effective_at": "2026-12-10",
+   "captured_at": "2026-12-10",
    "source": "https://niftyindices.com/IndexConstituent/ind_niftymidcap150list.csv",
    "file": "ind_niftymidcap150list.csv",
    "count": 150,
@@ -1233,7 +1228,7 @@
     "HUDCO",
     "ICICIAMC",
     "ICICIGI",
-    "ICICIPRULI",
+    "ICICILIFE",
     "IDFCFIRSTB",
     "INDHOTEL",
     "INDIANB",
@@ -1325,9 +1320,9 @@
    ]
   },
   "Nifty Next 50": {
-   "asOf": "2026-10-05",
-   "effective_at": "2026-10-05",
-   "captured_at": "2026-10-05",
+   "asOf": "2026-12-10",
+   "effective_at": "2026-12-10",
+   "captured_at": "2026-12-10",
    "source": "https://niftyindices.com/IndexConstituent/ind_niftynext50list.csv",
    "file": "ind_niftynext50list.csv",
    "count": 50,
@@ -1385,12 +1380,12 @@
    ]
   },
   "Nifty Smallcap 250": {
-   "asOf": "2026-10-05",
-   "effective_at": "2026-10-05",
-   "captured_at": "2026-10-05",
+   "asOf": "2026-12-10",
+   "effective_at": "2026-12-10",
+   "captured_at": "2026-12-10",
    "source": "https://niftyindices.com/IndexConstituent/ind_niftysmallcap250list.csv",
    "file": "ind_niftysmallcap250list.csv",
-   "count": 251,
+   "count": 250,
    "symbols": [
     "AADHARHFC",
     "AARTIIND",
@@ -1470,7 +1465,6 @@
     "DELHIVERY",
     "DEVYANI",
     "DOMS",
-    "DUMMYHEG",
     "ECLERX",
     "EIDPARRY",
     "EIHOTEL",
@@ -1880,6 +1874,15 @@
     "Nifty Sme"
    ]
   },
+  "ACEVECTOR": {
+   "industry": "Consumer Services",
+   "isin": "INE580P01029",
+   "name": "AceVector Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
+   ]
+  },
   "ACI": {
    "industry": "Chemicals",
    "isin": "INE128X01021",
@@ -1997,6 +2000,15 @@
     "Nifty Sme"
    ]
   },
+  "ADROITIND": {
+   "industry": "Automobile and Auto Components",
+   "isin": "INE505M01015",
+   "name": "Adroit Industries (India) Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
+   ]
+  },
   "ADVENZYMES": {
    "industry": "Healthcare",
    "isin": "INE837H01020",
@@ -2094,15 +2106,6 @@
     "Nifty Indiadigital"
    ]
   },
-  "AGARWALEYE": {
-   "industry": "Healthcare",
-   "isin": "INE943P01029",
-   "name": "Dr. Agarwal's Health Care Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Hospitals"
-   ]
-  },
   "AGARWALFT": {
    "industry": "Capital Goods",
    "isin": "INE0MLA01012",
@@ -2137,15 +2140,6 @@
    "capBand": "unclassified",
    "indices": [
     "Nifty Sme"
-   ]
-  },
-  "AHLUCONT": {
-   "industry": "Construction",
-   "isin": "INE758C01029",
-   "name": "Ahluwalia Contracts (India) Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Construction"
    ]
   },
   "AIAENG": {
@@ -2455,6 +2449,15 @@
     "Nifty Sme"
    ]
   },
+  "AONESTEELS": {
+   "industry": "Capital Goods",
+   "isin": "INE0OTC01025",
+   "name": "A-One Steels India Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
+   ]
+  },
   "APARINDS": {
    "industry": "Capital Goods",
    "isin": "INE372A01015",
@@ -2597,15 +2600,6 @@
     "Nifty EV New Age Automotive"
    ]
   },
-  "ARHAM": {
-   "industry": "Consumer Durables",
-   "isin": "INE0L2Y01011",
-   "name": "Arham Technologies Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Sme"
-   ]
-  },
   "ARIHANTACA": {
    "industry": "Consumer Services",
    "isin": "INE0NCC01015",
@@ -2622,6 +2616,15 @@
    "capBand": "unclassified",
    "indices": [
     "Nifty Sme"
+   ]
+  },
+  "ARMEE": {
+   "industry": "Information Technology",
+   "isin": "INE0TWE01016",
+   "name": "ArMee Infotech Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
    ]
   },
   "ARMOUR": {
@@ -2767,7 +2770,7 @@
   "ASTERDM": {
    "industry": "Healthcare",
    "isin": "INE914M01019",
-   "name": "Aster DM Healthcare Ltd.",
+   "name": "Aster DM Quality Care Ltd.",
    "capBand": "mid",
    "indices": [
     "Nifty Hospitals"
@@ -2972,15 +2975,6 @@
     "Nifty Sme"
    ]
   },
-  "AWFIS": {
-   "industry": "Services",
-   "isin": "INE108V01019",
-   "name": "Awfis Space Solutions Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Commercial Transport Services"
-   ]
-  },
   "AWL": {
    "industry": "Fast Moving Consumer Goods",
    "isin": "INE699H01024",
@@ -3054,15 +3048,6 @@
    "name": "Bagmane Prime Office REIT",
    "capBand": "small",
    "indices": []
-  },
-  "BAHETI": {
-   "industry": "Capital Goods",
-   "isin": "INE029Q01017",
-   "name": "Baheti Recycling Industries Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Sme"
-   ]
   },
   "BAJAJ-AUTO": {
    "industry": "Automobile and Auto Components",
@@ -3264,15 +3249,6 @@
     "Nifty Sme"
    ]
   },
-  "BAYERCROP": {
-   "industry": "Chemicals",
-   "isin": "INE462A01022",
-   "name": "Bayer Cropscience Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Chemicals"
-   ]
-  },
   "BBOX": {
    "industry": "Information Technology",
    "isin": "INE676A01027",
@@ -3289,6 +3265,15 @@
    "capBand": "unclassified",
    "indices": [
     "Nifty Sugar Ethanol"
+   ]
+  },
+  "BCSSL": {
+   "industry": "Capital Goods",
+   "isin": "INE0XFY01011",
+   "name": "Bombay Coated and Special Steels Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
    ]
   },
   "BDL": {
@@ -3526,13 +3511,13 @@
     "Nifty Indiatourism"
    ]
   },
-  "BLUEDART": {
-   "industry": "Services",
-   "isin": "INE233B01017",
-   "name": "Blue Dart Express Ltd.",
+  "BLSPOLY": {
+   "industry": "Chemicals",
+   "isin": "INE0ZCQ01019",
+   "name": "BLS Polymers Ltd.",
    "capBand": "unclassified",
    "indices": [
-    "Nifty Commercial Transport Services"
+    "Nifty IPO"
    ]
   },
   "BLUEJET": {
@@ -3595,6 +3580,15 @@
    "capBand": "unclassified",
    "indices": [
     "Nifty Sme"
+   ]
+  },
+  "BONFIG": {
+   "industry": "Capital Goods",
+   "isin": "INE28SO01013",
+   "name": "Bonfiglioli Transmissions Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
    ]
   },
   "BORORENEW": {
@@ -3795,6 +3789,15 @@
     "Nifty IPO"
    ]
   },
+  "CAPITALSFB": {
+   "industry": "Financial Services",
+   "isin": "INE646H01017",
+   "name": "Capital Small Finance Bank Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty SFBS MFIS"
+   ]
+  },
   "CAPLIPOINT": {
    "industry": "Healthcare",
    "isin": "INE475E01026",
@@ -3843,15 +3846,6 @@
     "Nifty Sme"
    ]
   },
-  "CCAVENUE": {
-   "industry": "Financial Services",
-   "isin": "INE483S01020",
-   "name": "AvenuesAI Ltd.",
-   "capBand": "micro",
-   "indices": [
-    "Nifty India Internet"
-   ]
-  },
   "CCL": {
    "industry": "Fast Moving Consumer Goods",
    "isin": "INE421D01022",
@@ -3891,7 +3885,9 @@
    "isin": "INE0AG901020",
    "name": "Ceigall India Ltd.",
    "capBand": "micro",
-   "indices": []
+   "indices": [
+    "Nifty Construction"
+   ]
   },
   "CELLECOR": {
    "industry": "Consumer Durables",
@@ -4143,7 +4139,8 @@
    "name": "Clean Max Enviro Energy Solutions Ltd.",
    "capBand": "small",
    "indices": [
-    "Nifty IPO"
+    "Nifty IPO",
+    "Nifty Power"
    ]
   },
   "CLSL": {
@@ -4179,6 +4176,7 @@
    "name": "Central Mine Planning & Design Institute Ltd.",
    "capBand": "small",
    "indices": [
+    "Nifty Commercial Transport Services",
     "Nifty Conglomerate 50",
     "Nifty IPO"
    ]
@@ -4407,15 +4405,6 @@
     "Nifty MNC"
    ]
   },
-  "CRIZAC": {
-   "industry": "Consumer Services",
-   "isin": "INE0S4R01014",
-   "name": "Crizac Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Retail"
-   ]
-  },
   "CROMPTON": {
    "industry": "Consumer Durables",
    "isin": "INE299U01018",
@@ -4427,6 +4416,15 @@
     "Nifty Housing",
     "Nifty India New Age Consumption",
     "Nifty Indiamanufacturing"
+   ]
+  },
+  "CRYSTALCP": {
+   "industry": "Chemicals",
+   "isin": "INE101P01016",
+   "name": "Crystal Crop Protection Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
    ]
   },
   "CSBBANK": {
@@ -4659,7 +4657,9 @@
    "isin": "INE501A01019",
    "name": "Deepak Fertilisers & Petrochemicals Corp. Ltd.",
    "capBand": "small",
-   "indices": []
+   "indices": [
+    "Nifty Chemicals"
+   ]
   },
   "DEEPAKNTR": {
    "industry": "Chemicals",
@@ -4960,41 +4960,6 @@
     "Nifty Sme"
    ]
   },
-  "DUMMYHEG": {
-   "industry": "Capital Goods",
-   "isin": "DUM545A01024",
-   "name": "Dummy HEG Ltd.",
-   "capBand": "small",
-   "indices": []
-  },
-  "DUMMYINGL1": {
-   "industry": "Healthcare",
-   "isin": "DU1560A01023",
-   "name": "Dummy India Glycols ltd. 1",
-   "capBand": "micro",
-   "indices": []
-  },
-  "DUMMYINGL2": {
-   "industry": "Fast Moving Consumer Goods",
-   "isin": "DU2560A01023",
-   "name": "Dummy India Glycols ltd. 2",
-   "capBand": "micro",
-   "indices": []
-  },
-  "DUMMYINXGN": {
-   "industry": "Construction",
-   "isin": "DUM510W01014",
-   "name": "Dummy Inox Green Ltd.",
-   "capBand": "micro",
-   "indices": []
-  },
-  "DUMMYTRVN": {
-   "industry": "Capital Goods",
-   "isin": "DUM256C01024",
-   "name": "Dummy Triveni Ltd.",
-   "capBand": "micro",
-   "indices": []
-  },
   "DURLAX": {
    "industry": "Consumer Durables",
    "isin": "INE0OUW01013",
@@ -5063,6 +5028,15 @@
     "Nifty Sme"
    ]
   },
+  "EDELALTS": {
+   "industry": "Financial Services",
+   "isin": "INE528L01027",
+   "name": "EAAA India Alternatives Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
+   ]
+  },
   "EDELWEISS": {
    "industry": "Financial Services",
    "isin": "INE532F01054",
@@ -5122,12 +5096,11 @@
    ]
   },
   "EIDPARRY": {
-   "industry": "Chemicals",
+   "industry": "Fast Moving Consumer Goods",
    "isin": "INE126A01031",
    "name": "E.I.D. Parry (India) Ltd.",
    "capBand": "small",
    "indices": [
-    "Nifty Chemicals",
     "Nifty Sugar Ethanol"
    ]
   },
@@ -5163,6 +5136,15 @@
    "name": "Electrosteel Castings Ltd.",
    "capBand": "micro",
    "indices": []
+  },
+  "ELEVATE": {
+   "industry": "Services",
+   "isin": "INE147X01013",
+   "name": "Elevate Campuses Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
+   ]
   },
   "ELGIEQUIP": {
    "industry": "Capital Goods",
@@ -5370,6 +5352,15 @@
    "capBand": "micro",
    "indices": []
   },
+  "ESAFSFB": {
+   "industry": "Financial Services",
+   "isin": "INE818W01011",
+   "name": "ESAF SMALL FINANCE BANK Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty SFBS MFIS"
+   ]
+  },
   "ESCONET": {
    "industry": "Information Technology",
    "isin": "INE0RQZ01017",
@@ -5397,15 +5388,6 @@
    "capBand": "unclassified",
    "indices": [
     "Nifty IPO"
-   ]
-  },
-  "ESFL": {
-   "industry": "Consumer Durables",
-   "isin": "INE0ITO01014",
-   "name": "Essen Speciality Films Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Sme"
    ]
   },
   "ESPRIT": {
@@ -5574,9 +5556,7 @@
    "isin": "INE183A01024",
    "name": "Finolex Industries Ltd.",
    "capBand": "micro",
-   "indices": [
-    "Nifty Capital Goods"
-   ]
+   "indices": []
   },
   "FIRSTCRY": {
    "industry": "Consumer Services",
@@ -5634,6 +5614,15 @@
    "capBand": "unclassified",
    "indices": [
     "Nifty Sme"
+   ]
+  },
+  "FOODLINK": {
+   "industry": "Consumer Services",
+   "isin": "INE0PJD01021",
+   "name": "Foodlink F&B Holdings (India) Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
    ]
   },
   "FORCAS": {
@@ -5721,6 +5710,15 @@
    "capBand": "unclassified",
    "indices": [
     "Nifty SFBS MFIS"
+   ]
+  },
+  "FUSIONCX": {
+   "industry": "Services",
+   "isin": "INE0N2201019",
+   "name": "Fusion CX Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
    ]
   },
   "FWSTC": {
@@ -5837,6 +5835,15 @@
    "capBand": "unclassified",
    "indices": [
     "Nifty Sme"
+   ]
+  },
+  "GERMAN": {
+   "industry": "Capital Goods",
+   "isin": "INE0D4501011",
+   "name": "German Green Steel and Power Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
    ]
   },
   "GESHIP": {
@@ -5999,9 +6006,7 @@
    "isin": "INE113A01013",
    "name": "Gujarat Narmada Valley Fertilizers and Chemicals Ltd.",
    "capBand": "micro",
-   "indices": [
-    "Nifty Chemicals"
-   ]
+   "indices": []
   },
   "GODAVARIB": {
    "industry": "Fast Moving Consumer Goods",
@@ -6019,15 +6024,6 @@
    "capBand": "mid",
    "indices": [
     "Nifty FMCG"
-   ]
-  },
-  "GODIGIT": {
-   "industry": "Financial Services",
-   "isin": "INE03JT01014",
-   "name": "Go Digit General Insurance Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Insurance"
    ]
   },
   "GODREJAGRO": {
@@ -6238,7 +6234,9 @@
    "isin": "INE536A01023",
    "name": "Grindwell Norton Ltd.",
    "capBand": "micro",
-   "indices": []
+   "indices": [
+    "Nifty Capital Goods"
+   ]
   },
   "GROWW": {
    "industry": "Financial Services",
@@ -6473,21 +6471,21 @@
     "Nifty Service"
    ]
   },
+  "HDFIRE": {
+   "industry": "Capital Goods",
+   "isin": "INE18AK01028",
+   "name": "HD Fire Protect Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
+   ]
+  },
   "HEGAM": {
    "industry": "Capital Goods",
    "isin": "INE545A01024",
    "name": "HEG Advanced Materials Ltd.",
    "capBand": "small",
    "indices": []
-  },
-  "HEMIPROP": {
-   "industry": "Services",
-   "isin": "INE0AJG01018",
-   "name": "Hemisphere Properties India Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Commercial Transport Services"
-   ]
   },
   "HERITGFOOD": {
    "industry": "Fast Moving Consumer Goods",
@@ -6816,10 +6814,10 @@
     "Nifty Insurance"
    ]
   },
-  "ICICIPRULI": {
+  "ICICILIFE": {
    "industry": "Financial Services",
    "isin": "INE726G01019",
-   "name": "ICICI Prudential Life Insurance Company Ltd.",
+   "name": "ICICI Life Insurance Ltd.",
    "capBand": "mid",
    "indices": [
     "Nifty Insurance"
@@ -7103,15 +7101,6 @@
     "Nifty Telecommunications"
    ]
   },
-  "INFINIUM": {
-   "industry": "Healthcare",
-   "isin": "INE0MRE01011",
-   "name": "Infinium Pharmachem Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Sme"
-   ]
-  },
   "INFLUX": {
    "industry": "Healthcare",
    "isin": "INE0MYZ01012",
@@ -7166,15 +7155,6 @@
    "capBand": "unclassified",
    "indices": [
     "Nifty IPO"
-   ]
-  },
-  "INOXGREEN": {
-   "industry": "Services",
-   "isin": "INE510W01014",
-   "name": "Inox Green Energy Services Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Commercial Transport Services"
    ]
   },
   "INOXINDIA": {
@@ -7577,15 +7557,6 @@
     "Nifty India Infrastructure Logistics"
    ]
   },
-  "JKLAKSHMI": {
-   "industry": "Construction Materials",
-   "isin": "INE786A01032",
-   "name": "JK Lakshmi Cement Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Cement"
-   ]
-  },
   "JKPAPER": {
    "industry": "Forest Materials",
    "isin": "INE789E01012",
@@ -7600,15 +7571,6 @@
    "capBand": "small",
    "indices": []
   },
-  "JLHL": {
-   "industry": "Healthcare",
-   "isin": "INE682M01012",
-   "name": "Jupiter Life Line Hospitals Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Hospitals"
-   ]
-  },
   "JMFINANCIL": {
    "industry": "Financial Services",
    "isin": "INE780C01023",
@@ -7620,6 +7582,15 @@
    "industry": "Power",
    "isin": "INE05C901015",
    "name": "Juniper Green Energy Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
+   ]
+  },
+  "JPL": {
+   "industry": "Telecommunication",
+   "isin": "INE0BJO01010",
+   "name": "Jio Platforms Ltd.",
    "capBand": "unclassified",
    "indices": [
     "Nifty IPO"
@@ -7732,7 +7703,9 @@
    "isin": "INE0BY001018",
    "name": "Jubilant Ingrevia Ltd.",
    "capBand": "small",
-   "indices": []
+   "indices": [
+    "Nifty Chemicals"
+   ]
   },
   "JUBLPHARMA": {
    "industry": "Healthcare",
@@ -8061,10 +8034,12 @@
   },
   "KMEW": {
    "industry": "Services",
-   "isin": "INE0CJD01029",
+   "isin": "INE0CJD01037",
    "name": "Knowledge Marine & Engineering Works Ltd.",
    "capBand": "micro",
-   "indices": []
+   "indices": [
+    "Nifty Commercial Transport Services"
+   ]
   },
   "KNACK": {
    "industry": "Capital Goods",
@@ -8629,6 +8604,15 @@
     "Nifty Psubank"
    ]
   },
+  "MAHACOAL": {
+   "industry": "Oil Gas & Consumable Fuels",
+   "isin": "INE03K401026",
+   "name": "Mahanadi Coalfields Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
+   ]
+  },
   "MAHICKRA": {
    "industry": "Chemicals",
    "isin": "INE961Y01015",
@@ -9099,6 +9083,15 @@
    "capBand": "small",
    "indices": []
   },
+  "MKJEWELS": {
+   "industry": "Consumer Durables",
+   "isin": "INE2IXO01012",
+   "name": "M. K. Sons Fine Jewels Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
+   ]
+  },
   "MMEL": {
    "industry": "Services",
    "isin": "INE0XM301010",
@@ -9137,6 +9130,15 @@
    "industry": "Healthcare",
    "isin": "INE869T01028",
    "name": "Molbio Diagnostics Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
+   ]
+  },
+  "MONEYVIEW": {
+   "industry": "Financial Services",
+   "isin": "INE0PTN01011",
+   "name": "Moneyview Ltd.",
    "capBand": "unclassified",
    "indices": [
     "Nifty IPO"
@@ -9302,6 +9304,7 @@
    "name": "MTAR Technologies Ltd.",
    "capBand": "small",
    "indices": [
+    "Nifty Capital Goods",
     "Nifty Indiadefence"
    ]
   },
@@ -9524,15 +9527,6 @@
     "Nifty Sme"
    ]
   },
-  "NESCO": {
-   "industry": "Services",
-   "isin": "INE317F01035",
-   "name": "NESCO Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Commercial Transport Services"
-   ]
-  },
   "NESTLEIND": {
    "industry": "Fast Moving Consumer Goods",
    "isin": "INE239A01024",
@@ -9661,6 +9655,15 @@
     "Nifty Sme"
    ]
   },
+  "NITYAS": {
+   "industry": "Consumer Durables",
+   "isin": "INE211501023",
+   "name": "Nityas Gems and Jewellery Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
+   ]
+  },
   "NIVABUPA": {
    "industry": "Financial Services",
    "isin": "INE995S01015",
@@ -9707,7 +9710,9 @@
    "isin": "INE850M01015",
    "name": "Northern Arc Capital Ltd.",
    "capBand": "micro",
-   "indices": []
+   "indices": [
+    "Nifty NBFC"
+   ]
   },
   "NRVANDANA": {
    "industry": "Textiles",
@@ -9851,15 +9856,6 @@
     "Nifty EV New Age Automotive"
    ]
   },
-  "OLIL": {
-   "industry": "Services",
-   "isin": "INE0OPS01011",
-   "name": "Oneclick Logistics India Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Sme"
-   ]
-  },
   "OMFURN": {
    "industry": "Consumer Durables",
    "isin": "INE338Y01016",
@@ -9927,15 +9923,6 @@
     "Nifty Sme"
    ]
   },
-  "OPTIEMUS": {
-   "industry": "Telecommunication",
-   "isin": "INE350C01017",
-   "name": "Optiemus Infracom Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Telecommunications"
-   ]
-  },
   "OPTIVALUE": {
    "industry": "Information Technology",
    "isin": "INE15B101011",
@@ -9954,13 +9941,13 @@
     "Nifty Sme"
    ]
   },
-  "ORIENTCEM": {
-   "industry": "Construction Materials",
-   "isin": "INE876N01018",
-   "name": "Orient Cement Ltd.",
+  "ORIENTCABL": {
+   "industry": "Telecommunication",
+   "isin": "INE0J1N01028",
+   "name": "Orient Cables (India) Ltd.",
    "capBand": "unclassified",
    "indices": [
-    "Nifty Cement"
+    "Nifty IPO"
    ]
   },
   "ORKLAINDIA": {
@@ -10013,7 +10000,9 @@
    "isin": "INE420C01059",
    "name": "Paisalo Digital Ltd.",
    "capBand": "micro",
-   "indices": []
+   "indices": [
+    "Nifty NBFC"
+   ]
   },
   "PARADEEP": {
    "industry": "Chemicals",
@@ -10065,6 +10054,15 @@
    "capBand": "micro",
    "indices": [
     "Nifty Indiadefence"
+   ]
+  },
+  "PARASHLTH": {
+   "industry": "Healthcare",
+   "isin": "INE661T01029",
+   "name": "Paras Healthcare Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
    ]
   },
   "PARKHOSPS": {
@@ -10216,6 +10214,13 @@
     "Nifty Finance",
     "Nifty Pse"
    ]
+  },
+  "PFIZER": {
+   "industry": "Healthcare",
+   "isin": "INE182A01018",
+   "name": "Pfizer Ltd.",
+   "capBand": "micro",
+   "indices": []
   },
   "PFOCUS": {
    "industry": "Media Entertainment & Publication",
@@ -10513,9 +10518,7 @@
    "isin": "INE074A01025",
    "name": "Praj Industries Ltd.",
    "capBand": "micro",
-   "indices": [
-    "Nifty Capital Goods"
-   ]
+   "indices": []
   },
   "PRAMARA": {
    "industry": "Media Entertainment & Publication",
@@ -10701,15 +10704,6 @@
    "capBand": "unclassified",
    "indices": [
     "Nifty Sme"
-   ]
-  },
-  "PRSMJOHNSN": {
-   "industry": "Construction Materials",
-   "isin": "INE010A01011",
-   "name": "Prism Johnson Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Cement"
    ]
   },
   "PSB": {
@@ -11348,15 +11342,6 @@
     "Nifty Sme"
    ]
   },
-  "RTNINDIA": {
-   "industry": "Consumer Services",
-   "isin": "INE834M01019",
-   "name": "RattanIndia Enterprises Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Retail"
-   ]
-  },
   "RTNPOWER": {
    "industry": "Power",
    "isin": "INE399K01017",
@@ -11380,6 +11365,15 @@
    "capBand": "unclassified",
    "indices": [
     "Nifty Sme"
+   ]
+  },
+  "RUNWALENTR": {
+   "industry": "Realty",
+   "isin": "INE804W01029",
+   "name": "Runwal Enterprises Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
    ]
   },
   "RVNL": {
@@ -11629,6 +11623,15 @@
     "Nifty Sme"
    ]
   },
+  "SATIN": {
+   "industry": "Financial Services",
+   "isin": "INE836B01017",
+   "name": "Satin Creditcare Network Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty SFBS MFIS"
+   ]
+  },
   "SATIPOLY": {
    "industry": "Capital Goods",
    "isin": "INE0RPM01017",
@@ -11824,6 +11827,15 @@
     "Nifty Sme"
    ]
   },
+  "SFCTECH": {
+   "industry": "Utilities",
+   "isin": "INE0PKN01028",
+   "name": "SFC Environmental Technologies Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
+   ]
+  },
   "SFL": {
    "industry": "Consumer Durables",
    "isin": "INE916U01025",
@@ -11853,6 +11865,7 @@
    "name": "Shadowfax Technologies Ltd.",
    "capBand": "micro",
    "indices": [
+    "Nifty Commercial Transport Services",
     "Nifty IPO"
    ]
   },
@@ -12015,7 +12028,9 @@
    "isin": "INE1B6101010",
    "name": "Shreeji Shipping Global Ltd.",
    "capBand": "micro",
-   "indices": []
+   "indices": [
+    "Nifty Commercial Transport Services"
+   ]
   },
   "SHREEKARNI": {
    "industry": "Textiles",
@@ -12274,21 +12289,21 @@
     "Nifty Sme"
    ]
   },
-  "SMARTWORKS": {
-   "industry": "Services",
-   "isin": "INE0NAZ01010",
-   "name": "Smartworks Coworking Spaces Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Commercial Transport Services"
-   ]
-  },
   "SMLMAH": {
    "industry": "Capital Goods",
    "isin": "INE294B01019",
    "name": "SML Mahindra Ltd.",
    "capBand": "micro",
    "indices": []
+  },
+  "SMT": {
+   "industry": "Healthcare",
+   "isin": "INE356Y01018",
+   "name": "Sahajanand Medical Technologies Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
+   ]
   },
   "SMVD": {
    "industry": "Capital Goods",
@@ -12445,15 +12460,6 @@
     "Nifty Sme"
    ]
   },
-  "SPECTSTM": {
-   "industry": "Services",
-   "isin": "INE0OL001018",
-   "name": "Spectrum Talent Management Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Sme"
-   ]
-  },
   "SPLPETRO": {
    "industry": "Chemicals",
    "isin": "INE663A01033",
@@ -12499,6 +12505,15 @@
     "Nifty Indiamanufacturing"
    ]
   },
+  "SRIT": {
+   "industry": "Information Technology",
+   "isin": "INE307K01028",
+   "name": "SRIT India Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
+   ]
+  },
   "SRIVASAVI": {
    "industry": "Capital Goods",
    "isin": "INE0NPI01014",
@@ -12541,15 +12556,6 @@
    "name": "Strides Pharma Science Ltd.",
    "capBand": "micro",
    "indices": []
-  },
-  "STARCEMENT": {
-   "industry": "Construction Materials",
-   "isin": "INE460H01021",
-   "name": "Star Cement Ltd.",
-   "capBand": "unclassified",
-   "indices": [
-    "Nifty Cement"
-   ]
   },
   "STARHEALTH": {
    "industry": "Financial Services",
@@ -12817,7 +12823,9 @@
    "isin": "INE665A01038",
    "name": "Swan Corp Ltd.",
    "capBand": "small",
-   "indices": []
+   "indices": [
+    "Nifty Chemicals"
+   ]
   },
   "SWASTIK": {
    "industry": "Capital Goods",
@@ -12826,6 +12834,15 @@
    "capBand": "unclassified",
    "indices": [
     "Nifty Sme"
+   ]
+  },
+  "SWASTIKAIN": {
+   "industry": "Construction",
+   "isin": "INE1QJA01015",
+   "name": "Swastika Infra Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
    ]
   },
   "SWIGGY": {
@@ -13101,7 +13118,7 @@
   },
   "TDPOWERSYS": {
    "industry": "Capital Goods",
-   "isin": "INE419M01027",
+   "isin": "INE419M01035",
    "name": "TD Power Systems Ltd.",
    "capBand": "small",
    "indices": [
@@ -13428,6 +13445,15 @@
     "Nifty Indiamanufacturing",
     "Nifty Mobility",
     "Nifty Transportationandlogistics"
+   ]
+  },
+  "TONBO": {
+   "industry": "Capital Goods",
+   "isin": "INE0LDG01026",
+   "name": "Tonbo Imaging India Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
    ]
   },
   "TORNTPHARM": {
@@ -13895,6 +13921,15 @@
     "Nifty Metal"
    ]
   },
+  "VARMORA": {
+   "industry": "Consumer Durables",
+   "isin": "INE0M5301040",
+   "name": "Varmora Granito Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
+   ]
+  },
   "VBL": {
    "industry": "Fast Moving Consumer Goods",
    "isin": "INE200M01039",
@@ -13934,7 +13969,8 @@
    "name": "Vedanta Power Ltd.",
    "capBand": "small",
    "indices": [
-    "Nifty India Infrastructure Logistics"
+    "Nifty India Infrastructure Logistics",
+    "Nifty Power"
    ]
   },
   "VEEGALAND": {
@@ -14211,6 +14247,15 @@
    "capBand": "unclassified",
    "indices": [
     "Nifty Sme"
+   ]
+  },
+  "VNL": {
+   "industry": "Construction",
+   "isin": "INE1O5L01025",
+   "name": "Vishal Nirmiti Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
    ]
   },
   "VOGL": {
@@ -14572,6 +14617,15 @@
     "Nifty Indiadefence"
    ]
   },
+  "ZETWERK": {
+   "industry": "Capital Goods",
+   "isin": "INE09PO01019",
+   "name": "Zetwerk Manufacturing Businesses Ltd.",
+   "capBand": "unclassified",
+   "indices": [
+    "Nifty IPO"
+   ]
+  },
   "ZFCVINDIA": {
    "industry": "Automobile and Auto Components",
    "isin": "INE342J01019",
@@ -14617,6 +14671,10 @@
   "HEG": {
    "isin": "INE545A01024",
    "lastSeen": "2026-08-06"
+  },
+  "ICICIPRULI": {
+   "isin": "INE726G01019",
+   "lastSeen": "2026-10-05"
   },
   "MINDAIND": {
    "isin": "INE405E01023",

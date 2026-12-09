@@ -248,11 +248,73 @@ export function clusterBootstrap<O extends { cluster: string }>(
   const se = Math.sqrt(stats.reduce((a, b) => a + (b - m) * (b - m), 0) / (stats.length - 1));
   const iid = opts.iidVariance;
   const nEff = iid != null && iid > 0 && se > 0 ? n / Math.max(1, (se * se) / iid) : null;
-  if (!(se > 0) || !Number.isFinite(se)) return { ...empty, se, nEff };
+  // Every resample gives the same value (e.g. a constant size): a point interval,
+  // and no p — a zero SE is not infinite certainty.
+  if (se === 0) return { point, lo: point, hi: point, p: Number.NaN, se, n, clusters: G, nEff };
+  if (!Number.isFinite(se)) return { ...empty, se, nEff };
   const half = tQuantile95(G - 1) * se;
   const tStat = point / se;
   const p = Math.min(1, 2 * (1 - studentTCdf(Math.abs(tStat), G - 1)));
   return { point, lo: point - half, hi: point + half, p, se, n, clusters: G, nEff };
+}
+
+/**
+ * Every pairwise GAP between k arms (e.g. session buckets) from ONE shared
+ * day-clustered resample (LB-19): each draw resamples the days once and every
+ * pair's mean difference is read off it, so k(k−1)/2 pairs cost one bootstrap,
+ * not one each (measured: 15 + 15 pairs over 1,340 trades went 298 ms → see
+ * DECISIONS). Same procedure as `clusterBootstrap`: SE of the draws, Student-t
+ * on (days holding either arm − 1). `perDay[d].sums[a]` / `.counts[a]` are arm
+ * a's P&L sum and trade count on day d. Result `[i][j]` (i < j) is arm j − arm i.
+ */
+export function clusterBootstrapPairGaps(
+  perDay: readonly { sums: readonly number[]; counts: readonly number[] }[],
+  k: number,
+  opts: ClusterBootstrapOptions = {},
+): (ClusterBootstrapResult | null)[][] {
+  const { resamples, seed } = { ...CLUSTER_BOOTSTRAP_DEFAULTS, ...opts };
+  const G = perDay.length;
+  const totS = new Array<number>(k).fill(0), totN = new Array<number>(k).fill(0);
+  for (const d of perDay) for (let a = 0; a < k; a++) { totS[a] += d.sums[a]; totN[a] += d.counts[a]; }
+  const out: (ClusterBootstrapResult | null)[][] = Array.from({ length: k }, () => new Array(k).fill(null));
+  const rnd = mulberry32(seed);
+  const draws: Float64Array[] = Array.from({ length: k }, () => new Float64Array(resamples).fill(Number.NaN));
+  const s = new Array<number>(k), c = new Array<number>(k);
+  // Under two days there is nothing to resample: every pair gets NaN bounds (below).
+  for (let r = 0; G >= 2 && r < resamples; r++) {
+    s.fill(0); c.fill(0);
+    for (let g = 0; g < G; g++) {
+      const d = perDay[Math.floor(rnd() * G)];
+      for (let a = 0; a < k; a++) { s[a] += d.sums[a]; c[a] += d.counts[a]; }
+    }
+    for (let a = 0; a < k; a++) draws[a][r] = c[a] ? s[a] / c[a] : Number.NaN;
+  }
+  for (let i = 0; i < k; i++) {
+    for (let j = i + 1; j < k; j++) {
+      const point = totS[j] / totN[j] - totS[i] / totN[i];
+      const days = perDay.filter((d) => d.counts[i] > 0 || d.counts[j] > 0).length;
+      const n = totN[i] + totN[j];
+      let m = 0, kept = 0;
+      for (let r = 0; r < resamples; r++) {
+        const x = draws[j][r] - draws[i][r];
+        if (Number.isFinite(x)) { m += x; kept++; }
+      }
+      const empty = { point, lo: Number.NaN, hi: Number.NaN, p: Number.NaN, se: Number.NaN, n, clusters: days, nEff: null };
+      if (kept < 2 || days < 2 || !Number.isFinite(point)) { out[i][j] = empty; continue; }
+      m /= kept;
+      let ss = 0;
+      for (let r = 0; r < resamples; r++) {
+        const x = draws[j][r] - draws[i][r];
+        if (Number.isFinite(x)) ss += (x - m) * (x - m);
+      }
+      const se = Math.sqrt(ss / (kept - 1));
+      if (se === 0) { out[i][j] = { ...empty, lo: point, hi: point, se }; continue; }
+      const half = tQuantile95(days - 1) * se;
+      const p = Math.min(1, 2 * (1 - studentTCdf(Math.abs(point / se), days - 1)));
+      out[i][j] = { point, lo: point - half, hi: point + half, p, se, n, clusters: days, nEff: null };
+    }
+  }
+  return out;
 }
 
 /** The dashboard line for the Clinic's whole-book "trades still needed" (its own figure, never computed here). */

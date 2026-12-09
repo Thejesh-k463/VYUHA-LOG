@@ -30,7 +30,7 @@
  *    Lab's journal Kelly (lib/analytics/journal-kelly.ts) calls the same
  *    `kellyCeiling` over the same sample: one Kelly, one sample.
  */
-import { benjaminiYekutieli, meanInterval, tQuantile95, wilsonInterval, type Interval } from "@/lib/analytics/inference";
+import { benjaminiYekutieli, tQuantile95, wilsonInterval, type Interval } from "@/lib/analytics/inference";
 import {
   EMPTY_R_PROVENANCE,
   provenanceRowOf,
@@ -43,7 +43,8 @@ import { PLAYBOOK_RULE_PREFIX } from "@/lib/analytics/behavior";
 import { DTE_BANDS } from "@/lib/analytics/options-seller-depth";
 import { isFnoSegment } from "@/lib/analytics/sebi-reality";
 import { sideOf } from "@/lib/domain/side";
-import { behaviourEvents, priorOutcomes, sameDayReentries, type Prior } from "@/lib/analytics/behaviour-events";
+import { behaviourEvents, entrySessionKey, priorOutcomes, sameDayReentries, type Prior } from "@/lib/analytics/behaviour-events";
+import { clusterBootstrap, EVIDENCE_MIN_CLUSTERS, type ClusteredValue } from "@/lib/analytics/evidence";
 import { SEGMENT_LABELS, type Segment } from "@/lib/domain/constants";
 import * as S from "@/lib/analytics/edge-clinic-stats";
 import { SETUP_GRADES, type SetupGrade } from "@/lib/analytics/edge-clinic-contract";
@@ -67,7 +68,11 @@ import { SETUP_GRADES, type SetupGrade } from "@/lib/analytics/edge-clinic-contr
  *        cell series in side-aware EXIT order; after-win/loss, size-creep and re-entry by the
  *        prior-outcome rule (latest exit at or before this ENTRY, same tax person), unordered
  *        same-day pairs refused with coverage; k-th trade by ENTRY order; the days hold arm
- *        holds multi-day trades only (same-day trades are minutes, never pooled as 0 days)
+ *        holds multi-day trades only (same-day trades are minutes, never pooled as 0 days);
+ *        and (FE-13) dependence-honest intervals: the cell CI and p, every gap check and the hold
+ *        ratio come from ONE day-clustered bootstrap (lib/analytics/evidence.ts `clusterBootstrap`,
+ *        sessions resampled, SE + t on G − 1); `clusters` / `nEff` on every cell; "established"
+ *        also needs ≥ CLINIC_MIN_CLUSTERS sessions; the hold ratio (log, null 1) is capped at `likely`
  */
 export const ENGINE_VERSION = "c5.0";
 
@@ -349,8 +354,13 @@ export interface ClinicCell {
   minTrl: number | null;
   minTrlCapped: boolean;
   tradesStillNeeded: number | null;
+  /** v4.9.0 FE-13: from the day-clustered bootstrap that gives `ci` (same SE, t on clusters − 1). */
   pOneSided: number | null;
   pTwoSided: number | null;
+  /** Distinct IST entry sessions behind `ci` (an undated row is its own); null under 2 R values. */
+  clusters: number | null;
+  /** Effective n = nWithR ÷ the design effect (≥ 1); null when it cannot be read. */
+  nEff: number | null;
   /** Counts toward m (nWithR ≥ minN). */
   tested: boolean;
   grade: EvidenceGrade;
@@ -571,9 +581,37 @@ interface GapSpec {
   title: string;
   unit: GapCheck["unit"];
   where: string;
-  arms: { label: string; values: number[] }[];
+  /** `clusters[i]` is the IST entry session of `values[i]` (FE-13). */
+  arms: { label: string; values: number[]; clusters: string[] }[];
   coverage: GapCheck["coverage"];
   provenanceLine: string;
+}
+
+/** A gap arm built from rows: their R (or any value) and each row's entry session. */
+function armOf(label: string, rows: readonly { t: ClinicTrade; v: number }[]): GapSpec["arms"][number] {
+  return { label, values: rows.map((x) => x.v), clusters: rows.map((x) => clusterOf(x.t)) };
+}
+
+/**
+ * v4.9.0 FE-13: the gap's interval is a JOINT day-clustered bootstrap — whole
+ * sessions are resampled and both arms are read off the same draw, so a day that
+ * holds a win-arm trade and a loss-arm trade moves both together (an iid
+ * two-sample bootstrap counted them as independent). A draw that leaves an arm
+ * empty is skipped.
+ */
+function clusteredGap(base: GapSpec["arms"][number], cmp: GapSpec["arms"][number], seed: number): Interval {
+  const obs = [
+    ...base.values.map((value, i) => ({ value, cluster: base.clusters[i], arm: 0 })),
+    ...cmp.values.map((value, i) => ({ value, cluster: cmp.clusters[i], arm: 1 })),
+  ];
+  const r = clusterBootstrap(obs, (s) => {
+    let a = 0, na = 0, b = 0, nb = 0;
+    for (const o of s) {
+      if (o.arm === 0) { a += o.value; na++; } else { b += o.value; nb++; }
+    }
+    return na && nb ? b / nb - a / na : Number.NaN;
+  }, { seed });
+  return { point: r.point, lo: r.lo, hi: r.hi, n: Math.min(base.values.length, cmp.values.length), conf: 0.95 };
 }
 
 function gapCheck(spec: GapSpec, ctx: Ctx): GapCheck {
@@ -582,13 +620,15 @@ function gapCheck(spec: GapSpec, ctx: Ctx): GapCheck {
   const arms: GapArm[] = spec.arms.map((a) => ({ label: a.label, n: a.values.length, mean: a.values.length ? S.mean(a.values) : null }));
   const gap = base.length && cmp.length ? S.mean(cmp) - S.mean(base) : null;
   const short = base.length < ctx.minArm || cmp.length < ctx.minArm;
-  const ci = short ? null : S.bootstrapGap(base, cmp, { seed: ctx.seed });
+  const ci = short ? null : clusteredGap(spec.arms[0], spec.arms[spec.arms.length - 1], ctx.seed);
   const excludes = ci != null && fin(ci.lo) && fin(ci.hi) && (ci.lo > 0 || ci.hi < 0);
   // No multiplicity across behaviour checks, so (owner ruling C2: "stop / size
   // up only past the FULL corrected bar") a gap check can never be
   // `established`: a CI that excludes 0 is capped at `likely`, verb `test`, and
   // the copy says it was not corrected.
-  const grade: EvidenceGrade = short ? "insufficient" : excludes ? "likely" : "unclear";
+  // FE-13: one trading day (or none) gives the clustered bootstrap no spread to read.
+  const noSpread = ci != null && !(fin(ci.lo) && fin(ci.hi));
+  const grade: EvidenceGrade = short || noSpread ? "insufficient" : excludes ? "likely" : "unclear";
   const u = (x: number) => (spec.unit === "R" ? `${fmtR(x)} R` : `${x >= 0 ? "+" : "−"}${fmtRupees(x)}`);
   const armLine = arms.map((a) => `${a.label} n = ${a.n}`).join(" · ");
   let verb: CopyVerb;
@@ -597,9 +637,9 @@ function gapCheck(spec: GapSpec, ctx: Ctx): GapCheck {
   if (grade === "insufficient") {
     verb = "none";
     headline = "—";
-    detail = `${armLine}, need ≥ ${ctx.minArm} in each.`;
+    detail = noSpread ? `${armLine}, all on one trading day — an interval needs trades from at least two.` : `${armLine}, need ≥ ${ctx.minArm} in each.`;
   } else {
-    const gapLine = `${spec.arms[spec.arms.length - 1].label} vs ${spec.arms[0].label}: ${u(gap as number)} per trade (bootstrap ${ci!.conf * 100} % CI ${u(ci!.lo)} to ${u(ci!.hi)}; ${armLine}).`;
+    const gapLine = `${spec.arms[spec.arms.length - 1].label} vs ${spec.arms[0].label}: ${u(gap as number)} per trade (day-clustered bootstrap ${ci!.conf * 100} % CI ${u(ci!.lo)} to ${u(ci!.hi)}; ${armLine}).`;
     verb = "test";
     headline =
       grade === "likely"
@@ -658,14 +698,15 @@ function bookOrder(closed: readonly ClinicTrade[]): BookOrder {
 
 function behaviourChecks(seg: Segment, ts: ClinicTrade[], ctx: Ctx, provLine: string, order: BookOrder): GapCheck[] {
   const where = `in ${SEGMENT_LABELS[seg]}`;
-  const afterWin: number[] = [];
-  const afterLoss: number[] = [];
-  const sizeAfterWin: number[] = [];
-  const sizeAfterLoss: number[] = [];
+  type Row = { t: ClinicTrade; v: number };
+  const afterWin: Row[] = [];
+  const afterLoss: Row[] = [];
+  const sizeAfterWin: Row[] = [];
+  const sizeAfterLoss: Row[] = [];
   let sizeScope = 0;
-  const reentry: number[] = [];
-  const rest: number[] = [];
-  const ord: [number[], number[], number[]] = [[], [], []];
+  const reentry: Row[] = [];
+  const rest: Row[] = [];
+  const ord: [Row[], Row[], Row[]] = [[], [], []];
 
   // v4.9.0 FE-12: ONE event model. "After a win / loss" = the prior outcome (the
   // latest exit at or before this ENTRY, same book); a same-day re-entry = a prior
@@ -685,17 +726,17 @@ function behaviourChecks(seg: Segment, ts: ClinicTrade[], ctx: Ctx, provLine: st
     if (r != null) orderable++;
     if (p.kind === "ordered" && p.outcome !== "flat") {
       const won = p.outcome === "win";
-      if (r != null) (won ? afterWin : afterLoss).push(r);
+      if (r != null) (won ? afterWin : afterLoss).push({ t: cur, v: r });
       sizeScope++;
       if (fin(cur.riskAmount) && cur.riskAmount > 0 && cur.riskSource !== "cap") {
-        (won ? sizeAfterWin : sizeAfterLoss).push(cur.riskAmount);
+        (won ? sizeAfterWin : sizeAfterLoss).push({ t: cur, v: cur.riskAmount });
       }
     }
     // Both re-entry arms are trades WITH an ordered prior outcome (as before: the
     // book's first trade has nothing to re-enter after).
-    if (r != null && p.kind === "ordered") (order.reentry.has(cur.id) ? reentry : rest).push(r);
+    if (r != null && p.kind === "ordered") (order.reentry.has(cur.id) ? reentry : rest).push({ t: cur, v: r });
     const k = order.ordinal.get(cur.id);
-    if (r != null && k != null) ord[Math.min(k, 3) - 1].push(r);
+    if (r != null && k != null) ord[Math.min(k, 3) - 1].push({ t: cur, v: r });
   }
   const orderCoverage = withR > 0 && orderable < withR ? { withData: orderable, of: withR } : null;
   const kthN = ord[0].length + ord[1].length + ord[2].length;
@@ -709,8 +750,8 @@ function behaviourChecks(seg: Segment, ts: ClinicTrade[], ctx: Ctx, provLine: st
         unit: "R",
         where,
         arms: [
-          { label: "after a win", values: afterWin },
-          { label: "after a loss", values: afterLoss },
+          armOf("after a win", afterWin),
+          armOf("after a loss", afterLoss),
         ],
         // FE-12: trades whose prior outcome could be ordered, of those with an R.
         coverage: orderCoverage,
@@ -725,9 +766,9 @@ function behaviourChecks(seg: Segment, ts: ClinicTrade[], ctx: Ctx, provLine: st
         unit: "R",
         where,
         arms: [
-          { label: "1st of the day", values: ord[0] },
-          { label: "2nd of the day", values: ord[1] },
-          { label: "3rd+ of the day", values: ord[2] },
+          armOf("1st of the day", ord[0]),
+          armOf("2nd of the day", ord[1]),
+          armOf("3rd+ of the day", ord[2]),
         ],
         coverage: kthCoverage,
         provenanceLine: provLine,
@@ -741,8 +782,8 @@ function behaviourChecks(seg: Segment, ts: ClinicTrade[], ctx: Ctx, provLine: st
         unit: "rupees",
         where,
         arms: [
-          { label: "risk after a loss", values: sizeAfterLoss },
-          { label: "risk after a win", values: sizeAfterWin },
+          armOf("risk after a loss", sizeAfterLoss),
+          armOf("risk after a win", sizeAfterWin),
         ],
         // Size = riskAmount the user SET (a 'cap' row's risk is the cap, not a size).
         coverage: { withData: sizeAfterWin.length + sizeAfterLoss.length, of: sizeScope },
@@ -757,8 +798,8 @@ function behaviourChecks(seg: Segment, ts: ClinicTrade[], ctx: Ctx, provLine: st
         unit: "R",
         where,
         arms: [
-          { label: "other trades", values: rest },
-          { label: "same-day re-entries after a loss", values: reentry },
+          armOf("other trades", rest),
+          armOf("same-day re-entries after a loss", reentry),
         ],
         coverage: orderCoverage,
         provenanceLine: provLine,
@@ -770,19 +811,41 @@ function behaviourChecks(seg: Segment, ts: ClinicTrade[], ctx: Ctx, provLine: st
 
 // ── Hold clock ──────────────────────────────────────────────────────────────
 
-function holdMeasure(unit: HoldMeasure["unit"], winners: number[], losers: number[], ctx: Ctx): HoldMeasure {
+/**
+ * v4.9.0 FE-13: the hold ratio's interval is a day-clustered bootstrap of
+ * log(median loser hold ÷ median winner hold) — null 0, i.e. a ratio of 1 —
+ * exponentiated back. A draw whose winner median is 0 (or loser median 0) has no
+ * log ratio and is skipped.
+ *
+ * MULTIPLICITY, named: this was the Clinic's SECOND source of "established" with
+ * no correction at all (one hold test per segment × unit, never in the cells' BY
+ * family). Like the behaviour gap checks (owner ruling C2), it is now CAPPED at
+ * `likely` and its copy says it was not corrected.
+ */
+function holdMeasure(unit: HoldMeasure["unit"], winRows: { t: ClinicTrade; v: number }[], lossRows: { t: ClinicTrade; v: number }[], ctx: Ctx): HoldMeasure {
+  const winners = winRows.map((x) => x.v);
+  const losers = lossRows.map((x) => x.v);
   const wMed = winners.length ? S.median(winners) : null;
   const lMed = losers.length ? S.median(losers) : null;
   const holdRatio = wMed != null && lMed != null && wMed > 0 ? lMed / wMed : null;
   const enough = winners.length >= ctx.minArm && losers.length >= ctx.minArm && holdRatio != null;
-  const ratioCi = enough
-    ? S.bootstrapTwoSample(winners, losers, (w, l) => {
-        const d = S.median(w);
-        return d > 0 ? S.median(l) / d : Number.POSITIVE_INFINITY;
-      }, { seed: ctx.seed })
-    : null;
+  let ratioCi: Interval | null = null;
+  if (enough) {
+    const obs = [
+      ...winRows.map((x) => ({ value: x.v, cluster: clusterOf(x.t), loser: false })),
+      ...lossRows.map((x) => ({ value: x.v, cluster: clusterOf(x.t), loser: true })),
+    ];
+    const r = clusterBootstrap(obs, (s) => {
+      const w = s.filter((o) => !o.loser).map((o) => o.value);
+      const l = s.filter((o) => o.loser).map((o) => o.value);
+      if (!w.length || !l.length) return Number.NaN;
+      const dw = S.median(w), dl = S.median(l);
+      return dw > 0 && dl > 0 ? Math.log(dl / dw) : Number.NaN;
+    }, { seed: ctx.seed });
+    ratioCi = { point: holdRatio as number, lo: Math.exp(r.lo), hi: Math.exp(r.hi), n: Math.min(winners.length, losers.length), conf: 0.95 };
+  }
   const disposition = ratioCi != null && fin(ratioCi.lo) ? ratioCi.lo > 1 : null;
-  const grade: EvidenceGrade = !enough ? "insufficient" : disposition ? "established" : "unclear";
+  const grade: EvidenceGrade = !enough ? "insufficient" : disposition ? "likely" : "unclear";
   return {
     unit,
     winners: { n: winners.length, median: wMed },
@@ -795,18 +858,19 @@ function holdMeasure(unit: HoldMeasure["unit"], winners: number[], losers: numbe
 }
 
 function holdClock(seg: Segment, ts: ClinicTrade[], ctx: Ctx, provLine: string): HoldClock {
-  const dW: number[] = [];
-  const dL: number[] = [];
-  const mW: number[] = [];
-  const mL: number[] = [];
+  type Row = { t: ClinicTrade; v: number };
+  const dW: Row[] = [];
+  const dL: Row[] = [];
+  const mW: Row[] = [];
+  const mL: Row[] = [];
   // v4.9.0 FE-12: the event model's hold — calendar days for a multi-day trade,
   // minutes for a timed same-day one, never pooled (a same-day trade used to sit
   // in the days arms as 0); an untimed same-day trade has no knowable hold.
   for (const e of behaviourEvents(ts)) {
     if (e.outcome === "flat") continue;
     const win = e.outcome === "win";
-    if (e.hold.kind === "days") (win ? dW : dL).push(e.hold.days);
-    else if (e.hold.kind === "minutes") (win ? mW : mL).push(e.hold.minutes);
+    if (e.hold.kind === "days") (win ? dW : dL).push({ t: e.trade, v: e.hold.days });
+    else if (e.hold.kind === "minutes") (win ? mW : mL).push({ t: e.trade, v: e.hold.minutes });
   }
   const days = holdMeasure("days", dW, dL, ctx);
   const minutes = holdMeasure("minutes", mW, mL, ctx);
@@ -818,7 +882,7 @@ function holdClock(seg: Segment, ts: ClinicTrade[], ctx: Ctx, provLine: string):
   let detail = `winners n = ${shown.winners.n} · losers n = ${shown.losers.n}, need ≥ ${ctx.minArm} in each (with a non-zero winner median).`;
   if (shown.grade !== "insufficient") {
     verb = "test";
-    const line = `Median hold: losers ${shown.losers.median!.toFixed(1)} ${shown.unit} vs winners ${shown.winners.median!.toFixed(1)} ${shown.unit} (ratio ${shown.holdRatio!.toFixed(2)}, bootstrap 95 % CI ${shown.ratioCi!.lo.toFixed(2)} to ${shown.ratioCi!.hi.toFixed(2)}).`;
+    const line = `Median hold: losers ${shown.losers.median!.toFixed(1)} ${shown.unit} vs winners ${shown.winners.median!.toFixed(1)} ${shown.unit} (ratio ${shown.holdRatio!.toFixed(2)}, day-clustered bootstrap 95 % CI ${fin(shown.ratioCi!.lo) ? shown.ratioCi!.lo.toFixed(2) : "—"} to ${fin(shown.ratioCi!.hi) ? shown.ratioCi!.hi.toFixed(2) : "—"}). ${NOT_CORRECTED}`;
     headline = shown.disposition
       ? `You hold losers longer than winners ${where}`
       : `No clear hold-time gap between winners and losers ${where}`;
@@ -1001,6 +1065,33 @@ function sizingCeiling(rs: number[], of: number, grade: EvidenceGrade, meanR: nu
   };
 }
 
+// ── FE-13: day clusters ─────────────────────────────────────────────────────
+
+/** The FE-13 cluster of a row: its IST entry session; an undated row stands alone (closed rows carry dates). */
+function clusterOf(t: ClinicTrade): string {
+  return entrySessionKey(t) ?? `undated:${t.id}`;
+}
+
+/** Every row with an R, as a clustered observation. */
+function rObs(ts: readonly ClinicTrade[]): ClusteredValue[] {
+  const out: ClusteredValue[] = [];
+  for (const t of ts) {
+    const r = rOf(t);
+    if (r != null) out.push({ value: r, cluster: clusterOf(t) });
+  }
+  return out;
+}
+
+const meanOfValues = (xs: readonly { value: number }[]): number =>
+  xs.length ? xs.reduce((s, x) => s + x.value, 0) / xs.length : Number.NaN;
+
+/**
+ * Under this many entry sessions a cell is never `established`: the clustered
+ * variance itself is unreliable with fewer clusters (the same floor as the KPI
+ * evidence chips, `EVIDENCE_MIN_CLUSTERS`).
+ */
+export const CLINIC_MIN_CLUSTERS = EVIDENCE_MIN_CLUSTERS;
+
 /** Pass 1 — everything but the grade (the grade needs BY across all tested cells). */
 function buildCell(spec: CellSpec, ctx: Ctx): ClinicCell {
   const ts = spec.trades;
@@ -1008,7 +1099,12 @@ function buildCell(spec: CellSpec, ctx: Ctx): ClinicCell {
   const nWithR = rs.length;
   const provenance = rProvenanceCounts(ts.map(provenanceRowOf));
   const provLine = rProvenanceLine(provenance);
-  const ci = nWithR > 0 ? meanInterval(rs) : null;
+  // v4.9.0 FE-13: the cell's interval AND p come from ONE day-clustered bootstrap
+  // (lib/analytics/evidence.ts): the entry sessions are resampled, so ten trades
+  // of one day count as one day's evidence, not ten independent draws.
+  const meanR = nWithR > 0 ? S.mean(rs) : null;
+  const cb = nWithR >= 2 ? clusterBootstrap(rObs(ts), meanOfValues, { seed: ctx.seed, iidVariance: S.populationVariance(rs) / (nWithR - 1) }) : null;
+  const ci: Interval | null = meanR == null ? null : { point: meanR, lo: cb ? cb.lo : Number.NaN, hi: cb ? cb.hi : Number.NaN, n: nWithR, conf: 0.95 };
   const early = nWithR > 0 && nWithR < MOMENTS_MIN_N;
   const bootstrapCi = early && nWithR >= 2 ? S.bootstrapInterval(rs, S.mean, { seed: ctx.seed }) : null;
   const mo = S.populationMoments(rs);
@@ -1018,8 +1114,8 @@ function buildCell(spec: CellSpec, ctx: Ctx): ClinicCell {
   const g4 = momentsOk ? mo!.g4 : null;
   const psr = momentsOk && sr != null ? S.psr(sr, 0, nWithR, g3!, g4!) : null;
   const minTrl = momentsOk && sr != null ? S.minTrl(sr, 0, g3!, g4!) : null;
-  const tt = S.tTest(rs);
-  const meanR = nWithR > 0 ? S.mean(rs) : null;
+  const pTwo = cb && Number.isFinite(cb.p) ? cb.p : null;
+  const pOne = cb && cb.se > 0 && Number.isFinite(cb.se) && cb.clusters >= 2 ? 1 - S.studentTCdf(cb.point / cb.se, cb.clusters - 1) : null;
 
   let decay: EdgeDecay | null = null;
   if (nWithR >= 2 * ctx.window) {
@@ -1062,8 +1158,8 @@ function buildCell(spec: CellSpec, ctx: Ctx): ClinicCell {
               unit: "R",
               where: `in ${spec.label}`,
               arms: [
-                { label: "broke a playbook rule", values: withData.filter(broke).map((t) => rOf(t) as number) },
-                { label: "kept every rule", values: withData.filter((t) => !broke(t)).map((t) => rOf(t) as number) },
+                armOf("broke a playbook rule", withData.filter(broke).map((t) => ({ t, v: rOf(t) as number }))),
+                armOf("kept every rule", withData.filter((t) => !broke(t)).map((t) => ({ t, v: rOf(t) as number }))),
               ],
               coverage: { withData: withData.length, of: nWithR },
               provenanceLine: provLine,
@@ -1096,8 +1192,10 @@ function buildCell(spec: CellSpec, ctx: Ctx): ClinicCell {
     minTrl,
     minTrlCapped: minTrl != null && minTrl > MIN_TRL_DISPLAY_CAP,
     tradesStillNeeded: minTrl != null ? Math.max(0, Math.ceil(minTrl) - nWithR) : null,
-    pOneSided: tt ? tt.pOneSided : null,
-    pTwoSided: tt ? tt.pTwoSided : null,
+    pOneSided: pOne,
+    pTwoSided: pTwo,
+    clusters: cb ? cb.clusters : null,
+    nEff: cb ? cb.nEff : null,
     tested: nWithR >= ctx.minN,
     grade: "insufficient",
     verdict: "",
@@ -1116,7 +1214,9 @@ function buildCell(spec: CellSpec, ctx: Ctx): ClinicCell {
 function finishCell(c: ClinicCell, survivesBy: boolean, m: number, ctx: Ctx, rs: number[], kellyRs: number[]): void {
   const capNote = c.rUnit === "cap" ? " P&L in units of your per-trade cap, not of the risk you took." : "";
   const excl = ciExcludesZero(c.ci) && (!c.early || (ciExcludesZero(c.bootstrapCi) && Math.sign(c.bootstrapCi!.lo) === Math.sign(c.ci!.lo)));
-  c.grade = !c.tested ? "insufficient" : !excl ? "unclear" : survivesBy ? "established" : "likely";
+  // FE-13: "established" also needs enough SESSIONS for the clustered interval to be trusted.
+  const enoughDays = (c.clusters ?? 0) >= CLINIC_MIN_CLUSTERS;
+  c.grade = !c.tested ? "insufficient" : !excl ? "unclear" : survivesBy && enoughDays ? "established" : "likely";
 
   if (c.grade === "insufficient") {
     const without = c.n - c.nWithR;
@@ -1129,7 +1229,7 @@ function finishCell(c: ClinicCell, survivesBy: boolean, m: number, ctx: Ctx, rs:
     };
   } else {
     const ci = c.ci!;
-    const line = `${fmtR(c.meanR!)} R per trade (${fmtCi(ci)}, n = ${c.nWithR}${c.early ? ", early: fewer than 30" : ""})`;
+    const line = `${fmtR(c.meanR!)} R per trade (${fmtCi(ci)} over ${c.clusters ?? 0} trading day${c.clusters === 1 ? "" : "s"}, n = ${c.nWithR}${c.early ? ", early: fewer than 30" : ""})`;
     if (c.grade === "established") {
       c.verdict = `${line} — survives the correction for ${m} tested cells`;
       c.verb = "imperative";
