@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vyuha — could not start</title>
+    <!--
+      v4.9.0 W1 UX-01 — the start failure page. src-tauri/src/lib.rs navigates here as
+      failed.html#<reason>|<url-encoded sidecar.log path>, reason one of port | timeout | exited
+      (FailReason::as_str). Retry asks the shell to run the start again (retry_start).
+      No glyph of the mark here as text (AGENTS.md, Brand); every dynamic value is set
+      through textContent, never innerHTML.
+    -->
+    <style>
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: flex; align-items: center; justify-content: center; color: #e6edf3;
+        background: radial-gradient(1100px 520px at 50% -10%, #10202a 0%, #0a0e14 55%);
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      main { max-width: 36rem; padding: 2rem; }
+      .name { font-size: 15px; font-weight: 650; letter-spacing: 0.28em; color: #8a98a7; }
+      h1 { font-size: 20px; font-weight: 650; margin: 0.8rem 0 0.6rem; }
+      p { font-size: 13.5px; line-height: 1.55; color: #cfd9e3; margin: 0 0 0.8rem; }
+      code {
+        display: block; font-size: 12px; padding: 0.55rem 0.7rem; border-radius: 6px;
+        background: #111a24; border: 1px solid #1f2b3a; color: #e6edf3; word-break: break-all;
+        user-select: all;
+      }
+      button {
+        margin-top: 1rem; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer;
+        padding: 0.5rem 1.2rem; border-radius: 6px; border: 1px solid #2dd4bf;
+        background: #0f2f2b; color: #e6edf3;
+      }
+      button:disabled { opacity: 0.6; cursor: default; }
+      .hint { font-size: 12px; color: #8a98a7; margin-top: 0.8rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="name">VYUHA</div>
+      <h1 id="title">The journal could not start</h1>
+      <p id="reason"></p>
+      <p>The start-up log is here:</p>
+      <code id="log">logs/sidecar.log in the Vyuha data folder</code>
+      <button id="retry" type="button">Retry</button>
+      <p class="hint" id="hint">Your journal data is untouched.</p>
+    </main>
+    <script>
+      (function () {
+        var REASONS = {
+          port: [
+            "Port 3000 is in use by another program",
+            "Vyuha runs its journal on this computer at port 3000, and another program is already using it. Close that program (often a development server), then press Retry.",
+          ],
+          timeout: [
+            "The journal took too long to start",
+            "It did not answer within 3 minutes. A first start after installing can be slow while antivirus scans the app; press Retry.",
+          ],
+          exited: [
+            "The journal stopped while starting",
+            "Its server exited before it was ready. The log below says why; press Retry, and if it stops again, send that log with your report.",
+          ],
+        };
+        var raw = (location.hash || "").replace(/^#/, "");
+        var bar = raw.indexOf("|");
+        var reason = bar >= 0 ? raw.slice(0, bar) : raw;
+        var log = "";
+        try { log = bar >= 0 ? decodeURIComponent(raw.slice(bar + 1)) : ""; } catch (e) { log = ""; }
+        var copy = REASONS[reason] || REASONS.exited;
+        document.getElementById("title").textContent = copy[0];
+        document.getElementById("reason").textContent = copy[1];
+        if (log) document.getElementById("log").textContent = log;
+
+        var retry = document.getElementById("retry");
+        var tauri = window.__TAURI_INTERNALS__;
+        if (!tauri || typeof tauri.invoke !== "function") {
+          retry.disabled = true;
+          document.getElementById("hint").textContent = "Close Vyuha and open it again to retry. Your journal data is untouched.";
+          return;
+        }
+        retry.addEventListener("click", function () {
+          retry.disabled = true;
+          retry.textContent = "Retrying…";
+          Promise.resolve(tauri.invoke("retry_start")).then(
+            function () { location.replace("index.html"); },
+            function () {
+              retry.disabled = false;
+              retry.textContent = "Retry";
+              document.getElementById("hint").textContent = "Retry failed. Close Vyuha and open it again.";
+            },
+          );
+        });
+      })();
+    </script>
+  </body>
+</html>
