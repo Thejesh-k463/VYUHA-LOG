@@ -653,7 +653,7 @@ export function TradeCalculator({
         ) : (
           <>
             <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <Kpi label="Round-trip charges" value={formatPaise(result.chargesPerTradePaise, { decimals: 0 })} tone="text-loss" sub={`${result.chargesPctOfTurnover}% of turnover`} />
+              <Kpi label="Round-trip charges" value={formatPaise(result.chargesPerTradePaise, { decimals: 0 })} tone="text-gold" sub={`${result.chargesPctOfTurnover}% of turnover`} />
               <Kpi label="Net @ target" value={formatPaise(result.rewardPaise, { decimals: 0 })} tone={result.rewardPaise >= 0 ? "text-profit" : "text-loss"} sub={`gross ${formatPaise(result.target.grossPaise, { decimals: 0 })}`} testId="calc-net-target" />
               <Kpi label="Net @ SL" value={formatPaise(result.riskPaise, { decimals: 0 })} tone={result.riskPaise >= 0 ? "text-profit" : "text-loss"} sub={`gross ${formatPaise(result.sl.grossPaise, { decimals: 0 })}`} />
               <Kpi label="Reward : risk" value={result.rrNet == null ? "—" : `${result.rrNet}:1`} sub={`gross ${result.rrGross ?? "—"}:1 · BE ${result.breakevenPrice}`} testId="calc-rr-net" />
@@ -741,7 +741,7 @@ export function TradeCalculator({
                     ))}
                     <tr className="border-t border-border">
                       <td className="px-3 py-2 font-semibold">Total charges</td>
-                      <td className="px-3 py-2 text-right font-semibold tabular-nums text-loss">{formatPaise(result.chargesPerTradePaise, { decimals: 0 })}</td>
+                      <td className="px-3 py-2 text-right font-semibold tabular-nums text-gold">{formatPaise(result.chargesPerTradePaise, { decimals: 0 })}</td>
                     </tr>
                   </tbody>
                 </table></div>
@@ -763,7 +763,7 @@ export function TradeCalculator({
                     <Kpi
                       label="Interest"
                       value={formatPaise(result.mtfCost.interestPaise, { decimals: 0 })}
-                      tone="text-loss"
+                      tone="text-gold"
                       sub={`${(result.mtfCost.annualRate * 100).toFixed(2)}% p.a. on ${inr(result.mtfCost.fundedAmount, { decimals: 0 })}`}
                       testId="calc-mtf-interest"
                     />
@@ -786,7 +786,7 @@ export function TradeCalculator({
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                  <Kpi label="Total charges" value={formatPaise(result.totalChargesPaise, { decimals: 0 })} tone="text-loss" sub={`STT ${formatPaise(result.totalSttPaise, { decimals: 0 })}`} />
+                  <Kpi label="Total charges" value={formatPaise(result.totalChargesPaise, { decimals: 0 })} tone="text-gold" sub={`STT ${formatPaise(result.totalSttPaise, { decimals: 0 })}`} />
                   <Kpi label="If all hit target" value={formatPaise(result.totalNetTargetPaise, { decimals: 0 })} tone={result.totalNetTargetPaise >= 0 ? "text-profit" : "text-loss"} sub="net P&L" />
                   <Kpi label="If all hit SL" value={formatPaise(result.totalNetSlPaise, { decimals: 0 })} tone={result.totalNetSlPaise >= 0 ? "text-profit" : "text-loss"} sub="net P&L" />
                   <Kpi label="Charges / trade" value={formatPaise(result.chargesPerTradePaise, { decimals: 0 })} sub="round trip" />

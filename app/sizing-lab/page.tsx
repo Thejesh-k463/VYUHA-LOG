@@ -20,6 +20,7 @@ import {
   type ResolvedLiveDeskRisk,
 } from "@/components/sizing/lab-config";
 import { LabClient, type LabSchedule } from "@/components/sizing/lab-client";
+import { PageHeader } from "@/components/layout/page-header";
 
 /** Reads the DB on every request, like every other data page in the app. */
 export const dynamic = "force-dynamic";
@@ -202,17 +203,25 @@ export { compareAll_forSample as sampleCompare };
 export default async function SizingLabPage({ searchParams }: { searchParams: Promise<LabQuery> }) {
   const data = loadSizingLab();
   const query = await searchParams;
+  // v4.9.0 UX-13: the shared PageHeader (title, back, help) and the page
+  // padding every other route has. Without them the title sat flush on the
+  // sidebar edge and "Use this in Live Desk" clipped at the window's right edge.
   return (
-    <ProGate>
-      <LabClient
-        capitalRupees={data.capitalRupees}
-        risk={data.risk}
-        brokers={data.brokers}
-        schedules={data.schedules}
-        ratesAsOf={data.ratesAsOf}
-        query={query}
-        accountId={data.accountId}
-      />
-    </ProGate>
+    <>
+      <PageHeader title="Sizing Lab" description="One trade, seven rulebooks for how many shares." />
+      <div className="p-6">
+        <ProGate>
+          <LabClient
+            capitalRupees={data.capitalRupees}
+            risk={data.risk}
+            brokers={data.brokers}
+            schedules={data.schedules}
+            ratesAsOf={data.ratesAsOf}
+            query={query}
+            accountId={data.accountId}
+          />
+        </ProGate>
+      </div>
+    </>
   );
 }

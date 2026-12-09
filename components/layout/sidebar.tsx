@@ -24,6 +24,7 @@ import { WORKSPACE_LABELS, screenVisible, type Workspace } from "@/lib/domain/wo
 import { cn } from "@/lib/utils";
 import { isMarketOpen, istClock } from "@/lib/domain/market-calendar";
 import { AccountSwitcher } from "@/components/system/account-switcher";
+import { ReduceMotionSync } from "@/components/system/reduce-motion";
 import { Tip } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { VyuhaMark } from "@/components/brand/mark";
@@ -65,7 +66,9 @@ function MarketClock() {
       <span
         className={cn(
           "size-1.5 rounded-full",
-          open ? "bg-profit [animation:pulse-dot_2s_ease-in-out_infinite]" : "bg-muted-foreground/50",
+          // v4.9.0 C8: static, and in primary — a market STATE is not P&L, so
+          // it never wears the profit hue, and nothing loops while it is open.
+          open ? "bg-primary" : "bg-muted-foreground/50",
         )}
       />
       <span className="tabular-nums">{hh}:{mm} IST</span>
@@ -160,6 +163,18 @@ const NavRow = React.memo(function NavRow({
  * whose fold-visible set is entirely workspace-hidden must render EXPANDED,
  * not as a bare header with an "N more…" button and zero rows under it.
  */
+/**
+ * The "N more…" button's text (v4.9.0 UX-13, research 46 E11b): it names what
+ * it hides — "+ Lenses, Session Plan…" — instead of a bare count that gives no
+ * scent. Two names at most; a third and beyond fold into "+N".
+ */
+export function moreLabel(names: readonly string[]): string {
+  if (names.length === 0) return "";
+  const shown = names.slice(0, 2).join(", ");
+  const rest = names.length - 2;
+  return rest > 0 ? `+ ${shown} +${rest}` : `+ ${shown}`;
+}
+
 export function groupFoldState({ total, primary, stored, forced, collapsed }: {
   /** Rows this group renders at all (after workspace filtering). */
   total: number;
@@ -296,7 +311,8 @@ export function Sidebar({accounts,selectedAccountId,workspace="both"}:{accounts:
           const stored = navOrder?.expanded?.[group] === true;
           const forced = all.some((i) => isCurrent(i.href) && !shownSet.has(i.href));
           const fold = groupFoldState({ total: all.length, primary: primary.length, stored, forced, collapsed });
-          return { group, all, primary, hidden, stored, forced, ...fold, foldAt: primary.length, items: fold.expanded ? all : primary };
+          const hiddenNames = all.filter((i) => !shownSet.has(i.href)).map((i) => i.label);
+          return { group, all, primary, hidden, hiddenNames, stored, forced, ...fold, foldAt: primary.length, items: fold.expanded ? all : primary };
         })
         .filter((g) => g.all.length > 0),
     [orderedGroups, orderedItems, shownList, isCurrent, navOrder, collapsed],
@@ -431,6 +447,9 @@ export function Sidebar({accounts,selectedAccountId,workspace="both"}:{accounts:
       )}
       style={collapsed ? undefined : { width: sidebarWidth.width }}
     >
+      {/* v4.9.0 C8: mirrors the per-device "Reduce motion" switch onto <html>.
+          Here because the sidebar is the one client island on every route. */}
+      <ReduceMotionSync />
       <div className={cn("flex h-14 items-center gap-2 border-b border-border", collapsed ? "justify-center px-0" : "px-3")}>
         {/* Outline, not a text node: `व` is a tofu box on a machine with no
             Devanagari font, and the sidebar is the one place it would show. */}
@@ -512,7 +531,7 @@ export function Sidebar({accounts,selectedAccountId,workspace="both"}:{accounts:
             </button>
           </Tip>
         )}
-        {visibleGroups.map(({ group, items, hidden, expanded, showMore, showLess, foldAt }, gi) => {
+        {visibleGroups.map(({ group, items, hidden, hiddenNames, expanded, showMore, showLess, foldAt }, gi) => {
           const groupDragging = drag?.scope === GROUPS_SCOPE && drag.key === group;
           return (
             <div
@@ -592,9 +611,10 @@ export function Sidebar({accounts,selectedAccountId,workspace="both"}:{accounts:
                   type="button"
                   onClick={() => toggleGroup(group, true)}
                   aria-label={`Show ${hidden} more ${group} screen${hidden === 1 ? "" : "s"}`}
-                  className="flex w-full items-center rounded-md px-2 py-1 pl-[26px] text-[11px] text-muted-foreground/60 transition-colors hover:bg-card-hover hover:text-foreground"
+                  title={hiddenNames.join(", ")}
+                  className="flex w-full min-w-0 items-center rounded-md px-2 py-1 pl-[26px] text-[11px] text-muted-foreground/60 transition-colors hover:bg-card-hover hover:text-foreground"
                 >
-                  {hidden} more…
+                  <span className="min-w-0 truncate">{moreLabel(hiddenNames)}</span>
                 </button>
               )}
               {showLess && (

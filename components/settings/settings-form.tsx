@@ -36,6 +36,9 @@ import { TintControl } from "@/components/settings/appearance/tint-control";
 import { PanelStyleSelect } from "@/components/settings/appearance/panel-style-select";
 import { CustomThemeBuilder } from "@/components/settings/appearance/custom-theme-builder";
 import { WallpaperPicker } from "@/components/settings/appearance/wallpaper-picker";
+import { useStoredValue, writeStored } from "@/components/layout/use-stored-value";
+import { cleanAmount, groupIndian } from "@/components/settings/indian-digits";
+import { REDUCE_MOTION_KEY, parseReduceMotion, serializeReduceMotion } from "@/components/system/reduce-motion";
 import { adoptServerVars, applyAppearancePreview } from "@/components/settings/appearance/live-preview";
 
 const MONTHS = [
@@ -265,10 +268,10 @@ export function CapitalGoLiveCard() {
           <Input type="date" value={f.goLiveDate} onChange={(e) => f.setGoLive(e.target.value)} />
         </Field>
         <Field label="Equity bucket capital (₹)">
-          <Input type="number" step="1" value={f.equityCapital} onChange={(e) => f.setEquity(e.target.value)} />
+          <Input type="text" inputMode="decimal" value={groupIndian(f.equityCapital)} onChange={(e) => f.setEquity(cleanAmount(e.target.value))} />
         </Field>
         <Field label="Trade F&O bucket capital (₹)">
-          <Input type="number" step="1" value={f.activeCapital} onChange={(e) => f.setActive(e.target.value)} />
+          <Input type="text" inputMode="decimal" value={groupIndian(f.activeCapital)} onChange={(e) => f.setActive(cleanAmount(e.target.value))} />
         </Field>
         <SaveSettingsButton />
       </CardContent>
@@ -511,6 +514,7 @@ export function AppearanceCard() {
   const [theme, setTheme] = useState(current.theme);
   const [skin, setSkin] = useState<Skin>(asSkin(current.accentSkin));
   const [density, setDensity] = useState(current.density ?? "compact");
+  const reduceMotion = parseReduceMotion(useStoredValue(REDUCE_MOTION_KEY));
   const [tintIntensity, setTint] = useState(clampIntensity(current.tintIntensity));
   const [panelStyle, setPanelStyle] = useState<PanelStyle>(asPanelStyle(current.panelStyle));
   const [customTheme, setCustomTheme] = useState<CustomTheme>(
@@ -705,6 +709,17 @@ export function AppearanceCard() {
           <Select value={density} onChange={(e) => applyDensity(e.target.value)}>
             <option value="compact">Compact (terminal default)</option>
             <option value="comfortable">Comfortable (larger type)</option>
+          </Select>
+        </Field>
+        {/* v4.9.0 C8: per device, applied at once (no Save) — localStorage via
+            use-stored-value; ReduceMotionSync in the sidebar sets html.motion-reduce. */}
+        <Field label="Motion">
+          <Select
+            value={reduceMotion ? "reduced" : "full"}
+            onChange={(e) => writeStored(REDUCE_MOTION_KEY, serializeReduceMotion(e.target.value === "reduced"))}
+          >
+            <option value="full">Full (follows your system setting)</option>
+            <option value="reduced">Reduce motion (on this device)</option>
           </Select>
         </Field>
 

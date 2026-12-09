@@ -88,6 +88,20 @@
      so `rgb(var(--wallpaper-scrim-rgb) / var(--wallpaper-scrim))` can take the
      user's alpha without color-mix(). */
   --wallpaper-scrim-rgb: 5 8 15;
+
+  /* Motion (v4.9.0 C8): durations, not colours, so the literal-colour chart
+     rule is untouched. 1 = hover/press/focus/row hover, 2 = tab/toggle/value
+     settle, 3 = panel or disclosure reveal, popover, dialog, 4 = sheet/drawer
+     and the ceiling for chrome motion. The eases deliberately avoid Tailwind's
+     own ease-in / ease-out names (redefining those would silently re-curve
+     every `ease-out` utility in the app). No overshoot curve. */
+  --motion-1: 120ms;
+  --motion-2: 180ms;
+  --motion-3: 240ms;
+  --motion-4: 320ms;
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
 
 @layer base {
@@ -103,14 +117,49 @@
     font-feature-settings: "tnum" 1;
     -webkit-font-smoothing: antialiased;
   }
-  /* C1 — the terminal look: every table and every tabular number rides the
-     mono face with aligned digits. One rule, applied app-wide. */
-  table,
+  /* C1 — the terminal look, narrowed by v4.9.0 C3: mono for NUMBERS only.
+     Every tabular number keeps the mono face with aligned digits; text cells
+     inside a table now stay Inter (mono is ~15-20% wider, and that cost landed
+     on the narrow symbol/label columns — Live Desk symbols wrapped to 3 lines).
+     A numeric cell is a BODY cell the tables already mark: right-aligned,
+     `.num`, or `[data-num]`. Header cells stay Inter even when right-aligned
+     (57 `<th … text-right>` sites hold labels like "Qty", not numbers).
+     CSS-only, so no table component changes. */
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+  table td:is(.text-right, .num, [data-num]),
   .tnum,
   .tabular-nums {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;
+  }
+  /* C8 — one keyboard focus ring everywhere (lens cards had none at all). */
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+  /* C8 — reduce-motion catch-all: the OS preference AND the in-app "Reduce
+     motion" setting (html.motion-reduce). 0.01ms rather than `none` keeps
+     animationend/transitionend firing for code that waits on them. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+  html.motion-reduce *,
+  html.motion-reduce *::before,
+  html.motion-reduce *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
   ::selection {
     background: color-mix(in oklab, var(--color-primary) 35%, transparent);
@@ -737,9 +786,11 @@
   }
 }
 
-/* Table-row hover lift (C5) — used by DataTable + report tables. */
+/* Table-row hover (C5) — used by DataTable + report tables. v4.9.0 C8: the
+   teal bar stays on hover, but only the background TRANSITIONS, on --motion-1
+   (transitioning box-shadow on 250-row tables was paint work per row). */
 @utility row-hover {
-  transition: background-color 120ms ease-out, box-shadow 120ms ease-out;
+  transition: background-color var(--motion-1) var(--ease-standard);
   &:hover {
     background-color: color-mix(in oklab, var(--color-card-hover) 80%, transparent);
     box-shadow: inset 2px 0 0 0 color-mix(in oklab, var(--color-primary) 55%, transparent);
@@ -830,9 +881,14 @@
   from { box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-primary) 40%, transparent); }
   to { box-shadow: 0 0 0 7px transparent; }
 }
-@keyframes pulse-dot {
-  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-profit) 45%, transparent); }
-  50% { box-shadow: 0 0 0 4px transparent; }
+/* C1 (v4.9.0) — the neutral value settle: a changed figure fades in over
+   --motion-2. Opacity only — no colour flash, no count, no transform. */
+@keyframes value-settle {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+@utility animate-settle {
+  animation: value-settle var(--motion-2) var(--ease-standard);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -853,6 +909,15 @@
  * ------------------------------------------------------------------------- */
 @page {
   margin: 12mm;
+}
+/* C8 — paper never moves. Unlayered, so it beats every layered animation. */
+@media print {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 @media print {
   html,

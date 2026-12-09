@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { inr, num } from "@/lib/format";
 import { SEGMENT_LABELS, type Segment } from "@/lib/domain/constants";
-import { Upload, FileCheck2, AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
+import { Upload, FileCheck2, AlertTriangle, CheckCircle2, Loader2, ListOrdered, FileText } from "lucide-react";
 import { collisionsToList } from "@/lib/import/cross-source"; // pure leaf: no parser, no DB
 import { dropzoneHint } from "@/lib/import/registry-meta"; // client-safe leaf — detect.ts drags every parser (incl. 399 KB xlsx) into the bundle
 import { ColumnMapper } from "./column-mapper";
@@ -395,7 +395,7 @@ export function ImportClient({
           }`}
         >
           <div className="flex items-center gap-2 text-sm font-semibold">
-            📗 Transactions / Tradebook
+            <ListOrdered className="size-4 shrink-0 text-primary" aria-hidden /> Transactions / Tradebook
             <Badge variant="accent">recommended</Badge>
           </div>
           <div className="mt-1 text-xs text-muted-foreground">
@@ -411,7 +411,9 @@ export function ImportClient({
             isPnlTab ? "border-primary/60 bg-primary/5" : "border-border hover:bg-card-hover/40"
           }`}
         >
-          <div className="text-sm font-semibold">📘 P&amp;L Statement</div>
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <FileText className="size-4 shrink-0 text-primary" aria-hidden /> P&amp;L Statement
+          </div>
           <div className="mt-1 text-xs text-muted-foreground">
             A pre-aggregated summary. It carries no product column and no times, so Vyuha will
             ask you to confirm delivery / MTF / intraday before committing.
