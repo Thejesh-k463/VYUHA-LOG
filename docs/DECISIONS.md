@@ -10513,3 +10513,29 @@ Citations the orchestrator marked "(sub)" came from read-only subagents.
 - The ₹5,000 dividend-TDS literal sits in two constants plus three copy sites.
 
 **CI note:** `6b6db34` (docs + one test list) re-ran its failed jobs once. The build job went green: FAIL-AJ, the Google Fonts fetch. The macOS Playwright job failed both runs, on DIFFERENT specs each time: first a load timeout plus a visibility check; then `z-live-positions:111` (a `waitForLoadState` timeout) and `z-search:164` (a console deep-equal). The same app code was 6/6 on `cdb6a7c`. Recorded as FAIL-B per STATE §0.3 V1 and not re-run again. `z-search`'s console flake joins the v4.9.0 residuals.
+
+**Q7 SETTLED (same day), after a researcher's structured analysis.** It was 48 tool calls, provider pages read 2026-12-09, and is valid to 2026-12-31: Gemini Flash list prices double on 1 Jan 2027.
+- **Checked by this session:**
+  - `lib/intelligence/insight.ts:18-20` ("Any future narrator (template, local model, API) rephrases an Insight; it never computes");
+  - `LIVE-DESK-RESEARCH/06-ANSWERS.md:75`, Q63 ("AI: BYO key now", scoped to WEB);
+  - `docs/client/PRIVACY.md:39` ("Exactly four kinds"), which becomes five or six.
+- **Provider facts (primary pages, as reported):**
+  - Gemini's free tier is "Used to improve our products", with human reviewers; the paid tier is not.
+  - Claude has no free tier. Sonnet 5.5 is $2/$10 and Haiku 5.5 $0.10/$0.50 per MTok. Anthropic's Start tier has a $500 monthly cap. Anthropic and OpenAI do not train on API data and delete within 30 days.
+  - Ollama is MIT, on `localhost:11434`.
+- **Answers (all (R), CONFIRMED):**
+  - **The AI layer is v5.0.0, two modes:**
+    - (1) local Ollama narration by default (opt-in, off by default, loopback only);
+    - (2) the user's OWN key (Gemini / Anthropic / OpenAI) as a second opt-in. The key is stored in the vault, and the app calls the provider directly, with no VYUHA server.
+  - **Q7a:** only SUMMARY FIGURES leave the machine (aggregates the engine computed), never a trade row; the numeral guard checks every reply.
+  - **Q7b:** NO owner-paid tier on desktop: no shipped key and no proxy. This replaces the owner's "free Gemini Flash / limited Sonnet" idea, for E9 and unbounded-cost reasons.
+  - **Q7c:** Gemini free-tier keys are allowed, summary figures only. The "may train, humans may read" line shows when the key is pasted.
+  - **Q7d:** a provider account the USER creates does not breach E9. E9 covers VYUHA accounts and telemetry.
+  - **Q7e:** AI appears on the Insight cards and in a question box; NEVER on the Trade Ticket or the Live Desk.
+  - **Q7f:** narration follows the Pro gate of the card it narrates.
+- **Build obligations:**
+  - PRIVACY gains items 5 (local) and 6 (your own key). The researcher's drafted lines are the starting text.
+  - Each provider host joins `tests/egress-guard.test.ts` / `tests/quotes-egress-guard.test.ts` with its PRIVACY sentence.
+  - Ollama "cloud" model tags are unverified for locality and are refused or disclosed.
+  - The prescriptive-wording guard (`insight.ts:102`) gains bare buy/sell/should, which today is checked only in copy tests.
+- **Plan question round CLOSED** except the 6 onboarding questions, which go with mock-ups on the pre-wave question day.
