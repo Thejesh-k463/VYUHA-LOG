@@ -138,15 +138,15 @@ export function FirstReadBehaviourLine({ behaviour, scope }: { behaviour: FirstR
   return (
     <div className="mt-3 border-t border-border/60 pt-2 text-sm" data-testid="first-read-behaviour">
       {behaviour.kind === "finding" ? (
-        <p className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <GradeBadge grade={behaviour.grade} />
           <span>{behaviour.headline}</span>
-        </p>
+        </div>
       ) : behaviour.kind === "needs-trades" ? (
-        <p className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <GradeBadge grade={behaviour.grade} />
           <span>{needsTradesLine(behaviour.tradesStillNeeded)}</span>
-        </p>
+        </div>
       ) : (
         <p className="text-muted-foreground">{FIRST_READ_BEHAVIOUR_COPY.notComputed}</p>
       )}

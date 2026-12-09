@@ -21,6 +21,17 @@ describe("FirstReadBehaviourLine", () => {
     expect(out).toContain('href="/reports/edge-clinic"');
   });
 
+  // W2 gate (Playwright, 2026-12-10): GradeBadge renders a <div>; inside a <p> it is invalid nesting and a hydration error on /.
+  it("never nests the grade badge (a div) inside a <p>", () => {
+    for (const behaviour of [
+      { kind: "finding", label: "x", grade: "likely", headline: "h", provenanceLine: "p" },
+      { kind: "needs-trades", grade: "insufficient", tradesStillNeeded: 3, closedTrades: 1 },
+    ] as const) {
+      const out = render({ behaviour, scope: "account" } as Parameters<typeof FirstReadBehaviourLine>[0]);
+      expect(out).not.toMatch(/<p[^>]*>(?:(?!<\/p>)[\s\S])*<div/);
+    }
+  });
+
   it("All accounts (one tax person): never 'this account'", () => {
     const out = render({ behaviour: { kind: "needs-trades", grade: "insufficient", tradesStillNeeded: 16, closedTrades: 14 }, scope: "person-all-accounts" });
     expect(out).toContain("The Edge Clinic needs 16 more trades");
