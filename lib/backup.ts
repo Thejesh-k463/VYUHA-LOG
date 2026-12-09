@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from "node:crypto";
 import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import type Database from "better-sqlite3";
 import { db, sqlite, schema } from "@/lib/db";
 import { rerunDataFixesAfterRestore } from "@/lib/db/data-fixes";
 import { refreshChargeConfig, refreshMarginConfig } from "@/lib/db/seed-core";
@@ -66,12 +68,25 @@ const TABLE_MAP: Record<BackupTable, any> = {
   panel_dismissals: schema.panelDismissals,
 };
 
-/** Full JSON dump of every table. */
-export function dumpDatabase(includeAttachments = true): BackupEnvelope {
+/**
+ * Every BACKUP_TABLES table read off `conn` into an envelope WITHOUT attachments.
+ *
+ * Reads through Drizzle with the app schema, never a raw `SELECT *`: the rows
+ * must come out camelCase and in RUPEES (the `moneyPaise` column boundary,
+ * invariant 1), exactly the shape `restoreDatabase` inserts back.
+ *
+ * Machine columns of `settings` are ALWAYS blanked (a journal never carries a
+ * licence). Broker secrets are blanked only when `redactSecrets` — a file that
+ * leaves the machine (`dumpDatabase`) redacts; a local snapshot being restored
+ * onto the same machine (FE-14, lib/jobs/snapshots.ts) keeps them, because
+ * `restoreDatabase` drops a broker row whose `apiKey` is blank.
+ */
+export function dumpFrom(conn: Database.Database, opts: { redactSecrets: boolean }): BackupEnvelope {
+  const src = conn === sqlite ? db : drizzle(conn, { schema });
   const tables: Record<string, unknown[]> = {};
   const counts: Record<string, number> = {};
   for (const name of BACKUP_TABLES) {
-    let rows = db.select().from(TABLE_MAP[name]).all() as Record<string, unknown>[];
+    let rows = src.select().from(TABLE_MAP[name]).all() as Record<string, unknown>[];
     // Licence and trial state never leave the machine in a backup: a shared
     // file was a shared key, and restoring an old one lowered the tamper
     // ratchet (v3, see SETTINGS_MACHINE_COLUMNS in backup-format.ts).
@@ -85,7 +100,7 @@ export function dumpDatabase(includeAttachments = true): BackupEnvelope {
     // Broker credentials never leave the machine either (v2.99.80) — the
     // rows travel so the user can see WHICH brokers were connected, but the
     // secrets are blanked and such rows are dropped on restore.
-    if (name === "broker_connections") {
+    if (name === "broker_connections" && opts.redactSecrets) {
       rows = rows.map((r) => {
         const clean = { ...r };
         for (const col of BROKER_SECRET_COLUMNS) clean[col] = "";
@@ -95,6 +110,12 @@ export function dumpDatabase(includeAttachments = true): BackupEnvelope {
     tables[name] = rows;
     counts[name] = rows.length;
   }
+  return { vyuhaBackup: true, version: BACKUP_VERSION, createdAt: new Date().toISOString(), counts, tables, attachments: [] };
+}
+
+/** Full JSON dump of every table. */
+export function dumpDatabase(includeAttachments = true): BackupEnvelope {
+  const { tables, counts } = dumpFrom(sqlite, { redactSecrets: true });
   const attachments: NonNullable<BackupEnvelope["attachments"]> = [];
   if (includeAttachments && fs.existsSync(attachmentsDir)) {
     for (const row of db.select().from(schema.tradeAttachments).all()) {

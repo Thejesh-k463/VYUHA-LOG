@@ -844,3 +844,31 @@ describe("migration 0073's columns in a backup", () => {
     t.sqlite.prepare("UPDATE risk_config SET per_trade_max_loss = 9500, cap_scheme = 1 WHERE scope = 'global'").run();
   });
 });
+
+describe("FE-14 snapshot restore op: dumpFrom (v4.9.0 W3 B-SNAP)", () => {
+  it("dumpDatabase still redacts broker secrets; dumpFrom(redactSecrets:false) keeps them and round-trips the row", () => {
+    clearTrades();
+    t.db.delete(t.schema.brokerConnections).run();
+    t.db.insert(t.schema.brokerConnections).values({ accountId: 1, broker: "zerodha", apiKey: "k-rt", accessToken: "tok-rt" }).run();
+    t.db.insert(t.schema.trades).values(tradeRow({ symbol: "RTSNAP", tradingsymbol: "RTSNAP", netPnl: 123.45 })).run();
+
+    const exported = backup.dumpDatabase(false).tables.broker_connections as { apiKey: string }[];
+    expect(exported.map((r) => r.apiKey)).toEqual([""]);
+
+    const local = backup.dumpFrom(t.sqlite, { redactSecrets: false });
+    expect(local.attachments).toEqual([]);
+    const settings = (local.tables.settings as Record<string, unknown>[])[0];
+    const machine = (backup.dumpDatabase(false).tables.settings as Record<string, unknown>[])[0];
+    expect(settings).toEqual({ ...machine }); // machine columns blanked exactly as an export blanks them
+
+    t.db.delete(t.schema.brokerConnections).run();
+    clearTrades();
+    const r = backup.restoreDatabase(local);
+    expect(r.ok).toBe(true);
+    expect(t.db.select().from(t.schema.brokerConnections).all().map((x) => x.apiKey)).toEqual(["k-rt"]);
+    const back = t.db.select().from(t.schema.trades).all();
+    expect(back.map((x) => [x.symbol, x.netPnl])).toEqual([["RTSNAP", 123.45]]);
+    t.db.delete(t.schema.brokerConnections).run();
+    clearTrades();
+  });
+});

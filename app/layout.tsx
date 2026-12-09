@@ -11,6 +11,7 @@ import { OnboardingWizard, type OnboardingWizardProps } from "@/components/syste
 import { TelegramFailureNote } from "@/components/system/telegram-failure-note";
 import { TelegramAlertRunner } from "@/components/system/telegram-alert-runner";
 import { TelegramReconsentStrip } from "@/components/system/telegram-reconsent-strip";
+import { SnapshotRunner } from "@/components/system/snapshot-runner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { getSettings } from "@/lib/queries/settings";
@@ -208,6 +209,7 @@ export default function RootLayout({
               the strip so a failed send is visible from any route. */}
           <OnboardingWizard {...onboarding} />
           <TelegramFailureNote />
+          <SnapshotRunner />
           {/* v4.7.0 C5. The re-consent strip (TG6): Telegram on, the accepted
               disclosure not the current one — the digest is paused until the
               user re-reads, and this says so on every route. The alert runner
