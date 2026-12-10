@@ -56,7 +56,8 @@ close-out DECISIONS entry — a session that cannot cite that line did not run i
 4. **Staged positions: weighted-average pricing, FIFO quantity consumption, R frozen at the first
    entry.** All three are independent and deliberate — see the header of `lib/domain/staged.ts`.
    Remaining tranche prices will *not* sum to the remaining cost basis; that is asserted in tests
-   so nobody "fixes" it later.
+   so nobody "fixes" it later. **Weighted average is for P&L only; tax rows are FIFO** (`basis: "fifo"`,
+   `lib/analytics/realised-rows.ts`; v4.9.0 A4 — capital reads `"average"`, tax / AIS / harvest / advance-tax read `"fifo"`).
 5. **The parent `trades` row always holds the aggregate.** Legs are additive detail; every report,
    tracker and tax pack reads the flat row and needs no knowledge that legs exist.
 6. **Never fabricate a denominator.** Share cards return "—" rather than invent a capital base;
@@ -68,11 +69,17 @@ close-out DECISIONS entry — a session that cannot cite that line did not run i
    `accountId > 0 ? filter : all`. A query that forgets it merges two books into one tax pack or
    expectancy figure, and *nothing on screen looks broken*. `tests/account-isolation.test.ts` reads
    the `account_id` columns out of SQLite and fails on any table that gains one without a scoped read.
-   **The one deliberate widening is `lib/queries/tax-scope.ts`** (v4.5.0 wave TP) — the TAX surfaces
+   **The first deliberate widening is `lib/queries/tax-scope.ts`** (v4.5.0 wave TP) — the TAX surfaces
    read every account of ONE tax person (`accounts.tax_identity`), starting from
    `getSelectedAccountId()`; it is registered and behaviourally pinned in
    `tests/account-isolation.test.ts`. So the illustration above cuts both ways: "merges two books
    into one tax pack" is the INTENDED behaviour for one person and a defect across two.
+   **The second deliberate widening is the s.194 dividend-TDS total** (v4.9.0 fix wave, MB-F2): `dividendPersonResolver` in
+   `lib/corporate-actions-apply.ts` and `getDividendLedgerForTds` in `lib/queries/data-quality.ts` count one shareholder's
+   dividends across every account of its tax person (`taxPersonKey`, archived included), because the threshold is the
+   person's; the Data Quality read starts from `getSelectedAccountId()` and flags only the selected scope, and every write
+   still lands in the holding's own account — named in `tests/account-isolation.test.ts`, behaviour pinned in
+   `tests/dividend-tds-person.test.ts`.
 9. **0 is a view, not a place.** The aggregate "All accounts" selection can never receive a write.
    `getWriteAccountId()` resolves it and validates any explicit id against the accounts table.
 10. **Restore leaves the journal intact on any failure.** Attachments are staged before the DB
@@ -111,6 +118,9 @@ close-out DECISIONS entry — a session that cannot cite that line did not run i
   actions.** Server actions auto-refresh the current route, which remounts sibling client
   components and silently resets their state. This broke the charge-editor row selection and made
   the settings theme appear to revert.
+- **Origin and Host checks go through `lib/security/same-origin.ts`; never inline a copy.** Since v4.9.0
+  (SE-01) the proxy runs on every request and refuses a Host outside localhost / 127.0.0.1 / [::1] (any port) or an
+  absent one with 403 `FOREIGN_HOST` (DNS rebinding); the routes that check Origin import the same module.
 - **Tailwind v4 theme overrides must live inside `@layer base`.** Unlayered custom-property
   overrides are dropped by Lightning CSS. The light theme and colorblind palette in
   `app/globals.css` are layered for this reason.
@@ -295,9 +305,10 @@ Atlas's "index membership" lens). **Since v4.6.0 W2 that field is index MEMBERSH
 only in this lens. The JSON field keeps its old name; the code calls it `IndexBand`. `--as-of` dates the SECTORAL snapshot only; `--captured-at` is the build date. A size
 list is refused by the sectoral pass even when it sits in `--src` — a 500-name "theme" would swamp
 every real one in edge analytics — and Nifty Midsmallcap 400 is ignored outright (it is Midcap 150
-+ Smallcap 250 restated). A symbol in two bands takes the LARGER one. Current file (as of 2026-10-05): 62 indices
-(54 sectoral + 8 size), 1,404 symbols, `capBand` large 100 / mid 150 / small 251 / micro 254 /
-unclassified 649; `tests/nse-index-map.test.ts` and `tests/cap-band.test.ts` pin the shape.
++ Smallcap 250 restated). A symbol in two bands takes the LARGER one. The builder drops NSE's `DUMMY*` placeholder rows (v4.9.0).
+Current file (as of 2026-12-09, captured 2026-12-10): 62 indices (54 sectoral + 8 size), 1,408 symbols, `capBand`
+large 100 / mid 150 / small 250 / micro 250 / unclassified 658, 6 `formerSymbols`; `tests/nse-index-map.test.ts` and
+`tests/cap-band.test.ts` pin the shape.
 
 **Every membership row is effective-dated** (owner ruling Q50, a standing rule for all
 classification data): `effective_at` = the list's own as-of, `captured_at` = the build date, both
@@ -374,13 +385,14 @@ MAL, GSTL, SEL, ZEAL, RAJPUTANA and FOCUS are shared across boards). `/instrumen
 coverage, the DQ counts and the sha256 of the whole canonical JSON as loaded (`getMapDigests()`, the Atlas's
 figure); the file's own `digest` field covers only `taxonomy` / `byIsin` / `aliases`, so the two differ by design.
 An absent or empty snapshot is NO universe (`readUniverse` returns null) and never throws.
-Current file (as of 2026-10-05; the crawl's first run made 11,921 calls with neither host stopped — read from
-`.universe-cache/run.json` before a 0-to-fetch resume overwrote it, so the shipped `provenance` records the resume's
-`calls: 0`): 5,912 ISINs = 4,524 equity + 1,125 SME + 263 ETF;
-5,617 of 5,649 equities classified (99.4%: nse+bse 2,415 / bse 2,469 / nse 733); NSE and BSE agree on 98.4% of 2,454
-dual-classified (39 disagreements, NSE used; 9 legacy labels); AMFI 30 Jun 2026: large 100 / mid 147 / small 4,654,
-no band 578 Emerge / 71 post-period listings / 99 not in AMFI; 28 aliases; 11 history rows; sector-map.json fallback-only
-for 3 ISINs (kept for v4.8.0 — DECISIONS 2026-10-05 "the data refresh").
+The builder never aliases an ISIN that is still live in the snapshot (v4.9.0: BSE kept an old ISIN after NSE moved).
+Current file (as of 2026-12-09; a FULL fresh crawl — the October cache was set aside — NSE 6,514 calls, BSE 5,437, neither
+host stopped, as the shipped `provenance` records): 5,866 ISINs = 4,438 equity + 1,146 SME + 282 ETF;
+5,549 of 5,584 equities classified (99.4%: nse+bse 2,448 / bse 2,356 / nse 745); NSE and BSE agree on 98.4% of 2,489
+dual-classified (41 disagreements, NSE used; 9 legacy labels); AMFI 30 Jun 2026: large 100 / mid 147 / small 4,519,
+no band 584 Emerge / 109 post-period listings / 125 not in AMFI; 47 aliases; 41 history rows; sector-map.json
+fallback-only for about 6 ISINs (a 2026-12-10 session count mirroring `classificationEntries`; not yet the "about zero"
+that retires it — DECISIONS 2026-10-05 "the data refresh").
 
 # Bundled MTF margins
 
@@ -397,7 +409,7 @@ declared "no-mtf", not omitted.
 
 # Bundled NSE ETF list
 
-`lib/data/etf-list.json` is a SNAPSHOT of NSE's own published ETF list (`eq_etfseclist.csv`, 351 ETFs as of NSE's Last-Modified 2026-09-17: ISIN → symbol,
+`lib/data/etf-list.json` is a SNAPSHOT of NSE's own published ETF list (`eq_etfseclist.csv`, 368 ETFs as of NSE's Last-Modified 2026-12-07, captured 2026-12-10: ISIN → symbol,
 the RAW `ETF Underlying` value, and a `kind` of `equity-oriented` or `other`), built by
 `node scripts/build-etf-list.mjs --src <dir>` from a folder the owner downloads — never hand-edited, no network in the
 app. Refresh is MANUAL, once per MINOR release (owner ruling T4, 2026-09-22), like the index map. Rules the code enforces
@@ -414,16 +426,19 @@ list does not carry, or of a Hybrid underlying, is UNDETERMINED (blank) with a D
 
 `lib/data/market-calendar.json` is a SNAPSHOT of India's exchange sessions (v4.6.0 W1, owner rulings K1–K3): effective-dated
 session rows per market × instrument class (the Closing Auction Session from 2026-08-03, the F&O close at 15:40, the revised
-pre-open from 2026-09-07), the NSE holiday list, special sessions (Budget Sunday, Muhurat) and the F&O underlyings that run
-in the closing auction. Built by `node scripts/build-market-calendar.mjs --src <folder>` from the files the OWNER downloads
-(`VYUHA/LIVE-DESK-RESEARCH/_data/market-calendar-<date>/DOWNLOAD-LIST.md` names them) — never hand-edited, no network in the
+pre-open from 2026-09-07, and SEBI's CAS review from 2026-12-07: CAS matching to 15:45, derivatives to 15:45, expiring index
+contracts cease 15:30), the NSE holiday list, special sessions (Budget Sunday, Muhurat — Muhurat 2026's hours are STATED in a
+note, not modelled as a session row) and the F&O underlyings that run in the closing auction, effective-dated per `fo_mktlots`
+snapshot. Built by `node scripts/build-market-calendar.mjs --src <folder>` from official files downloaded by the owner or,
+under his ruling A3 (v4.9.0), by a session, into a folder with a MANIFEST
+(`VYUHA/LIVE-DESK-RESEARCH/_data/market-calendar-<date>/`) — never hand-edited, no network in the
 app, refreshed manually once per MINOR release and whenever SEBI/NSE change a session. Rules the code enforces and
 `tests/market-calendar.test.ts` asserts: every timing, holiday and "is it open" answer goes through
 `lib/domain/market-calendar.ts` (a scan fails on a `"15:30"`, `15 * 60`, `330 * 60`, `5.5 * 60` or `+05:30` literal
 anywhere else — `lib/domain/trading-day.ts` keeps the ONE IST clock); every session row names its source (the test pins
 the sources and their sha256; the anchor refusal is the BUILD's own — `anchor()` in `scripts/build-market-calendar.mjs`
-REFUSES when an anchor phrase is missing from that file, and no test reaches it); marks wait for the official close (CAS stock 15:36, other equity
-15:31, derivative 15:45); a special session whose hours are not bundled has no session row (callers refuse, never guess);
+REFUSES when an anchor phrase is missing from that file, and no test reaches it); marks wait for the official close (CAS stock 15:36 / 15:46 from 2026-12-07,
+other equity 15:31, derivative 15:45 / 15:50 from 2026-12-07); a special session whose hours are not bundled has no session row (callers refuse, never guess);
 past `coversThrough` a weekday is an UNVERIFIED session and Data Quality warns from 60 days before. `/instruments` shows
 `asOf`, `coversThrough` and the sources sha256.
 

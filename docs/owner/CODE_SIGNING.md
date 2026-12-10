@@ -98,7 +98,7 @@ certificate does nothing: SmartScreen ignores certs that don't chain to a truste
 |---|---|---|
 | **Azure Trusted Signing** (wired here) | ~US$9.99/mo | Cheapest; no hardware token; short-lived certs managed by Azure. **Identity validation for individuals is only offered in certain countries** — check availability for India at sign-up; organisations validate via business registration. |
 | OV certificate (SSL.com, Certum, Sectigo) | ~US$70–200/yr | Works anywhere; cloud-signing variants (eSigner, SimplySign) avoid the USB token; SmartScreen reputation builds over downloads. |
-| EV certificate | ~US$250–400/yr | Instant SmartScreen reputation; strictest validation; usually hardware/cloud token. |
+| EV certificate | ~US$250–400/yr | No instant SmartScreen reputation since 2020 (DECISIONS 2026-08, ~:885) — reputation accrues per file hash as with OV; strictest validation; usually hardware/cloud token. |
 
 If Azure individual validation isn't available to you in India, an **OV cert from Certum or
 SSL.com with cloud signing** is the pragmatic fallback — see "Using a classic certificate

@@ -10630,3 +10630,252 @@ Citations the orchestrator marked "(sub)" came from read-only subagents.
 **prose pass: 7 files / 10 findings / 15 tool calls** (doc-auditor on Opus; 4 CONFIRMED + 6 SUSPECT, all fixed this session): STATE rows 28 / 29 still said "v4.8.1" and "the OWNER downloads" with a 15:40 mark; the owed list still carried the 51 answers and Muhurat; the read order pointed at the v4.8.0 build folder and `^## 2026-11-`; row 22 / §0.4 item 27 still "to ask"; "15 + 6" double-counted the onboarding questions (the 15 include them); the reviewer agent's rulings line and trigger did not name feature waves. None became a drift check (each is prose a command cannot re-derive).
 
 **Credit:** `credit-ledger.mjs --session ac72f1f2-…` → **$18.23 at list price over 278 calls = main $8.56 (Opus) + subagents $9.67 (53 %)**; vyuha-design-reviewer ×4 $7.14, general-purpose ×1 $1.76, researcher ×1 $0.77; 8 advisor calls (Fable) unpriced. Weekly usage 38 % → 40 % all-model, Fable 9 %; peak 334k.
+
+## 2026-12-10 — v4.9.0 night run (session 44): W0-W3, the data refresh, the ONE release audit and its fix wave
+
+**What landed on `main` (all pushed; nothing bumped, tagged or desktop-built — owner ruling below):** 072ca56 W0 (infra, calendar,
+security, tax, labels + seam pass) · merges e120243 B-DESIGN, 24cdbf2 B-START, 9bc13fe B-SNAP · e9e2b58 CI fix after the merges ·
+e2fb601 W1 (first session) + W2.0 (migrations 0084–0088) · 6cb9d99 entitlement read is one statement again (load suite B2) ·
+69626dc W2 (Trade Ticket, F&O marks + ban history, CA packet, evidence; + W3 FE-12) · 801dbdf First read grade badge out of a `<p>`
+(hydration) · d12f167 W3 (behaviour event model, day-clustered evidence, rulebook strip, index map refresh) · 0b020a5 data refresh
+IN-06 (ISIN map, stock universe, ETF list) · ff26420 the release-audit fix wave. **Branch `v490-web` df52bd8 (B-WEB, website copy) is
+pushed and NOT merged**: `.github/workflows/pages.yml` deploys vyuhalens.com on any `main` push touching `docs/sales/landing-page.html`,
+so the owner merges it when he publishes. Newest migration **0088**. Gate on ff26420 (the session's fix unit gate, 06:41 IST):
+tsc 0; lint 0 errors; raw vitest `Test Files 655 passed (655)` / `Tests 14416 passed | 1 expected fail | 35 skipped (14452)`
+(the expected fail = `tests/pair-legs-fifo-head.test.ts`, D4 below); `npm run test:load` 16 files / 42 passed. Playwright
+205/205 at the W0, W1, W2 and W3 gates (the W2 run found the one hydration error fixed in 801dbdf) and at ff26420 (10.1 m,
+`PROBE-END console-audit (0 message(s))`); offline `next build` EXIT 0 at ff26420. CI: d12f167 and 0b020a5 SUCCESS; ff26420
+(run 48446492392) in progress when this entry was written — the session records its result.
+
+### The owner's words this session (verbatim)
+
+- "sessions should be stopped based on work in the session(no half way jobs ) and project state not because of context"
+  (overrules the session's earlier "W0 from a fresh session" decision, DECISIONS 2026-12-09 "the v4.9.0 pre-wave").
+- Time boxes: "all those are 20 to 30 minutes or max 40 mins tasks".
+- "optimize product verification loop with https://e2e.com ... (Are we not doing this already??)" — evaluated in
+  `26-V490-V500-PLAN/E2E-COM-EVALUATION.md`: partly; it cannot test Tauri; a trial is queued (not run tonight).
+- **The night run (23:25 IST):** "I am going to bed now , can you run whole night in this session and finish the work of V 4.9.0 with
+  absolute precise planning of tasks and no stalling and don't make mistakes , if you need permission or decisions required ask now".
+  His four answers (each the Recommended option): (1) heavy gates — "VYUHA goes first tonight"; (2) approvals — "Decide by your
+  recorded answers, you review in the morning"; (3) "Stop before the bump and tag"; (4) "Do the rest, list these for you".
+- **Shortly after midnight (time not clock-read):** "I have just updated to 4.8.0 going to bed now , good night" and "a task is
+  running for more than 50 minutes is it going as planned and make sure the tasks by sub agents are checked timely and planned with
+  highest precision planning".
+- **00:10 IST:** "save everything to scratch i will compact once and then you continue the night run, good night".
+
+### Supersessions and decisions from the build reports (each taken under "Decide by your recorded answers"; the owner may overrule)
+
+- **A4 supersedes 2026-09-22 "v4.5.0 wave 3b-ii (P1)" items at :8500-8504** (one row per fill × consumed tranche with the
+  moving-average basis): TAX rows are now FIFO — `basis: "fifo" | "average"` is a required argument of `realisedRows` /
+  `getRealisedRows` / `getRealisedAndPurchaseRows`; capital uses the average, tax / AIS / harvest / advance-tax use FIFO
+  (`tests/seams-v49-fifo.test.ts`: tax LTCG 15,000 vs capital 10,000). Weighted average stays the P&L rule (invariant 4).
+- **A5 supersedes 2026-09-22 "v4.5.0 wave 3b-i" at :8413** ("s.197 rate BLANK"): a gold, silver or international unit's long-term
+  gain is taxed at 12.5 % under s.197(1)(b) as amended by FA 2026, with no exemption (O-LT-c).
+- **A6 corrects 2026-08-31 "The governing statute changed…" at :307-309** (the turnover edition history): the history as written
+  there is false; the formula is a question for a CA (comment-only in code).
+- **B-TAX D1** supersedes "one merged LTCG with one exemption": 112A and s.112 stay apart, each at its own rate; the exemption comes
+  from 112A rows only, after set-off. **D2:** ITR rule 164 (ITR-2 p.14 / ITR-3 p.12) is a sum check; CYLA 550-583 / BFLA 584-606
+  (ITR-3 AY 2026-27 pp.34-36) fix the schedule sums, not the order; F2 blank-plus-alternatives stands; speculative-first is s.70(1).
+  **D3** one `fyOf(date, fyStartMonth, fallback)` in `lib/domain/trading-day.ts` replaces the private copies. **D4** dividend TDS
+  threshold ₹5,000 to FY 2024-25, ₹10,000 from FY 2025-26 (Finance Act 2025 s.57; ITA 2025 s.393(3)); stored ledger rows are never
+  rewritten (a Data Quality line flags them). **D8** the IPO STT s.48 add-back (`lib/queries/tax-itr.ts` takes sttCtt from the
+  charge breakdown, `ipoCgTrade` passes it; pinned in `tests/seams-v47-c0.test.ts`) — STATE §0.4 item 15's first half.
+  D1 + D2 change tax figures a user may already have handed to a CA (release notes say so).
+- **B-CAL:** BSE_CM 15:45 close is secondary (77355 assumed for BSE); F&O pre-open order entry ends 09:10 (77356); expiry settlement
+  VWAP 15:00-15:30 to 2026-08-02, the CAS close 2026-08-03..12-06, VWAP again from 2026-12-07; stale CAS marks saved since 7 Dec
+  under 15:36 stay (the next day supersedes them). Marks: CAS stock 15:36 / 15:46 from 2026-12-07, other equity 15:31, derivative
+  15:45 / 15:50 from 2026-12-07. OpenAlgo disclosure VERSION 5 → 6 (re-prompts every install). Migration 0082 = the Telegram digest
+  default 15:45 → 15:50 (0075's rule).
+- **Muhurat 2026 hours: STATED, not modelled** (DB-F4): the bundled `specialSessions` note names the hours from NSE/CMTR/76941; no
+  session row exists (`timings: null`), so callers refuse rather than guess; modelled in v5.0. `derivativeTradingEndsAt` (expiring
+  index contracts cease 15:30) has NO reader (DB-F15; the function says "NOT WIRED"; the stale minute comments in
+  `persist-mark.ts` / `mapping.ts` / `stream-link.ts` were dated).
+- **B-SEC SE-01 supersedes E2's matcher:** the proxy runs on every request (was `/api/:path*`); a Host outside {localhost, 127.0.0.1,
+  [::1]} at any port, or absent, gets 403 `FOREIGN_HOST`; `lib/security/same-origin.ts` is the one origin module; the
+  equals-Host branch is dropped. Curl proofs passed at the W0 gate. AGENTS.md Conventions gains the line.
+- **B-INF IN-01:** `next/font/google` → `next/font/local`, all 16 subset woff2 files committed (₹ U+20B9 sits in latin-ext, so latin
+  only would render every ₹ in a fallback face); CI scans for retired runner labels and `next/font/google`; `npm run verify:staged`
+  and `npm run release:preflight` added. Offline `next build` EXIT 0 at every gate.
+- **B-COPY LB-01:** Add stops writes the planned stop (`originalSl`) via the existing dialog (overrides the review's trailing-stop save).
+  `chargePctOfGross` unchanged; the dashboard reads `chargeShare()`. LB-11 profit factor null (no winner or no loser); LB-05 adherence
+  null when nothing is measurable; LB-03 SEBI FY26 (87.7 %, ₹1.47 L).
+- **LB-14 claim restated (session decision 00:30):** the old "within 0.69%" is NOT reproduced on `tests/fixtures/dhan-gtr-real.csv`:
+  engine statutory charges ex-brokerage ₹32,691.25 vs the broker's ₹27,483.96 = +18.9 % (STT +21.9 %, stamp +15.4 %; exchange
+  charge + SEBI fee within ₹0.02). Cause: the known unshipped settle-aware STT rule (2026-08-28 Angel note; 2026-09-03 CNC signature
+  ruling) — the conservative direction. Copy restated to the measured fact in-app, README, STATE §1 and owner docs;
+  `tests/lb14-statutory-claim.test.ts` pins `lib/domain/pricing.ts`, `lib/domain/pricing-comparison.ts` and README.md (`COPY_SITES`);
+  `docs/sales/landing-page.html` joins that list when `v490-web` merges (restated there only). *Rejected:* keeping 0.69 %; an engine change tonight without a design
+  review. The live website still carries 0.69 % until `v490-web` is published (owner). Settle-aware STT = owner/morning list.
+- **E6 (B-FIRST): manual entry counts as the first trade** — the trial starts at the first trade imported OR entered (supersedes
+  stamp-on-first-read; never twice; a backstop; revocation keeps pro:false). A v4.8.0 journal keeps its stamped date (upgrade lens:
+  `trial_started_at` 2026-08-30 kept). `TRIAL_PENDING_LINE` says "first trade — imported or entered".
+- **0083 shift:** migration 0083 = `settings.first_read_seen_at` (B-FIRST; *rejected* localStorage); W2.0's tables are 0084-0088.
+  Hydration gate (*rejected* `modal={false}`).
+- **UX-05 the assumptions card (designed by the session, built by B-FIRST box 2):** `lib/domain/assumptions.ts`
+  `listAssumptions(seeded, current)` lists a value only while it still equals the seeded one — the per-trade cap ₹9,500, the FY start
+  April, each in-use broker's MTF own-margin %, the default plan where a broker sells more than one. NOT listed: capital (blank shows
+  "—", invariant 6) and compounding (`pnl_rolled_in` is accounting state). `components/settings/assumptions-card.tsx` reads the seeded
+  side from the seed itself (no seeded number written twice); mounted at the top of /settings; renders nothing when the list is empty.
+- **B-START supersession:** desktop readiness is HTTP `/api/health` echoing a per-launch `VYUHA_BOOT_TOKEN` (180 s, fail-fast on child
+  exit, loading/failed.html); the TCP poll survives as rollback only (`VYUHA_LEGACY_TCP_READY=1`); `tauri-plugin-single-instance` pinned
+  2.4.5 by the lock (2.5 needs tauri 2.12 / rustc 1.90). Unproven until the owner's desktop build: the Retry permission, the
+  `tauri.localhost` local-page URLs, single-instance focus.
+- **W2.0 DDL:** 0084-0088 hand-written in one lane. `fo_contract_marks_uq` folds NULLs with coalesce (SQLite NULLs are distinct; a
+  future would duplicate on every re-fetch). *Rejected:* NOT NULL sentinels (fabricated values). The five NSE F&O settings columns are
+  machine state. `atlas_breadth_history` is excluded from backups and dropped on restore (rebuilt). Doc vs code: `backup-format.ts:86`
+  "these three" sits above 29 entries.
+- **Ticket restore rule (session, 01:57):** restoring an envelope that carries trades but no `trade_tickets` clears every ticket's
+  trade links (`lib/backup.ts`). Tickets: decision price = today's `mtm_prices` mark or null; grades right / partly / wrong;
+  `created_at` tie → the higher id; unlink sets `auto_match_off`; F&O auto-link NSE/NFO only.
+- **F&O contract marks (ruling 02:58):** store only underlyings ever traded in F&O, prune to the newest 60 sessions (measured
+  39,760 rows/day unfiltered, 224 underlyings). Off by default; read-first disclosure; a missing ban day is "unknown", never "no ban".
+- **Clinic c4.0 → c5.0 (FE-13):** finishCell CI/p via a day-clustered bootstrap, `CLINIC_MIN_CLUSTERS` 10 (established needs ≥ 10
+  sessions), golden hash 96abaa25; one grade change in the golden (eq_intraday after-loss unclear → likely), no demotions; on the
+  owner's book 2 of 9 established cells → likely. Cost 610 → 989 ms per 1,340-trade compute (cached).
+- **Opening-leg sizing supersedes 2026-09-01 "Vyuha Intelligence thresholds…" at :2129** (sizing escalation + the prior-outcome
+  rule) and the 10066 residuals: the behaviour model is side-aware, untimed trades are refused and counted.
+- **B9 reading (OWNER REVIEW):** no streak mechanic is added; descriptive longest runs stay. The pre-existing dashboard "Current
+  streak" card, the Lenses "Streak at last exit" and Arjun's longest win/loss streaks are listed for the owner.
+- **Evidence (B-INSIGHT, 7 + 4 lines):** cluster by IST entry session (*rejected* exit day); means CR1 with t(G−1), rates Wilson with
+  the design effect floored at 1; G < 10 → no chip, any undated priced row withholds it and is counted; review score |net| ÷ median
+  |net| (ties sellDate desc, id asc; median 0 → newest; *rejected* a recency term); FE-10 PSR / MinTRL on the per-day excess series,
+  n ≥ 30 days, MinTRL capped at 1000; the First-read sentence = the Clinic's cached first finding minus imperatives; cohort:
+  break-even is not loss-making, the study's FY when present. Dashboard props live in `components/dashboard/dashboard-insight.ts`;
+  the shortfall ledger is Pro, its rows free; `PRO_FEATURES` "/" is partial (invariant 7); scope copy states the VIEW.
+- **B-FOLLOW C5:** the page-header search button and the floating launcher are removed; the panel opens on Ctrl+Shift+K, the
+  `vyuha:search-panel` event or the palette action, and focus returns. Hover lift banned with no allow-list.
+- **B-WEB:** WEB-01 installer links are tag-pinned `releases/download/v<ver>/…` (*rejected* `releases/latest/download`, 404 on the
+  next release), synced by `build-landing.mjs --sync-downloads`; WEB-02 the counter ships inactive with its privacy paragraph
+  drafted. On branch `v490-web` only.
+- **B-SNAP FE-14:** `integrity_check` ~1 s on 83 MB → worker verify; the toggle is localStorage, not a settings column.
+- **Index map builder drops `DUMMY*` placeholders** (`scripts/build-nse-index-map.mjs`); **stock-universe builder never aliases an
+  ISIN still live in the snapshot** (BSE kept INE212I01016 while NSE moved; R3 §5 caught it).
+- **CI lesson (01:41):** the three worktree merges were pushed without a unit run and 9bc13fe went red on three merge-caused
+  tests; fixed in e9e2b58. Rule: run vitest after any merge before pushing.
+- **Cold start, installed v4.8.0 (01:05, not a cold OS boot):** port 3000 listening 7.4 s, first 200 on `/` 22.0 s, warm 0.1 s.
+- **D4 (fix-wave design review) — the pair-legs FIFO split is DEFERRED:** `dedupHash` hashes buyQty / buyValue / buyDate, so
+  re-importing would store split rows beside the old flat row (one sale counted twice). Deviation from W0-ADDENDUM:53; the
+  `it.fails` in `tests/pair-legs-fifo-head.test.ts` stays (DB-F2). Future design: one trade row, one entry leg per consumed lot,
+  FIFO split for tax only.
+
+### The ONE release audit (target 560fe40..d12f167) and its fix wave
+
+12 auditors (2 per dimension) + a completeness critic + an upgrade lens (session) → skeptic over the union: **77 raw → 66 distinct
+→ 62 SURVIVE, 3 KILLED, 1 OWNER**. CRITICAL by arithmetic: MA-F1 (rate weighting counted loss rows; introduced v1.12, extended
+072ca56), MB-F1 (harvest fabricated a loss for an unmarked lot; 072ca56), UB-F1 (rulebook / pre-trade limits side-blind since
+v1.10). Killed: the findRival test gap (pinned at `broker-identity.test.ts:164-166`), SA-F5 (`fo-bhavcopy-job.test.ts:134-149`;
+residual "second price wins" LOW TEST), DB-F11 (hint true today). Owner: SB-F1. Upgrade lens on a backup-API copy of the
+installed v4.8.0 journal: 0082-0088 applied (+7), integrity ok, 1,347 trades kept, send time 15:50, trial date kept,
+`first_read_seen_at` NULL, F&O marks OFF; second run +0.
+
+**Fix wave (8 lanes, design-reviewed D1-D9; ff26420, 145 paths)** — every lane's recorded text:
+- **FX-TAX:** MA-F1 `gainsByRate` — one rate holding gains → tax at that rate; several rates and a reduction → no total + two
+  alternatives (the reduction against the higher rate first / the lower first), F2's rule; a rate fork never changes the carry-out
+  (A 37,500; B 2; C 25,000 / 27,500; D 7,500 / 9,375). FY 2024-25 books with 112A gains on both sides of 23 Jul 2024 plus any reduction
+  now show alternatives (deliberate). *Rejected:* weighting gain rows only (26,250 on case C). MB-F1 a null mark → no unrealised
+  figure ("—"), excluded from harvest / runway (*rejected:* the average-price fallback). MB-F5 harvest and advance-tax include
+  unlinked exited IPOs via `getTaxBase().ipoTaxRows` (*rejected:* rebuilding from `getIposComputed` — a double count through the
+  link → exit edit). A starting long-term loss row, or a net short-term loss with gains in both long-term buckets, blanks the
+  saving (`taxSaved` null). MB-F2 the s.194 running total is per `taxPersonKey` over all accounts, archived included (+ a
+  `dividend_tds_person` DQ line; *rejected:* `resolveTaxScope`, a view resolver); MB-F3 April FY; MB-F6 the First read add-back line names grandfathering; MB-F7
+  per-row rounding in `taxByFy`. **MA-F4 (session ruling 2026-12-10):** the signal shortfall ledger reads `trades.charges_total`
+  as stated — the column is NOT NULL DEFAULT 0, so an unrecorded charge reads ₹0 and is measured; the unreachable null-only "no
+  stored charges" exclusion and its count are deleted. *Rejected:* excluding a 0 on every row (miscounts genuine small trades);
+  FX-TAX box 2's ₹5,000-turnover threshold derived from the SEBI rate (a statutory rate in logic, against invariant 3). Oracle consumers harvest +
+  advance-tax added (advance-tax at rest 6,829.42 → 7,213.03 with the IPO rows).
+- **FX-PAIR:** `trustedTimes` refuses (never swaps) times on (a) an Angel One / Upstox short without the `times-by-side` note and (b) a
+  same-day row with entry minute > exit minute; the Angel/Upstox parser writes opening-side first-fill times + the note. **Zerodha
+  tradewise NOT changed** (the sheet's Entry / Exit are read as opening / closing legs) — a DEVIATION from D8, recorded below with its
+  contradiction. Cockpit `entrySessionKey` side-aware; `CLINIC_FIELDS` gains `broker` (re-keys clinic digests once, by design).
+- **FX-MKT:** `lib/risk/staged-risk.ts` — an unstopped tranche is NOT measured (a lower bound; K1 12,500 → 1,500); tracker risk at
+  stop = tranche sum; /risk gap rows use the tranche fill and a null mark when none is stored (MA-F3); NSE fetches use
+  `redirect: "manual"` (SCA-C18); enabling F&O marks runs the jobs once and the card shows the newest stored session.
+- **FX-UI-a/b/c:** UB-F1 limits side-aware (entryDateOf, realised loss today incl. partial exits, open short valued); MA-F2 ticket
+  fill = earliest entry leg; UB-F2 calculator keyed on account; UB-F5 ticket panel try/finally + 20-ticket window stated; UB-F3
+  review queue "Most informative first" default; CC-F2 packet errors caught; ProGate `bodyClassName` and 7 Pro pages under the header
+  band (C6). Costs scope labels + a table-overflow guard.
+- **FX-DATA:** restore clears `lastFoMarksDate` when the envelope carries `fo_contract_marks` (D6); orphan tickets set aside
+  (SA-F1); purge deletes orphaned CA packets (SA-F2); Trash relink requires side + same instrument (SA-F3); snapshot restore writes
+  an audit row + revalidates (SB2-F3); the uninstaller copies `snapshots\` too (+ MessageBox + guide); attachments confine uses
+  `path.sep` (SCA-C23); the backup page names the data folder.
+- **FX-COPY:** 0.69 % restated at every copy site (X-069, `lb14` it.each); trial copy = first trade (DA-F4/F12); client README +
+  PRIVACY header (DA-F2/F7/F11); Muhurat stated (DB-F4); DB-F15 dated; TA-F2 timeouts measured; TA-F3; TB-N1.
+  Session: `seams-v49-w1` hook 60 → 90 s (measured 4.5 s × 15).
+
+**Scoped re-check (45 REOPENS ids):** **34 FIXED, 4 PARTLY** (K2 positions-view residual; CC-F1 the Zerodha contradiction; UA-F1
+four pages; DB-F14 "N more"), **3 RECORDED-DEFERRAL** (DB-F2, DB-F4, DB-F15), **1 NOT FIXED** (K3), **1 REGRESSION** (UA-F3, the
+glued class at `components/ui/button.tsx:10`), **2 box-2** (MB-F5 oracle, MA-F4). After it: the session fixed UA-F3 (space
+restored + a token-boundary pin in `fx-ui-a.test.ts`) and K3 (`corporate-actions-apply` refuses an unreadable ex-date, `fyOf(…, 4,
+null)`; no dedicated test — LOW, recorded); FX-TAX boxes 2-3 finished MB-F5 and MA-F4.
+
+**The re-check's list, recorded (deferred / deviation / residual / owner):**
+1. DB-F2 pair-legs FIFO split DEFERRED (D4; deviation from W0-ADDENDUM:53); `it.fails` stays.
+2. CC-F1 Zerodha tradewise: deviation from D8. CONTRADICTION: `lib/domain/trade-ticket.ts:174-180` and `tests/trade-ticket.test.ts:110`
+   say the tradewise sheet stores the COVER time as a short's entryTime; FX-PAIR's reading (and `zerodha.ts:575-576`) say Entry is the
+   opening leg. No fixture holds a real tradewise short — needs one (owner). Related: `zerodha.ts:629` `buyDate = g.entryDate`.
+3. K3: fixed by the session after the re-check (see above); no dedicated test.
+4. DB-F4 Muhurat hours stated, not modelled (v5.0).
+5. DB-F15 `derivativeTradingEndsAt` not wired.
+6. UA-F1 / C6 deviation: `reports/capital`, `reports/costs` (HubTabs between header and body), `reports/itr`, `reports/tax`
+   (TaxPersonLine outside the gate) stay on the in-body band — a v5.0 subheader slot.
+7. DB-F14 the sidebar "N more" animation not built (v5.0).
+8. UB-F5 an ungraded ticket note cannot be saved (the route requires a grade) — owner decision.
+9. UB-F3 a stored review-sort choice keeps its old order.
+10. MA-F2 residual: matcher `autoEligible` / `provenPlannedFor` still use the parent's seq-first entry date.
+11. MA-F3 residual: under the EOD feed the desk uses the `price_history` close, /risk does not.
+12. K2 residual: `positions-view.ts` per-position heat clamp and give-back position stop.
+13. SA-F3 cost: manual cross-instrument / no-expiry ticket links are not restored by a Trash relink; the `ticketRefs` identity field
+    is open.
+14. Costs "By month" rows count closed trades by close month while the Total row counts all trades — labelled, not changed.
+15. FX-TAX moves: FY 2024-25 112A both sides of 23 Jul 2024 now fork; harvest and advance-tax now include unlinked exited IPOs.
+16. FX-COPY: timeouts measured (TA-F2); `seams-v49-w1:65` hook 60 → 90 s.
+17. The TEST-LOW recorded items (next block).
+18. D3's AIS-FY note: `app/api/ais/route.ts:46-52` buckets by `fyStartMonth` (the AIS-FY question as a whole; not fixed).
+19. OWNER: A-1 (a stored contract mark outranks a fresher mtm; marks are read with the switch off, `fo-marks.ts:41`), SB-F1
+    (never-importer pending trial), DA-F5 (the `v490-web` merge — landing `:492` still says "nothing you enter ever leaves it" on main).
+20. UA-F3 regression fixed + the pin now asserts the token boundary.
+21. 112A exemption by date (pre-existing, `capital-gains.ts:290`): the FY's exemption is the max of the 112A rows' exemptions, each by
+    its sell date — a June-only FY 2024-25 112A gain is priced with ₹1 L, but ₹1.25 L when a later 112A row exists. Whether the Act
+    gives ₹1.25 L for the whole of FY 2024-25 is a CA question (owner list).
+
+**RECORDED only (LOW, test-only — the audit's stopping rule; cheap ones were fixed in FX-COPY anyway):**
+- **TA-F1** `tests/lb14-statutory-claim.test.ts:32-36` — the header said a recorded `it.fails` was to flip; none existed. Fixed in
+  passing by FX-COPY (header rewritten).
+- **TA-F2** raised timeouts without a measured local time (AGENTS Testing rule): `tests/ca-packet.test.ts:96,236`,
+  `rulebook-today:71`, `seams-v49-w1:235`, `seams-v49-w2:338,368,396`, hooks in `assumptions:73`, `attachment-serve-safety:25`,
+  `manual-open-pro-gate:23`, `seams-v49-first:42`, `tax-summary-grandfather:41`, `trade-ticket-lifecycle:39`, `trade-tickets-db:28`,
+  `trial-start-db:28`, `dividend-tds-dq-feed:16`. FX-COPY measured them and wrote the times in comments.
+- **TA-F3** `e2e/z-onboarding.spec.ts:49` — the title said "walk all four steps", the body asserts three. Fixed by FX-COPY.
+- **TB-S5** `lib/live/heat.ts` `gapHeat` at-stop floor — dropping the floor survived a mutant (trailed stop above entry, small g95).
+  FX-MKT added the pin (stop 11,000, mark 12,000, gaps 0.01 → B contribution 0, A ≤ B).
+- **TB-N1** `tests/ca-packet.test.ts:226-228` — the comment said `taxByFy` carries no FMV (false since W2 box 3). Reworded by FX-COPY.
+- Why these were RECORDED rather than gated: each is LOW and test-only (the audit's stopping rule, 2026-10-05); the cheap ones
+  were done anyway, so the open ones are DB-F12 and the SA-F5 residual below.
+- **DB-F12** C9 copy + opens-on-today unpinned (`components/targets/target-active-client.tsx:57,106`) — NOT fixed: needs a render/e2e
+  pin with an IST-midnight clock; the client computes today with `todayIstIso()` (LB-04 UNPROVEN at unit level; the W0-W3 Playwright
+  runs passed through /targets/active).
+- **SA-F5 residual** `storeFoMarks` "second price wins" for a duplicated contract row — LOW TEST, not pinned (the job test pins the
+  coalesce upsert, `fo-bhavcopy-job.test.ts:134-149`).
+- Close-out DOCS items from the skeptic (DA-F3/DB-F5, DA-F6/DB-F7, DA-F15/DB-F6, DA-F8/DB-F9, DA-F9/DB-F8, DA-F10, DA-F13, DB-F3,
+  DB-F10, DB-F13): this entry, STATE §0, AGENTS.md, CHANGELOG and the README counts close DA-F3/F6/F8/F9/F10/F15 and DB-F5-F10;
+  DA-F13 owner docs were restated by FX-COPY; **DB-F3 (CR-03 remainder: per-expiry lots, FAOP/76657 stock-lot revisions, SENSEX
+  from BSE; `newBrdLotQty` stored, unread) is DEFERRED to v5.0**; DB-F13: the two STATE lines were corrected in this close-out
+  (§8 "B2 referral codes … never built" → BUILT, `scripts/license-issue.mjs --ref` / `license-list.mjs --by-ref`; the unsourced
+  "~₹8,300/yr" → Apple's 99 USD/yr from the SE-08 research); `docs/owner/CODE_SIGNING.md:101` (EV "Instant SmartScreen reputation")
+  is NOT touched — an owner doc outside this close-out's file set.
+- **IN-07 (sector-map retirement check):** `lib/data/sector-map.json` still holds about 6 fallback-only ISINs (INE070C01037,
+  INE105I01020, INE345B01019, INE431F01018, INE579B01039, INE670X01014) — a session count that mirrors `classificationEntries` in
+  `lib/analytics/instruments.ts` (a sheet ISIN whose universe row has no classification and no classified alias); the 2026-10-05
+  count was 3. Not "about zero", so the sheet stays bundled.
+
+**Open for the owner (the morning list, also STATE §0):** the version bump, tag and desktop build (his); TX-19 legal read of the CA
+packet (blocks shipping it); `v490-web` merge + publish (the live site still says 0.69 %); MTF inputs; Defender recording; off-machine +
+Mac installs; the uninstall test; screenshots; a Zerodha tradewise SHORT export (item 2); the 1.25 L exemption CA question (item 21);
+a day-level prior for untimed books (B-BEHAV: the owner book has no times, so after-loss / re-entry / kth are insufficient); streak
+cards vs B9; SB-F1 never-importer pending trial; the ungraded ticket note (item 8); the settle-aware STT engine rule (LB-14); TX-17
+tender export (not built); B7/F4 disclosure read-backs (`W2-REVIEWS/W2-B-REVISE.md`); First read behaviour "not computed" on a first
+visit (the Clinic computes only on its page); `monthlyByHead` stays net P&L (owner call).
+
+**prose pass: 13 files / 5 findings / 41 tool calls** (doc-auditor on Opus; all 5 fixed in the same commit: STATE §3 session-open row + a v4.9.0 row, STATE §3 skill list, client README CA-packet hold note, CODE_SIGNING.md EV row, this entry's credit line. Code-side, NOT a doc fix: `app/reports/itr/page.tsx:244-263` renders the CA packet card with no TX-19 gate — the hold is process-only; on the owner's morning list).
+
+**Credit:** `credit-ledger.mjs --project T--Thejesh-CLAUDE-CODE-VYUHA-TRADE-JOURNAL --session ac72f1f2-…` → **$371 at list price over 5,937 calls = main $80.82 + subagents $291 (78 %)**; vyuha-builder ×29 $208, vyuha-auditor ×13 $37.99, vyuha-design-reviewer ×9 $19.60, vyuha-seam-tester ×3 $10.49, skeptic ×2 $6.88, researcher ×3 $3.59, general-purpose ×2 $2.90, doc-auditor ×2 $1.09; 81 Fable advisor calls unpriced; peak context 892k main / 445k subagent.

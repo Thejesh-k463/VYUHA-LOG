@@ -7,9 +7,34 @@
   15:45, derivatives trade to 15:45. The F&O-stock mark waits to 15:46 IST, the desk reconnects its
   stream once at 15:46 IST, the live window ends at about 15:50 IST, and migration 0082 moves a Telegram
   digest still at the old 15:45 default to 15:50. Days before 2026-12-07 keep the old minutes.
-- **Tax figures corrected.** Long-term gains on gold, silver and international funds (s.112) no longer use
-  the ₹1.25 lakh equity exemption; a same-year F&O loss meets intraday profit first (s.70); where the law
-  leaves a set-off choice to the taxpayer, the tax total shows — with each alternative listed.
+- **Tax figures corrected — these change numbers you may already have given a CA.**
+  - Long-term gains on gold, silver and international funds (s.112) no longer use the ₹1.25 lakh equity
+    exemption; the exemption now comes from s.112A rows only, after set-off, and each head keeps its own rate.
+  - A gold, silver or international unit's long-term gain under **s.197 is taxed at 12.5 %**, with no exemption
+    (the rate was blank).
+  - A same-year F&O loss meets intraday (speculative) profit first (s.70), and only a business net loss then
+    reaches capital gains (s.71). Where the law leaves a set-off choice to the taxpayer, the tax total shows —
+    with each alternative listed.
+  - **Tax rows use FIFO cost:** a partly-sold staged position's tax figures take each sold tranche's own cost
+    and date, so the holding period and the gain follow the lots actually sold. P&L, capital and every other
+    screen keep the weighted average.
+  - **FY 2024-25's two rates:** when one year's gains sit on both sides of 23 July 2024 (15 % / 20 % short-term,
+    10 % / 12.5 % long-term) and a loss, a brought-forward loss or the exemption reduces them, how that
+    reduction splits between the two rates is the taxpayer's choice in the return — the total shows — and both
+    alternatives are listed. A single rate, or no reduction, is computed as before. (Before, loss rows were
+    counted into the rate weighting and the total could be wrong.)
+  - **Pre-2018 grandfathering on the FY summary:** the tax report's FY summary, the First read, the ITR pack and
+    Schedule 112A now apply the 31 January 2018 fair market value as the set-off engine always did (the summary
+    used plain cost and over-stated such a gain). The First read's add-back line names grandfathering.
+  - **IPO STT is added back** (s.48) in the tax base; harvest and advance-tax now include an exited IPO that is
+    not linked to a trade.
+  - **Dividend TDS (s.194) threshold:** ₹5,000 up to FY 2024-25, **₹10,000 from FY 2025-26**, per company per
+    year, counted across every account of one taxpayer; the year always starts in April. TDS rows already
+    stored are never rewritten — Data Quality flags any that the new rule would have posted differently.
+  - **Harvest no longer invents a loss for an unmarked lot:** with no mark and no closing price the lot's
+    unrealised figure is "—" and it is left out of the candidates, the tax saved and the runway. When the
+    starting position is itself a set-off choice, "tax saved" is "—".
+  - Dividend summaries use an April-to-March year; the FY summary rounds per row, like the ITR pack.
 - **Security.** A request whose Host is not this machine's own name is refused on every path (DNS
   rebinding); CSV text cells starting `=`, `+`, `-` or `@` are neutralised; an attachment outside the four
   upload image types downloads instead of opening inline; in the uninstaller, ticking "Delete the application data" still
@@ -36,6 +61,56 @@
   sessions shall be compulsorily logged out every day".
 - **The OneTradeJournal comparison row** is refreshed from its own page: ₹3,999/yr (or ₹499/mo), manual
   entry with no broker sync or CSV import.
+- **The charges claim is restated to what we measured.** On a real 92-row Dhan report the exchange transaction
+  charge and SEBI fee match the broker within ₹0.02, but our STT and stamp duty come out 21.9 % and 15.4 %
+  higher than Dhan's (+18.9 % on statutory charges overall), because the two classify some same-day trades
+  differently. The error overstates your costs, never flatters them. The old "within 0.69 %" is gone from the
+  app, the pricing table and the README.
+- **The trial starts at your first trade**, imported or entered by hand — not at install. Until then the app
+  runs as full Pro. A v4.8.0 journal keeps the trial date it already has.
+- **First read and Getting started.** After your first import the dashboard shows a First read of the year (the
+  same figures as the tax report), once; then a "Getting started · N of 6" pill lists the next steps (a planned
+  stop, a first review). The welcome wizard now blocks only on the very first launch.
+- **Desktop start-up.** The app waits for the server to answer over HTTP with this launch's own token before it
+  opens the window; if it fails, a page states the reason and the log path and offers Retry. Launching the app a
+  second time focuses the open window.
+- **Trade Ticket (free).** Write a plan in the calculator before you trade — entry, stop, target, size — and the
+  app matches it to the fill. "Planned before the fill" is shown only for a ticket saved before the first entry
+  fill; a same-day trade with no times reads "timing unproven".
+- **F&O closing prices and ban history (opt-in, off by default).** With your permission the app reads one NSE
+  F&O bhavcopy per evening for the underlyings you have traded, keeps the newest 60 sessions, and records the
+  F&O ban list as a dated history; a missing day is "unknown", never "no ban". Turning it on runs it once.
+- **CA packet (Pro).** An 8-sheet workbook for your CA with digests and a "changed since" line,
+  plus an ITR-3 Schedule 112A prefill for FY 2025-26 only. (Held until the owner's legal read of its wording,
+  TX-19; this line is removed if the packet does not ship.)
+- **Evidence beside the numbers (Pro).** Win rate and expectancy carry day-clustered 95 % intervals on the
+  dashboard and in Lenses (no interval below 10 trading days); the Sharpe card shows PSR and the minimum track
+  record; the Review Desk ranks the queue "Most informative first" with its reasons.
+- **Heat as a triple (Pro):** at stops / if they gap / stopless, on the Live Desk and /risk. A staged ladder's
+  unstopped tranche is no longer valued at its whole mark; the figure becomes a lower bound ("at least").
+- **Today's rulebook (free)** on /sessions and /live — your own rules for the day, no streaks. Daily limits now
+  read shorts correctly: a trade counts on its entry day, a loss on its exit day (including a partial exit), and an
+  open short is valued.
+- **Behaviour checks re-based.** They read the opening leg and the side of each trade; trades without entry and
+  exit times are refused and counted rather than guessed, and the times of an Angel One / Upstox short imported
+  before this release are not used (they were stored buy-first). The Edge Clinic engine is c5.0: intervals count trading days, and a finding
+  needs at least 10 sessions to be "established".
+- **Rolling verified snapshots:** 7 daily, 12 monthly and 3 pre-restore copies, each integrity-checked; Take now
+  and Restore on /backup. In the uninstaller, ticking "Delete the application data" still erases the data folder
+  only after the copy to `Documents\Vyuha-backup-<date>`, which now carries the `snapshots` folder too.
+- **Restore and Trash, tighter:** a restore that brings F&O closing prices re-reads them on the next run; tickets
+  whose account is gone are set aside, not deleted; deleting an account's last trace also removes its CA
+  packets; a Trash restore re-links a ticket only to a trade on the same side and instrument.
+- **Design.** Reduce motion; a drawdown band; Ctrl+Shift+K opens search; a trial banner; most Pro pages show
+  their band under the page header.
+- **Data refreshed:** NSE index map as of 2026-12-09 (1,408 symbols), ISIN map 2026-12-09, stock universe
+  2026-12-09 (99.4 % of equities classified), NSE ETF list (368 ETFs, NSE's file of 2026-12-07).
+- **Upgrade:** seven database upgrades, 0082–0088, each adding a table or a setting or changing one setting; a
+  full copy of the database is written first; no money figure already stored on a trade moves.
+- **Not in this release, said plainly:** a pair-legs sale that straddles the 12-month line still takes one tax
+  head dated from its oldest lot (a re-import would double-count; deferred); Muhurat 2026's hours are stated,
+  not modelled as a session; per-expiry lot sizes are not read; the 2027 NSE holiday list is not issued yet, so
+  the calendar and alerts stop after 31 December 2026.
 
 ## v4.8.0 — 2026-11-19
 
