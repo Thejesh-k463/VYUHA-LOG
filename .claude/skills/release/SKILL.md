@@ -197,9 +197,14 @@ Both live in `docs/owner/CODE_SIGNING.md`:
 
 1. AFTER the owner publishes: `npm run winget:manifest -- --sha <the exe's digest from gh release view <tag> --json assets>`
    — never the client-ZIP hash (LEDGER L-53); the OWNER submits the manifest.
-2. The OWNER submits the installer to Microsoft (WDSI); the session hands over the form below.
+2. WDSI ONLY WHEN DEFENDER FLAGS A VYUHA FILE — owner, 2026-12-10: "Only when flagged" (it
+   SUPERSEDES the 2026-09-02 every-release instruction below; v4.9.0's pre-emptive submission came
+   back "no positive detection … closed with no further action" and earns no SmartScreen trust).
+   When a flag is reported, the OWNER submits; the session hands over the form below. If his
+   `wingetcreate submit` says the fork "could not be synced", fast-forward it first:
+   `gh repo sync Thejesh-k463/winget-pkgs --branch master` (check `ahead_by` is 0 before).
 
-**Standing owner instruction (2026-09-02): hand the owner the WDSI form details
+**(Superseded 2026-12-10 as to "every release") Standing owner instruction (2026-09-02): hand the owner the WDSI form details
 UNPROMPTED at this step, every release** — file name, the CLIENT ZIP installer's
 SHA-256 for a pre-emptive submission — if Defender flagged a GitHub download, that file's digest instead (LEDGER L-53) — category ("Incorrectly detected as
 malware/malicious" pre-emptive, detection name "N/A - no detection" unless
