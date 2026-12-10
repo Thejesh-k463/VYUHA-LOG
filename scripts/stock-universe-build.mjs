@@ -250,7 +250,9 @@ export function reconcile({ snap, nse, bse, amfi, ics, prev, capturedAt, provena
           return null;
         }
         dq.capFallback[via]++;
-        if (cand.isin !== isin) aliases[cand.isin] = isin;
+        // v4.9.0 data refresh: an ISIN still LIVE in the listing snapshot (BSE kept the pre-split ISIN while NSE moved)
+        // is never an alias — aliasing it would hide a live listing (tests/stock-universe.test.ts R3 §5).
+        if (cand.isin !== isin && !snap.byIsin[cand.isin]) aliases[cand.isin] = isin;
         return cand;
       };
       if (!hit && symbol) hit = fallback("nse", amfi.byNse.get(symbol));
