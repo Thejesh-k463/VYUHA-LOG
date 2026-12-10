@@ -8,6 +8,7 @@ your trades is uploaded by the desktop app unless you switch on a feature that s
 
 - **Platform:** Windows 10 / 11 (64-bit), or macOS 11 (Big Sur) or later on a Mac with Apple silicon or an
   Intel processor — **one licence, the same price** on either. Each has its own client package (below).
+  **v4.9.0 has no Intel Mac package:** an Intel Mac stays on v4.8.0 until a later release.
 - **Disk:** ~200 MB
 - **Internet:** not needed to use Vyuha Desktop. At launch it makes one download-only check to GitHub (is there a newer signed release, and is this licence still valid) which sends nothing about you and skips silently when offline; everything else is optional — the opt-in bhavcopy download and any broker API pull you start yourself.
 
@@ -21,7 +22,7 @@ your trades is uploaded by the desktop app unless you switch on a feature that s
 |---|---|---|
 | Windows PC (Windows 10 or 11, 64-bit) | `Vyuha_x.x.x_Windows-x64_Client_Package.zip` | `Vyuha_x.x.x_Windows-x64-Setup.exe` |
 | Mac with Apple silicon | `Vyuha_x.x.x_macOS-Apple-Silicon_Client_Package.zip` | `Vyuha_x.x.x_macOS-Apple-Silicon.dmg` |
-| Mac with an Intel processor | `Vyuha_x.x.x_macOS-Intel_Client_Package.zip` | `Vyuha_x.x.x_macOS-Intel.dmg` |
+| Mac with an Intel processor | `Vyuha_x.x.x_macOS-Intel_Client_Package.zip` (none for v4.9.0 — stay on v4.8.0) | `Vyuha_x.x.x_macOS-Intel.dmg` |
 
 On a Mac, open the Apple menu → **About This Mac**: "Chip: Apple M…" (M1, M2, M3, M4 …) means
 Apple-Silicon; "Processor: … Intel …" means Intel.
