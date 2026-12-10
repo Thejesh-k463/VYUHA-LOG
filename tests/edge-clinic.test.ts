@@ -635,11 +635,19 @@ describe("PSR / MinTRL / decay / sizing per cell", () => {
   });
 
   it("a long cell stores at most 120 trace points — the first window and the LAST trade kept — and no band", () => {
-    const rs = exact(2000, 0.3, 77);
+    // 170 trades, not 2,000: 141 rolling windows still exceed the 120-point cap, so the Clinic's decay card
+    // must down-sample (21 windows skipped, the last one kept), while the whole Clinic — linear in n, about
+    // 1.5 ms a trade here — stays near the 300 ms budget. 2,000 trades took 1,521 ms alone locally (3,418 ms
+    // beside backup-roundtrip) and timed out at 5 s on the macOS Intel release runner (v4.9.0, DECISIONS
+    // 2026-12-10 session 45). Long-series down-sampling itself (5,000 values, many n) is pinned purely in
+    // tests/edge-clinic-stats.test.ts; this case proves the Clinic wires that cap into `decay.trace`.
+    const n = 170;
+    const rs = exact(n, 0.3, 77);
+    expect(rs.length - 30 + 1).toBeGreaterThan(120); // precondition: the cell really is "long"
     const d = edgeClinic(fromR(rs, {}, 0), { today: TODAY }).cells[0].decay!;
     expect(d.trace).toHaveLength(120);
     expect(d.trace[0]).toEqual([30, mean(rs.slice(0, 30))]);
-    expect(d.trace[119]).toEqual([2000, mean(rs.slice(1970))]);
+    expect(d.trace[119]).toEqual([n, mean(rs.slice(n - 30))]);
     for (const [t, m] of d.trace) expect(m).toBe(mean(rs.slice(t - 30, t)));
     expect(JSON.stringify(d)).not.toMatch(/"band"|"lo"|"hi"/);
   });

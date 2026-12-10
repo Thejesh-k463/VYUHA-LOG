@@ -1,0 +1,43 @@
+name: Intel gate
+
+# Runs release.yml's test gate (typecheck + unit tests) on the macOS Intel runner, on demand,
+# WITHOUT a tag, a build or any signing. Why: the v4.9.0 Release run's macOS Intel job timed out
+# twice in that gate (docs/DECISIONS.md 2026-12-10, session 45), and release.yml only runs on a
+# tag push — so a fix could not be proven on that runner before the next tag. Dispatch this from
+# the Actions tab after any change aimed at that runner's timing.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  intel-gate:
+    name: macOS (Intel) test gate
+    # The same label as release.yml's Intel matrix row — check it against the current
+    # runner-images list before changing it (a retired label queues forever).
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      # PINNED to the same exact patch as release.yml — see the note there.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.17.0
+          cache: npm
+
+      # The same retried install as release.yml.
+      - name: Install dependencies
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if npm ci; then exit 0; fi
+            echo "::warning::npm ci failed (attempt $attempt of 3) — retrying"
+            rm -rf node_modules || true
+            sleep 15
+          done
+          echo "::error::npm ci failed three times — this is not a transient download"
+          exit 1
+
+      - name: Typecheck + unit tests (release gate)
+        run: |
+          npm run typecheck
+          npm test

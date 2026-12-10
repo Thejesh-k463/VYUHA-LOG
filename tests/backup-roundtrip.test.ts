@@ -1,8 +1,19 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { createCipheriv, randomBytes, scryptSync } from "node:crypto";
 import { openTempDb, tradeRow, type TempDb } from "./helpers/temp-db";
+
+// Raised timeouts, measured LOCALLY on 2026-12-10 (AGENTS.md "Testing"): almost every case here does a
+// real restore, and each restore re-runs the data fixes on the restored rows, about 1.5 s apiece whatever
+// the envelope holds. So no smaller book brings a case under the 300 ms budget. Cases run 1.3–3.4 s each
+// (the encrypted round trip took 3,395 ms; "reports 33 of 34", which does two restores, took 3,139 /
+// 3,265 ms alone and 2,916 ms beside edge-clinic). The beforeAll (migrated + seeded temp DB) took
+// 3,515 / 3,647 ms. On the macOS Intel release runner (v4.9.0, DECISIONS 2026-12-10 session 45),
+// "33 of 34" timed out at vitest's default 5 s, so that runner is > 1.5x slower here, and AGENTS.md
+// measures the Windows runner at > 15x on SQLite-file work. 30 s per case is ~9x the slowest local
+// case; 60 s for hooks is ~16x the local beforeAll.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 
 /**
  * A1 — the backup is the ONLY copy of a user's trading life. tests/backup-format
@@ -685,6 +696,8 @@ describe("the restore message counts the tables the ENVELOPE carried", () => {
     expect(res.ok).toBe(true);
     expect(res.message).toContain(`across ${fmt.BACKUP_TABLES.length - 1} tables`);
     expect(res.message).not.toContain(`across ${fmt.BACKUP_TABLES.length} tables`);
+    // Two real restores (the full envelope is the positive control, the partial one the property):
+    // the file-level timeout at the top carries this case's measurements.
   });
 });
 

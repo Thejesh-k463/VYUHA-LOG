@@ -1,0 +1,176 @@
+/**
+ * v5.0 W0 (lane A-SCAN) — every server ENTRY POINT, classed for the multi-tenant web edition.
+ *
+ * An entry point is an `app/**\/route.ts` handler, an `app/**\/page.tsx` page, or a server-action
+ * file (first statement "use server", under app/ or lib/). `tests/tenant-route-registry.test.ts`
+ * globs them and fails on an unregistered or a stale entry, so a new route cannot ship without
+ * someone deciding whose data it touches.
+ *
+ *   tenant        reads or writes a user's book — must resolve the tenant before touching storage
+ *   public        holds no user data (a static help page, a redirect)
+ *   desktop-only  exists for the desktop shell only; never served on the web edition
+ *
+ * Classified 2026-12-10 at HEAD 459e3d9 by a per-file read of its imports (`@/lib/db`,
+ * `@/lib/queries/*`, the lib writers) plus a read of every file that imports none. WHEN UNSURE
+ * THE CLASS IS `tenant` — a false `tenant` costs a tenant lookup; a false `public` leaks a book.
+ * Entries defaulted that way carry a `// default tenant:` comment.
+ */
+
+export type RouteClass = "tenant" | "public" | "desktop-only";
+
+/** Everything not listed under PUBLIC or DESKTOP_ONLY. */
+const TENANT: string[] = [
+  "app/active/page.tsx",
+  "app/aliases/page.tsx",
+  "app/api/accounts/route.ts",
+  "app/api/ais/route.ts",
+  "app/api/aliases/route.ts",
+  "app/api/appearance/wallpaper/route.ts",
+  "app/api/atlas/backfill/route.ts",
+  "app/api/atlas/import-files/route.ts",
+  "app/api/atlas/route.ts",
+  "app/api/atlas/view/route.ts",
+  "app/api/backup/route.ts",
+  "app/api/benchmark/route.ts",
+  "app/api/bf-losses/route.ts",
+  "app/api/ca-packet/route.ts",
+  "app/api/capital/route.ts",
+  "app/api/challans/route.ts",
+  "app/api/charges/preview/route.ts",
+  "app/api/corporate-actions/route.ts",
+  "app/api/dashboard/export/route.ts",
+  "app/api/data-quality/close-stale/route.ts",
+  "app/api/data-quality/unjoin-stale/route.ts",
+  "app/api/dismissals/route.ts",
+  "app/api/edge-clinic/cell/route.ts",
+  "app/api/edge-clinic/compute/route.ts",
+  "app/api/edge-clinic/experiments/route.ts",
+  "app/api/goals/route.ts",
+  "app/api/import/broker/auto-pull/route.ts",
+  "app/api/import/broker/route.ts",
+  "app/api/import/ledger/route.ts",
+  "app/api/import/remove-broker/route.ts",
+  "app/api/import/route.ts",
+  "app/api/instruments/route.ts",
+  "app/api/ipos/route.ts",
+  "app/api/ledger/route.ts",
+  "app/api/lenses/members/route.ts",
+  "app/api/license/route.ts", // the entitlement is per user on the web edition
+  "app/api/live/feed/route.ts",
+  // default tenant: the OpenAlgo stream; web Live Desk is EOD marks until a broker meets Q61 (§7 C1) —
+  // it may become desktop-only, but it reads the user's broker settings, so tenant until ruled.
+  "app/api/live/stream/route.ts",
+  "app/api/margin/route.ts",
+  "app/api/mtf-margin/route.ts",
+  "app/api/mtm/auto/route.ts",
+  "app/api/mtm/bhavcopy/route.ts", // writes marks into the user's trades (lib/import/mtm-bhavcopy)
+  "app/api/onboarding/route.ts",
+  "app/api/options-journal/route.ts",
+  "app/api/playbooks/route.ts",
+  "app/api/positions/close/route.ts",
+  "app/api/positions/risk/route.ts",
+  "app/api/positions/trail/route.ts",
+  "app/api/restrictions/route.ts",
+  "app/api/review/route.ts",
+  "app/api/risk/limits/route.ts",
+  "app/api/risk/live-desk/route.ts",
+  "app/api/risk/spot/dismiss/route.ts",
+  "app/api/risk/spot/route.ts",
+  "app/api/rule-packs/route.ts",
+  "app/api/search/route.ts",
+  "app/api/sessions/route.ts",
+  "app/api/sessions/watchlist/route.ts", // default tenant: parses an upload via lib/import/watchlist; no direct @/lib/db import
+  "app/api/settings-baseline/route.ts",
+  "app/api/settings/appearance/route.ts",
+  "app/api/settings/nse-data/route.ts",
+  "app/api/settings/route.ts",
+  "app/api/sizing/journal-kelly/route.ts",
+  "app/api/snapshots/route.ts",
+  "app/api/strategies/shelf/route.ts",
+  "app/api/tax-itr/route.ts",
+  "app/api/telegram/alerts/route.ts",
+  "app/api/telegram/digest/route.ts",
+  "app/api/telegram/route.ts",
+  "app/api/tickets/route.ts",
+  "app/api/trades/attachments/route.ts",
+  "app/api/trades/fmv/route.ts",
+  "app/api/trades/journal/route.ts",
+  "app/api/trades/legs/route.ts",
+  "app/api/trades/page/route.ts",
+  "app/api/trades/un-close/route.ts",
+  "app/api/trash/route.ts",  "app/arjuns-eye/page.tsx",
+  "app/atlas/page.tsx",
+  "app/audit/page.tsx",
+  "app/backup/page.tsx",
+  "app/calculator/page.tsx",
+  "app/cash/page.tsx",
+  "app/corporate-actions/page.tsx",
+  "app/data-quality/page.tsx",
+  "app/equity/page.tsx",
+  "app/import/page.tsx",
+  "app/instruments/page.tsx",
+  "app/ipos/page.tsx",
+  "app/lenses/page.tsx",
+  "app/live/page.tsx",
+  "app/options-journal/page.tsx",
+  "app/page.tsx",
+  "app/playbooks/page.tsx",
+  "app/pricing/page.tsx", // reads getEntitlement (per user on web)
+  "app/reports/advance-tax/page.tsx",
+  "app/reports/ais/page.tsx", // default tenant: no lib import, but ProGate reads the entitlement and the client fetches the book
+  "app/reports/capital/page.tsx",
+  "app/reports/costs/page.tsx",
+  "app/reports/edge-clinic/page.tsx",
+  "app/reports/harvest/page.tsx",
+  "app/reports/itr/page.tsx",
+  "app/reports/monthly/page.tsx",
+  "app/reports/performance/page.tsx",
+  "app/reports/reconcile/page.tsx",
+  "app/reports/tax/page.tsx",
+  "app/review/page.tsx",
+  "app/risk/page.tsx",
+  "app/rule-packs/page.tsx",
+  "app/sessions/page.tsx",
+  "app/settings/page.tsx",
+  "app/sizing-lab/page.tsx",
+  "app/strategies/page.tsx",
+  "app/surveillance/page.tsx",
+  "app/targets/active/page.tsx",
+  "app/targets/equity/page.tsx",
+  "app/trades/page.tsx",
+  "app/trades/report/page.tsx",
+  // Server actions (§7 MISSING 5) — all three write the book.
+  "app/data-quality/actions.ts",
+  "app/equity/actions.ts",
+  "app/trades/actions.ts",
+];
+
+/** No user data, with the reason. */
+const PUBLIC: Record<string, string> = {
+  "app/help/page.tsx": "static help content (lib/domain/help-content, options-help)",
+  "app/import-help/page.tsx": "static import help cards (lib/domain/import-help-content)",
+  "app/reports/broker-compare/page.tsx": "legacy redirect only (legacyRedirect, lib/domain/hubs)",
+  "app/reports/charges/page.tsx": "legacy redirect only (legacyRedirect, lib/domain/hubs)",
+  "app/reports/discipline/page.tsx": "legacy redirect only (legacyRedirect, lib/domain/hubs)",
+  "app/reports/edge/page.tsx": "legacy redirect only (legacyRedirect, lib/domain/hubs)",
+  "app/reports/expiry/page.tsx": "legacy redirect only (legacyRedirect, lib/domain/hubs)",
+  "app/reports/rom/page.tsx": "legacy redirect only (legacyRedirect, lib/domain/hubs)",
+  "app/reports/scaling/page.tsx": "legacy redirect only (legacyRedirect, lib/domain/hubs)",
+};
+
+/** Desktop shell only, with the reason. */
+const DESKTOP_ONLY: Record<string, string> = {
+  "app/api/health/route.ts": "the desktop sidecar's boot handshake (version + VYUHA_BOOT_TOKEN); no user data",
+};
+
+export const TENANT_ROUTE_REGISTRY: Record<string, RouteClass> = {
+  ...Object.fromEntries(TENANT.map((f) => [f, "tenant" as const])),
+  ...Object.fromEntries(Object.keys(PUBLIC).map((f) => [f, "public" as const])),
+  ...Object.fromEntries(Object.keys(DESKTOP_ONLY).map((f) => [f, "desktop-only" as const])),
+};
+
+/** Raw lists, so the test can prove no path sits in two classes (a spread would hide it). */
+export const ROUTE_CLASS_LISTS = { tenant: TENANT, public: Object.keys(PUBLIC), "desktop-only": Object.keys(DESKTOP_ONLY) };
+
+/** The counts at HEAD 459e3d9 (plan §2 + §7 MISSING 5). */
+export const EXPECTED_COUNTS = { routes: 76, pages: 52, actions: 3 } as const;
