@@ -134,8 +134,9 @@ describe("share card integrity", () => {
   // landing page every other outward surface uses, never the source repo, and
   // carries no per-user referral code (codes are per creator, in the ledger).
   it("footer funnel line names the buyer landing page, not the source repo", () => {
-    expect(SHARE_FUNNEL_LINE).toBe("Vyuha · desktop or web · thejesh-k463.github.io/VYUHA-LOG");
-    expect(SHARE_FUNNEL_LINE).not.toMatch(/github\.com\//i);
+    // The store page since 2026-12-10: the github.io Pages site was unpublished and answers nothing.
+    expect(SHARE_FUNNEL_LINE).toBe("Vyuha · desktop or web · vyuhalens.com/products/vyuha");
+    expect(SHARE_FUNNEL_LINE).not.toMatch(/github\.(com|io)/i);
     expect(SHARE_FUNNEL_LINE).not.toMatch(/https?:\/\/|\/$/);
     expect(SHARE_FUNNEL_LINE).not.toMatch(/macos/i);
     // …and it is the line actually drawn, not a dead constant beside a literal.

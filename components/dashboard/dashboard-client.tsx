@@ -364,7 +364,6 @@ export function DashboardClient({
               { label: "Best R", value: rStats.best == null ? "—" : `${rStats.best.toFixed(2)}R`, tone: "profit" },
               { label: "Worst R", value: rStats.worst == null ? "—" : `${rStats.worst.toFixed(2)}R`, tone: "loss" },
               { label: "Max drawdown", value: inr(k.maxDrawdown, { decimals: 0 }), tone: "loss" },
-              { label: "Streaks", value: `${k.maxWinStreak}W best · ${k.maxLossStreak}L worst` },
             ],
             note: "Positive avg R means your winners are bigger than the risk you took to get them.",
           }}
@@ -474,9 +473,9 @@ export function DashboardClient({
       </Section>
 
       <Section id="dash-streaks">
-      {/* Streaks + charge leak */}
-      <section className="grid gap-4 sm:grid-cols-3">
-        <KpiCard label="Current streak" value={k.currentStreak === 0 ? "—" : `${Math.abs(k.currentStreak)} ${k.currentStreak > 0 ? "wins" : "losses"}`} valueClassName={k.currentStreak > 0 ? "text-profit" : k.currentStreak < 0 ? "text-loss" : ""} sub={`Best ${k.maxWinStreak}W · Worst ${k.maxLossStreak}L`} />
+      {/* Win/loss size + charge leak. The section id keeps its old name: saved
+          section orders store it. No streak figures — owner ruling B9. */}
+      <section className="grid gap-4 sm:grid-cols-2">
         <KpiCard label="Avg win / loss" value={`${inrCompact(k.avgWin)} / ${inrCompact(k.avgLoss)}`} sub="per closed trade" />
         {/* v4.9.0 W0 LB-06: no % of a gross loss — the line states both rupee figures. */}
         <KpiCard

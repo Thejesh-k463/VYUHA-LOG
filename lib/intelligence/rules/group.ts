@@ -230,7 +230,7 @@ export const GROUP_RULES: InsightRule<GroupRuleInput>[] = [
         headline: dated
           ? `${label} holds a run of ${run.len} consecutive losses, ${fmtDate(run.first.sellDate)} to ${fmtDate(run.last.sellDate)}.`
           : `${label} holds a run of ${run.len} consecutive losses (exit dates not recorded across the run).`,
-        detail: "A breakeven exit neither breaks nor extends the run — the same reading the streak KPI uses.",
+        detail: "A breakeven exit neither breaks nor extends the run.",
         evidence: [
           { label: "run length", value: String(run.len), tone: "warn" },
           { label: "run net P&L", value: inr(run.net, { decimals: 0 }), tone: "warn" },

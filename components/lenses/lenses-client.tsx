@@ -600,16 +600,13 @@ function GroupDetail({
             sub={`${edge.wins}W / ${edge.losses}L`}
             evidence={edge.evidence?.winRate}
             detail={{
-              title: "Win rate — wins, losses and streaks",
+              title: "Win rate — wins and losses",
               summary:
                 "Out of every hundred closed trades, how many ended green — it says nothing about size. If your average loss is 3× your average win, 75% wins only breaks you even.",
               rows: [
                 { label: "Wins", value: String(edge.wins), tone: "profit" },
                 { label: "Losses", value: String(edge.losses), tone: "loss" },
                 { label: "Win rate", value: pct(edge.winRate * 100, 0) },
-                { label: "Best win streak", value: `${edge.maxWinStreak} in a row`, tone: "profit" },
-                { label: "Worst loss streak", value: `${edge.maxLossStreak} in a row`, tone: "loss" },
-                { label: "Streak at last exit", value: streakText(edge.currentStreak) },
               ],
               note:
                 totals.unpricedCount > 0
@@ -693,13 +690,6 @@ function GroupDetail({
 }
 
 // ── The popup pieces ────────────────────────────────────────────────────────
-
-/** "+4 wins" / "−2 losses" / "—" at the group's latest exit. */
-function streakText(cur: number): string {
-  if (cur > 0) return `${cur} win${cur === 1 ? "" : "s"}`;
-  if (cur < 0) return `${-cur} loss${cur === -1 ? "" : "es"}`;
-  return "—";
-}
 
 /** The Charges popup rows — zero heads are dropped, the total and the
  *  breakeven line always stay. Server-aggregated numbers, formatted here. */

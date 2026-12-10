@@ -3,7 +3,7 @@
 import * as React from "react";
 import { inr } from "@/lib/format";
 import { Tip } from "@/components/ui/tooltip";
-import { Flame, Snowflake, Trophy, TrendingDown } from "lucide-react";
+import { Trophy, TrendingDown } from "lucide-react";
 import { streakReport } from "@/lib/analytics/daily-streaks";
 
 const WD = ["S", "M", "T", "W", "T", "F", "S"];
@@ -43,23 +43,10 @@ export function CalendarHeatmap({
 
   return (
     <div className="space-y-3">
-      {/* ── Streaks & records ─────────────────────────────────────────────
-          Consecutive TRADED days, not calendar days — a weekend or a day off
-          neither extends nor breaks a run (lib/analytics/daily-streaks). */}
+      {/* ── Records ───────────────────────────────────────────────────────
+          Best / worst day and the day counts. No run counters: owner ruling B9
+          ("no streaks"), applied 2026-12-10. */}
       <div className="flex flex-wrap gap-2 text-[0.6875rem]">
-        {streaks.currentGreen > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-profit/10 px-2 py-0.5 text-profit">
-            <Flame className="size-3" /> {streaks.currentGreen} green day{streaks.currentGreen === 1 ? "" : "s"} running
-          </span>
-        )}
-        {streaks.currentRed > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-loss/10 px-2 py-0.5 text-loss">
-            <Snowflake className="size-3" /> {streaks.currentRed} red day{streaks.currentRed === 1 ? "" : "s"} running
-          </span>
-        )}
-        <span className="inline-flex items-center gap-1 rounded-full bg-card-hover px-2 py-0.5 text-muted-foreground">
-          best run <b className="text-foreground">{streaks.bestGreen}</b> · worst <b className="text-foreground">{streaks.worstRed}</b>
-        </span>
         {streaks.best && streaks.best.net > 0 && (
           <Tip label={`Best day — ${streaks.best.date}`}>
             <button

@@ -29,6 +29,9 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 // The route's Pro gate (the /api/tax-itr predicate). Default: a licensed copy.
 const ent = vi.hoisted(() => ({ value: { pro: true, state: "licensed", enforcement: "block" } as { pro: boolean; state: string; enforcement: string } }));
 vi.mock("@/lib/queries/license", () => ({ getEntitlement: () => ent.value }));
+// The packet ships held (lib/domain/ca-packet-gate.ts, TX-19); these route cases test it switched ON.
+// The held behaviour is pinned in tests/ca-packet-gate.test.ts.
+vi.mock("@/lib/domain/ca-packet-gate", () => ({ CA_PACKET_ENABLED: true, CA_PACKET_HELD_MESSAGE: "held" }));
 
 const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
 

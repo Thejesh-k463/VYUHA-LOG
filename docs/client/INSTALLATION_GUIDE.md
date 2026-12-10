@@ -185,6 +185,19 @@ over your existing install; on a Mac, open the new DMG and drag Vyuha into Appli
 old copy. Your local data is preserved (and a backup is taken automatically before any
 database migration).
 
+**Upgrading from v4.8.x to v4.9.0.** On Windows the installer runs the v4.8.0 uninstaller once, as
+before: if its "Delete the application data" checkbox appears, ticking it still erases the whole data
+folder, but only after your journal database and licence key are copied to
+`Documents\Vyuha-backup-<date>`, and Cancel leaves everything as it is. On a Mac, drag the new copy into Applications. **Seven database upgrades (0082–0088)** are
+applied on first launch, behind the same automatic `backups\pre-migrate-<timestamp>.sqlite` copy; no
+money figure already stored on a trade moves, but several **tax** figures are recomputed under the
+corrected rules (see "New in v4.9.0" in the README). **If you use the OpenAlgo connection**, its
+disclosure is shown once more after the update because the closing hours it describes changed; read it
+and agree again to keep the connection on. Since v4.9.0 the uninstaller's copy to
+`Documents\Vyuha-backup-<date>` also carries `vault.key` and the `snapshots` folder: to restore, copy both `vyuha.sqlite` and
+`vault.key` back into the data folder, as the same Windows user on the same PC. **Take your own backup first,
+as always.**
+
 **Upgrading from v4.7.x to v4.8.0 on Windows — nothing is asked of you, during the install or after
 it.** The v4.8.0 installer runs the v4.7.0 uninstaller once before it installs, and that one is
 the *guarded* uninstaller: if its "Delete the application data" checkbox appears, ticking it still
@@ -297,7 +310,7 @@ removed. Leave the box unticked to keep the data where it is.
 ## 10. Support
 
 Reply to your purchase email, or reach the support handle listed on the product page. Include your
-Vyuha version (the installer filename carries it in full — `Vyuha_4.8.0_Windows-x64-Setup.exe` or `Vyuha_4.8.0_macOS-Apple-Silicon.dmg` — and Windows **Settings → Apps → Installed apps** lists it; the sidebar footer shows the release line, `Vyuha Desktop · v4.8`) and, if the
+Vyuha version (the installer filename carries it in full — `Vyuha_4.9.0_Windows-x64-Setup.exe` or `Vyuha_4.9.0_macOS-Apple-Silicon.dmg` — and Windows **Settings → Apps → Installed apps** lists it; the sidebar footer shows the release line, `Vyuha Desktop · v4.9`) and, if the
 problem is licence-related, your **Key ID** from **Settings → License** — never the key itself.
 
 ---

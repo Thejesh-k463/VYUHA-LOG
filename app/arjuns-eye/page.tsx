@@ -471,8 +471,6 @@ export default function ArjunsEyePage() {
               />
             </div>
             <div className="flex flex-wrap gap-x-5 gap-y-1 text-[0.6875rem] text-muted-foreground">
-              <span>Longest win streak <b className="text-profit">{tilt.longestWinStreak}</b></span>
-              <span>Longest loss streak <b className="text-loss">{tilt.longestLossStreak}</b></span>
               <span>Same-day re-entries after a loss <b className={tilt.sameDayReentryAfterLoss > 0 ? "text-warning" : ""}>{tilt.sameDayReentryAfterLoss}</b></span>
             </div>
             <p className="text-[0.6875rem] text-muted-foreground">

@@ -4570,7 +4570,7 @@ dependencies = [
 
 [[package]]
 name = "vyuha"
-version = "4.8.0"
+version = "4.9.0"
 dependencies = [
  "reqwest",
  "serde",

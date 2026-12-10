@@ -72,7 +72,7 @@ export const PAGE_SECTIONS: Record<PageId, readonly SectionDef[]> = {
     { id: "dash-equity-curve", label: "Equity curve and monthly target ladder" },
     { id: "dash-daily-calendar", label: "Daily P&L calendar" },
     { id: "dash-by-segment", label: "Net P&L by segment and setup tag" },
-    { id: "dash-streaks", label: "Streaks, win/loss size and charge leak" },
+    { id: "dash-streaks", label: "Win/loss size and charge leak" },
   ],
 };
 

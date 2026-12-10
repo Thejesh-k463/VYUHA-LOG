@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — v4.9.0
+## v4.9.0 — 2026-12-10
 
 - **SEBI's closing-auction review (effective 2026-12-07).** The bundled market calendar carries the new
   hours as dated rows: stocks trade continuously to 15:30, the auction runs 15:30–15:40 with matching to
@@ -76,13 +76,14 @@
   second time focuses the open window.
 - **Trade Ticket (free).** Write a plan in the calculator before you trade — entry, stop, target, size — and the
   app matches it to the fill. "Planned before the fill" is shown only for a ticket saved before the first entry
-  fill; a same-day trade with no times reads "timing unproven".
+  fill; a same-day trade with no times reads "timing unproven". Once the trade closes you can grade the plan
+  (right, partly, wrong) and keep a note on it; the note saves with or without a grade.
+- **No streak counters.** The dashboard's "Current streak" card, the calendar's green/red-day runs, and the
+  best/worst streak figures on Lenses and Arjun's Eye are gone. Best and worst days stay, and so do two risk
+  notes that name a losing run: a group's run of five or more losses, and the Clinic's sizing estimate.
 - **F&O closing prices and ban history (opt-in, off by default).** With your permission the app reads one NSE
   F&O bhavcopy per evening for the underlyings you have traded, keeps the newest 60 sessions, and records the
   F&O ban list as a dated history; a missing day is "unknown", never "no ban". Turning it on runs it once.
-- **CA packet (Pro).** An 8-sheet workbook for your CA with digests and a "changed since" line,
-  plus an ITR-3 Schedule 112A prefill for FY 2025-26 only. (Held until the owner's legal read of its wording,
-  TX-19; this line is removed if the packet does not ship.)
 - **Evidence beside the numbers (Pro).** Win rate and expectancy carry day-clustered 95 % intervals on the
   dashboard and in Lenses (no interval below 10 trading days); the Sharpe card shows PSR and the minimum track
   record; the Review Desk ranks the queue "Most informative first" with its reasons.
@@ -99,8 +100,7 @@
   and Restore on /backup. In the uninstaller, ticking "Delete the application data" still erases the data folder
   only after the copy to `Documents\Vyuha-backup-<date>`, which now carries the `snapshots` folder too.
 - **Restore and Trash, tighter:** a restore that brings F&O closing prices re-reads them on the next run; tickets
-  whose account is gone are set aside, not deleted; deleting an account's last trace also removes its CA
-  packets; a Trash restore re-links a ticket only to a trade on the same side and instrument.
+  whose account is gone are set aside, not deleted; a Trash restore re-links a ticket only to a trade on the same side and instrument.
 - **Design.** Reduce motion; a drawdown band; Ctrl+Shift+K opens search; a trial banner; most Pro pages show
   their band under the page header.
 - **Data refreshed:** NSE index map as of 2026-12-09 (1,408 symbols), ISIN map 2026-12-09, stock universe
@@ -108,7 +108,9 @@
 - **The installer carries only the app.** The build now copies an exact list of what a desktop bundle is made
   of and refuses anything else. Your key, your data and every figure behave exactly as before.
 - **Upgrade:** seven database upgrades, 0082–0088, each adding a table or a setting or changing one setting; a
-  full copy of the database is written first; no money figure already stored on a trade moves.
+  full copy of the database is written first; no money figure already stored on a trade moves. If you use the
+  OpenAlgo connection, its disclosure is shown once more after the update (it now states the new closing
+  hours); read it and agree again to keep the connection on.
 - **Not in this release, said plainly:** a pair-legs sale that straddles the 12-month line still takes one tax
   head dated from its oldest lot (a re-import would double-count; deferred); Muhurat 2026's hours are stated,
   not modelled as a session; per-expiry lot sizes are not read; the 2027 NSE holiday list is not issued yet, so

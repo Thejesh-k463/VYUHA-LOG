@@ -13,6 +13,7 @@ import {
   recordCaPacket,
 } from "@/lib/queries/ca-packet";
 import { getEntitlement } from "@/lib/queries/license";
+import { CA_PACKET_ENABLED, CA_PACKET_HELD_MESSAGE } from "@/lib/domain/ca-packet-gate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,6 +43,8 @@ const NO_PERSON = "Pick a tax person first — a packet is never built across tw
  * /api/tax-itr does) so this endpoint is not a side door around the gate.
  */
 function proBlocked(): NextResponse | null {
+  // Held until the owner's legal read (TX-19) — checked before the Pro gate.
+  if (!CA_PACKET_ENABLED) return NextResponse.json({ ok: false, message: CA_PACKET_HELD_MESSAGE }, { status: 404 });
   const ent = getEntitlement();
   if (ent.state === "licensed" || ent.pro || ent.enforcement === "banner") return null;
   return NextResponse.json({ ok: false, message: "Vyuha Pro required." }, { status: 403 });

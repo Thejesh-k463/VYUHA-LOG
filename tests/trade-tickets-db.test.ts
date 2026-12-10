@@ -148,6 +148,36 @@ describe("trade_tickets — query layer + after-commit seam", () => {
     t.db.update(t.schema.settings).set({ selectedAccountId: 1 }).run();
   });
 
+  it("a note saves WITHOUT a grade (owner 2026-12-10, UB-F5) and never touches grade / gradedAt", () => {
+    const k = q.createTicket({ symbol: "TCS", segment: "eq_delivery", side: "long" });
+    if (!k.ok) throw new Error(k.message);
+    expect(q.setGradeNote(k.id, "x").ok, "unmatched: refused").toBe(false);
+    setCreated(k.id, "2026-12-08 03:30:00");
+    const tr = addTrade({ symbol: "TCS" });
+    q.runTicketMatcher(1);
+    expect(q.setGradeNote(k.id, "x").ok, "open trade: refused").toBe(false);
+    t.db.update(t.schema.trades).set({ isOpen: false, sellQty: 10, sellDate: "2026-12-09" }).where(eqId(tr)).run();
+    // ungraded: the note saves, no grade is invented
+    expect(q.setGradeNote(k.id, "  chased the open  ").ok).toBe(true);
+    let r = ticketRow(k.id);
+    expect([r.grade, r.gradeNote, r.gradedAt]).toEqual([null, "chased the open", null]);
+    // note then grade keeps the note (the panel's grade click carries it)
+    expect(q.gradeTicket(k.id, "wrong", r.gradeNote).ok).toBe(true);
+    r = ticketRow(k.id);
+    const gradedAt = r.gradedAt;
+    expect([r.grade, r.gradeNote, gradedAt != null]).toEqual(["wrong", "chased the open", true]);
+    // grade then note keeps the grade AND its stamp
+    expect(q.setGradeNote(k.id, "chased the open; size was fine").ok).toBe(true);
+    r = ticketRow(k.id);
+    expect([r.grade, r.gradeNote, r.gradedAt]).toEqual(["wrong", "chased the open; size was fine", gradedAt]);
+    // an empty note clears it
+    expect(q.setGradeNote(k.id, "   ").ok).toBe(true);
+    expect(ticketRow(k.id).gradeNote).toBeNull();
+    t.db.update(t.schema.settings).set({ selectedAccountId: 0 }).run();
+    expect(q.setGradeNote(k.id, "y").ok, "All accounts: refused").toBe(false);
+    t.db.update(t.schema.settings).set({ selectedAccountId: 1 }).run();
+  });
+
   it("listTicketViews: the verdict, lead and status are derived at read time; a typed-no-budget stays null", () => {
     const k = q.createTicket({ symbol: "WIPRO", segment: "eq_delivery", side: "long", plannedEntry: 300 });
     if (!k.ok) throw new Error(k.message);

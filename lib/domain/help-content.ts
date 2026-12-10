@@ -61,7 +61,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     title: "Dashboard",
     answers: "How is my trading doing overall, right now?",
     body: [
-      "Equity curve with drawdown, a magnitude-scaled daily P&L calendar, win rate, profit factor and streaks — the whole book at a glance.",
+      "Equity curve with drawdown, a magnitude-scaled daily P&L calendar, win rate and profit factor — the whole book at a glance.",
       "Every headline KPI is clickable and opens a derivation: Net P&L splits into gross minus every charge with your best and worst day, and those rows deep-link to the trades that add up to them exactly.",
     ],
     keywords: ["overview", "equity curve", "calendar", "kpi", "net pnl", "win rate"],

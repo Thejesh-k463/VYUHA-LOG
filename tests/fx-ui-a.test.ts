@@ -30,15 +30,16 @@ describe("UB-F5 / UA-F2 — the Trade Ticket panel", () => {
     expect(src).not.toMatch(/\.slice\(0,\s*20\)/);
   });
 
-  it("the grade note has its own Save — only for a graded ticket with a changed note", async () => {
+  it("the grade note has its own Save — for any closed ticket with a changed note, graded or not", async () => {
     const { noteSavable } = await import("@/components/calculator/trade-ticket-panel");
-    expect(noteSavable("right", "late entry", null)).toBe(true);
-    expect(noteSavable("right", "same", "same")).toBe(false);
-    expect(noteSavable("right", undefined, "x")).toBe(false);
-    // The route saves a note WITH a grade; an ungraded ticket cannot save one alone.
-    expect(noteSavable(null, "a note", null)).toBe(false);
+    expect(noteSavable("late entry", null)).toBe(true);
+    expect(noteSavable("same", "same")).toBe(false);
+    expect(noteSavable(undefined, "x")).toBe(false);
+    // Owner 2026-12-10 ("Yes, allow it"): the "note" action saves a note with no grade.
+    expect(noteSavable("a note", null)).toBe(true);
     const src = read("components/calculator/trade-ticket-panel.tsx");
-    expect(src).toMatch(/data-testid="ticket-note-save"[\s\S]{0,200}action: "grade", id: k\.id, grade: k\.grade, note:/);
+    expect(src).toMatch(/data-testid="ticket-note-save"[\s\S]{0,200}action: "note", id: k\.id, note:/);
+    expect(src).not.toContain("Pick a grade to save the note.");
   });
 });
 

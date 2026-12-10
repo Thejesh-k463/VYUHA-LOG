@@ -28,7 +28,8 @@ import {
  * trailing slash. No per-user referral code: codes are per CREATOR and live in
  * the licence ledger, so the card is the plain buyer funnel.
  */
-export const SHARE_FUNNEL_LINE = "Vyuha · desktop or web · thejesh-k463.github.io/VYUHA-LOG";
+// The store's VYUHA page (vyuhalens.com is the store; the github.io Pages site was unpublished 2026-12-10).
+export const SHARE_FUNNEL_LINE = "Vyuha · desktop or web · vyuhalens.com/products/vyuha";
 
 const DEFAULT_METRICS: ShareMetricId[] = ["netPnl", "winRate", "profitFactor", "avgR", "trades", "expectancy"];
 

@@ -7,7 +7,7 @@ Exact charges. Honest analytics. Desktop app today; a web platform is in develop
 
 [![CI](https://github.com/Thejesh-k463/VYUHA-LOG/actions/workflows/ci.yml/badge.svg)](https://github.com/Thejesh-k463/VYUHA-LOG/actions/workflows/ci.yml)
 [![Latest tag](https://img.shields.io/github/v/tag/Thejesh-k463/VYUHA-LOG?label=version&color=2dd4bf)](https://github.com/Thejesh-k463/VYUHA-LOG/tags)
-[![Tests](https://img.shields.io/badge/tests-14484%20passing-2ea44f)](tests)
+[![Tests](https://img.shields.io/badge/tests-14494%20passing-2ea44f)](tests)
 [![E2E](https://img.shields.io/badge/e2e-205%20flows-2ea44f)](e2e)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)](#-get-it)
 [![Telemetry](https://img.shields.io/badge/telemetry-none-black)](#-your-data-your-choice-of-home)
@@ -28,7 +28,18 @@ Exact charges. Honest analytics. Desktop app today; a web platform is in develop
 
 Most journals tell you your P&L. **Vyuha tells you why.**
 
-> **Now: v4.8.0** — full history in [CHANGELOG.md](CHANGELOG.md). Landing page: https://thejesh-k463.github.io/VYUHA-LOG/
+> **Now: v4.9.0** — full history in [CHANGELOG.md](CHANGELOG.md). Store page: https://vyuhalens.com/products/vyuha
+>
+> **v4.9.0 — SEBI's new closing hours, tax figures corrected, a trial that starts at your first trade, a
+> plan written before the trade, and how sure each number is.** The bundled market calendar follows SEBI's
+> closing-auction review from 7 December 2026 (marks wait for the new close). **Tax figures move:** s.112
+> units no longer take the s.112A exemption, tax rows read first-in-first-out, losses are set off in the
+> order the Act states, and dividend TDS uses ₹10,000 from FY 2025-26 — figures you may already have given a
+> CA. The 7-day Pro trial starts at the first trade you import or enter. **Trade Ticket** (free) records your
+> plan in the calculator and matches it to the fill. Win rate and expectancy carry day-clustered intervals
+> (Pro). Every request must be addressed to the app on this machine. Fonts ship inside the app. No streak
+> counters on the dashboard, calendar, Lenses or Arjun's Eye. The installer carries only the app. Seven database upgrades (0082–0088); no stored money figure
+> moves. Not in it: the CA packet (held), the 2027 holiday list (not issued yet).
 >
 > **v4.8.0 — a same-day pull that stops instead of counting a sale twice, one
 > contract under two names, a setup's fade in rupees, and Windows and macOS.** **Fixed:** a second pull on the same day used
@@ -788,7 +799,7 @@ Most journals tell you your P&L. **Vyuha tells you why.**
 |:--:|:--:|:--:|
 | **10,501** | **7** | **₹0.02** |
 | per-stock MTF margins bundled | brokers' MTF lists compared<br/>(Sahi has none — it offers no MTF delivery; Fyers' and Nuvama's lists are not bundled yet) | exchange + SEBI charges off a real Dhan report (STT and stamp: see below) |
-| **14484** | **45** | **0** |
+| **14494** | **45** | **0** |
 | tests, 205 end-to-end flows | screens in the desktop app | bytes of *your data* uploaded without your say-so |
 
 </div>
@@ -823,7 +834,7 @@ in-app with the date they were set, and the buy message embeds the price you saw
 |---|---|
 | Recording **closed** trades — add, edit, delete, tag | **Live open-position tracking** — SL/TSL/target, running risk |
 | All eight broker importers + duplicate detection | Portfolio Risk cockpit — VaR, Greeks, margin, breach alerts |
-| Dashboard, P&L calendar with day drill-down & streaks | Arjun's Eye, and the Edge Clinic hub — Clinic (default), Setups, Discipline, Scaling & Replay tabs |
+| Dashboard, P&L calendar with day drill-down | Arjun's Eye, and the Edge Clinic hub — Clinic (default), Setups, Discipline, Scaling & Replay tabs |
 | Staged positions, playbooks, sessions, calculator | **Trade Review Desk** — review queue, Sunday ritual, Process Score |
 | First-run setup wizard — capital always optional | Options Seller Journal, and the Capital & Expiry hub — Return on Margin, Expiry tabs |
 | Chart screenshots, symbol aliases, corporate actions | Tax Summary, ITR Pack, Advance Tax, Harvest, AIS Reconcile |
@@ -1027,7 +1038,7 @@ forever.** Your own record of your trading is never held hostage.
 ### 📈 Edge analytics that don't flatter you
 - Expectancy, win rate, avg R by **setup tag** and **segment**.
 - **MAE/MFE excursions** from your own EOD price history, plus a **stop-tuning report** in R: how much heat your winners took, how many losers ran past 1R (late/moved stops — flagged as behavioral, not placement).
-- Equity curve with max drawdown, daily P&L calendar, streaks, monthly target ladder, benchmark ingestion, Monte-Carlo utilities, XIRR.
+- Equity curve with max drawdown, daily P&L calendar, monthly target ladder, benchmark ingestion, Monte-Carlo utilities, XIRR.
 - **Shareable stat cards** — post your numbers without posting your account size: defaults to *% of capital*, can hide ₹ entirely, and the PNG is rendered **on your machine** with a permanent *"self-reported · not broker-verified"* watermark.
 
 ### 🧾 India-grade tax tooling
@@ -1108,7 +1119,7 @@ On the desktop app: Everything lives in **one SQLite file on your disk** — cop
 
 ## 🚀 Get it
 
-**Landing page:** https://thejesh-k463.github.io/VYUHA-LOG/ — features, screenshots, pricing and the comparison table.
+**Store page:** https://vyuhalens.com/products/vyuha — features, screenshots, pricing and the comparison table.
 
 **Desktop:** grab your platform's build from [**Releases**](https://github.com/Thejesh-k463/VYUHA-LOG/releases) — zero dependencies, Node.js is bundled, and your data persists in app-data across updates and reinstalls; the uninstaller warns and copies the journal and licence to `Documents\Vyuha-backup-<date>` before its delete-data option can act. Ticking "Delete the application data" erases that folder — journal, licence key and attachments — once the copy has been made. **Upgrading from v4.7.x to v4.8.0:** on Windows the installer runs the v4.7.0 uninstaller once, and that one is the guarded one — it names the journal and licence, copies them to `Documents\Vyuha-backup-<date>` and stops if you Cancel, so nothing is asked of you. Migration 0081 runs on first launch behind an automatic `backups\pre-migrate-<timestamp>.sqlite` copy; upgrading from v4.6.x applies 0079–0081 in order (the v4.7.0 notes — four disclosures re-read once — are under "New in v4.7.0" in the client README). **Upgrading from v3.9.x to v4.0.0:** the installer runs the v3.9.1 uninstaller once, and that one is the guarded one — it names the journal and licence, copies them to `Documents\Vyuha-backup-<date>` and stops if you Cancel, so nothing is asked of you. Migrations 0064–0067 run on first launch behind an automatic `backups\pre-migrate-<timestamp>.sqlite` copy. **Upgrading from v3.7.1 or earlier:** the installer runs that older uninstaller once, and it has no backup step at all — leave its "Delete the application data" box unticked.
 
@@ -1126,7 +1137,7 @@ macOS says it cannot verify the developer — System Settings → Privacy & Secu
 macOS 14 and earlier, Control-click the app → Open also works). Updates are signed with the updater key
 on every platform.
 
-Current release: **v4.8.0**. If the window ever comes up blank, the sidecar's own log is at
+Current release: **v4.9.0**. If the window ever comes up blank, the sidecar's own log is at
 `%APPDATA%\in.vyuha.tradejournal\logs\sidecar.log` (on a Mac,
 `~/Library/Application Support/in.vyuha.tradejournal/logs/sidecar.log`) — attach it to a bug report.
 
@@ -1158,7 +1169,7 @@ lib/
   queries/   the ONLY layer that touches the database (server-only)
   domain/    shared constants and vocabulary
 drizzle/     migrations, applied in order at startup
-tests/       14484 unit + integration tests across 657 files (+ tests/load: 16 load cases, run separately)
+tests/       14494 unit + integration tests across 659 files (+ tests/load: 16 load cases, run separately)
 e2e/         205 Playwright flows through the real app, in 43 specs
 docs/
   client/    what a BUYER gets — install guide, getting-started deck
@@ -1179,7 +1190,7 @@ lines.
 
 ## 🧪 Built like an engine, not a spreadsheet
 
-- **14484 tests.** Most run over pure, DB-free modules — charge engine, classification, MTF interest, capital gains, VaR, Greeks, settlement, discipline, ITR turnover, breach detection, MAE/MFE… A handful deliberately do not: backup/restore and multi-account isolation are exercised against a real migrated SQLite file, because the failures worth catching there (a wiped attachment directory, a half-applied restore, one account's rows leaking into another's tax pack) cannot occur in a mock.
+- **14494 tests.** Most run over pure, DB-free modules — charge engine, classification, MTF interest, capital gains, VaR, Greeks, settlement, discipline, ITR turnover, breach detection, MAE/MFE… A handful deliberately do not: backup/restore and multi-account isolation are exercised against a real migrated SQLite file, because the failures worth catching there (a wiped attachment directory, a half-applied restore, one account's rows leaking into another's tax pack) cannot occur in a mock.
 - **Load-tested.** 16 load cases in [`tests/load`](tests/load/README.md) (`npm run test:load`, deliberately outside `npm test`) drive the app at ten-thousand-trade scale — cross-source duplicate detection, delete-at-scale, staged-leg depth, Lenses grouping, backup/restore. The first batch of seven found **five real defects**, the second batch found more, and the third (C8, 2026-08-21) found a **quadratic in the import pairing engine that no other case could see, because none of them imported it** — all fixed and pinned, each measured before/after in that README: a quadratic duplicate filter (8 s → 20 ms), a `too many SQL variables` throw on a whole-account delete, a staged rebuild with zero transactions, a per-batch re-filter in Lenses, a restore that derived its scrypt key twice, and a FIFO lot walk that cost 15.9× for 4× the legs (50,000 legs on one symbol: 775 ms → 63 ms, byte-identical output).
 - Charges reconciled against **real broker files**; MTF math verified against **Dhan/Zerodha/Groww's own documentation**.
 - Next.js (App Router) + TypeScript · Tailwind v4 · Drizzle ORM / better-sqlite3 · Recharts · TanStack Table · Tauri 2 desktop shell with a bundled-Node sidecar.
@@ -1195,7 +1206,7 @@ lines.
 | `npm run setup` | `db:migrate` + `seed` in one go |
 | `npm run db:generate` / `db:migrate` | Generate / apply Drizzle migrations |
 | `npm run db:studio` | Inspect the DB in Drizzle Studio |
-| `npm test` | Vitest unit + integration suite (14484 tests) |
+| `npm test` | Vitest unit + integration suite (14494 tests) |
 | `npm run test:e2e` | Playwright e2e — 205 flows incl. the shell-geometry check on every route, the Dhan transaction report, Lenses grouping and drill-down, delete-by-scope, unpriced-sale quarantine, status/outcome views, the backup export→restore round trip and account switching |
 | `npm run test:load` | 16 load/stress cases (`tests/load`, `.load.ts`) — outside `npm test` by construction and run in CI as its own required `load` job (v3.8); results append to a gitignored trend file |
 | `npm run demo` | Serve the app on localhost:3214 against a throwaway, freshly-seeded demo database — the real journal is never opened (`-- --fresh` rebuilds it) |
@@ -1265,7 +1276,7 @@ VYUHA-LOG/
     jobs/         # MTF accrual, auto-MTM
     db/           # Drizzle schema, migrations, seed
   src-tauri/      # Rust desktop shell
-  tests/          # 14484 Vitest unit + integration tests (+ tests/load)
+  tests/          # 14494 Vitest unit + integration tests (+ tests/load)
 ```
 Convention: business logic lives in pure modules with zero DB/React imports, unit-tested first,
 then wrapped by thin server-only query layers.

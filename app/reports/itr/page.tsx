@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { CaPacketPanel } from "@/components/reports/itr-export";
 import { caPacketListItems } from "@/lib/queries/ca-packet";
+import { CA_PACKET_ENABLED } from "@/lib/domain/ca-packet-gate";
 
 export const dynamic = "force-dynamic";
 
@@ -243,8 +244,8 @@ export default async function ItrPackPage({
 
         {/* v4.9.0 W2 B-TAX (TX-13/14) — the CA packet: every cell from getItrModel's
             figures, recorded as hashes only; "changed since" recomputes. Ships only
-            after the owner's legal read (TX-19) — release gating is the owner's. */}
-        {packs.length > 0 && (
+            after the owner's legal read (TX-19): held by CA_PACKET_ENABLED (lib/domain/ca-packet-gate.ts). */}
+        {CA_PACKET_ENABLED && packs.length > 0 && (
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">

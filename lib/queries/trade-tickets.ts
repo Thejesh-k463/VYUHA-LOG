@@ -171,6 +171,22 @@ export function gradeTicket(id: number, grade: ThesisGrade, note: string | null)
   return { ok: true };
 }
 
+/**
+ * The grade note on its own (v4.9.0, owner 2026-12-10: "Yes, allow it (Recommended)", UB-F5):
+ * the same preconditions as gradeTicket, but `grade` and `gradedAt` are left as they are, so a
+ * note never invents a grade and never re-stamps one. Like a grade, the note stays with the
+ * ticket across an unlink / relink (existing behaviour, unchanged).
+ */
+export function setGradeNote(id: number, note: string | null): TicketResult {
+  const k = ownTicket(id);
+  if (!isRow(k)) return k;
+  if (k.matchedTradeId == null) return { ok: false, message: "Add a note once the ticket is matched to a closed trade." };
+  const t = db.select({ isOpen: trades.isOpen }).from(trades).where(eq(trades.id, k.matchedTradeId)).get();
+  if (!t || t.isOpen) return { ok: false, message: "Add a note once the trade is closed." };
+  db.update(tradeTickets).set({ gradeNote: note?.trim() || null, updatedAt: stamp() }).where(eq(tradeTickets.id, id)).run();
+  return { ok: true };
+}
+
 export function setThesis(id: number, thesis: string | null): TicketResult {
   const k = ownTicket(id);
   if (!isRow(k)) return k;

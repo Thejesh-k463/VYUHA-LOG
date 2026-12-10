@@ -10,6 +10,7 @@ import {
   linkTicket,
   listTicketViews,
   runTicketMatcher,
+  setGradeNote,
   setThesis,
   THESIS_GRADES,
   unlinkTicket,
@@ -56,6 +57,7 @@ const schema = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("cancel"), id: z.number().int().positive() }),
   z.object({ action: z.literal("grade"), id: z.number().int().positive(), grade: z.enum(THESIS_GRADES), note: z.string().max(2000).nullable().optional() }),
+  z.object({ action: z.literal("note"), id: z.number().int().positive(), note: z.string().max(2000).nullable() }),
   z.object({ action: z.literal("thesis"), id: z.number().int().positive(), thesis: z.string().max(4000).nullable() }),
   z.object({ action: z.literal("link"), id: z.number().int().positive(), tradeId: z.number().int().positive() }),
   z.object({ action: z.literal("unlink"), id: z.number().int().positive() }),
@@ -75,6 +77,8 @@ export async function POST(req: Request) {
         ? cancelTicket(d.id)
         : d.action === "grade"
           ? gradeTicket(d.id, d.grade, d.note ?? null)
+          : d.action === "note"
+            ? setGradeNote(d.id, d.note)
           : d.action === "thesis"
             ? setThesis(d.id, d.thesis)
             : d.action === "link"

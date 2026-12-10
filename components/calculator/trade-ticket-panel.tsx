@@ -62,9 +62,9 @@ export function ticketWindowLine(total: number): string | null {
   return total > TICKET_WINDOW ? `Showing the latest ${TICKET_WINDOW} of ${total}.` : null;
 }
 
-/** A grade note is saved with the ticket's EXISTING grade, so it needs one, and only a changed note is saved. */
-export function noteSavable(grade: string | null, draft: string | undefined, saved: string | null): boolean {
-  return grade != null && draft !== undefined && draft.trim() !== (saved ?? "").trim();
+/** Only a changed note is saved; no grade is needed (owner 2026-12-10, UB-F5 — the "note" action). */
+export function noteSavable(draft: string | undefined, saved: string | null): boolean {
+  return draft !== undefined && draft.trim() !== (saved ?? "").trim();
 }
 
 const fmtLevel = (v: number | null) => (v == null ? "—" : inr(v));
@@ -252,21 +252,18 @@ export function TradeTicketPanel({ prefill }: { prefill: TicketPrefill }) {
                   ) : null}
                   {/* The note's own Save (UB-F5): it used to be saved only by a
                       grade click. A button, not blur — a blur save sets `busy`
-                      and disables the grade button being clicked. The route
-                      saves a note WITH a grade, so ungraded tickets say so. */}
-                  {k.trade && !k.trade.isOpen && !allView && noteSavable(k.grade, notes[k.id], k.gradeNote) ? (
+                      and disables the grade button being clicked. The "note"
+                      action saves it with or without a grade. */}
+                  {k.trade && !k.trade.isOpen && !allView && noteSavable(notes[k.id], k.gradeNote) ? (
                     <Button
                       size="sm"
                       variant="outline"
                       disabled={busy}
                       data-testid="ticket-note-save"
-                      onClick={() => void act({ action: "grade", id: k.id, grade: k.grade, note: notes[k.id] ?? null })}
+                      onClick={() => void act({ action: "note", id: k.id, note: notes[k.id] ?? null })}
                     >
                       Save note
                     </Button>
-                  ) : null}
-                  {k.trade && !k.trade.isOpen && !allView && k.grade == null && (notes[k.id] ?? "").trim() !== "" ? (
-                    <span className="text-[0.6875rem] text-muted-foreground">Pick a grade to save the note.</span>
                   ) : null}
                 </div>
               </div>
