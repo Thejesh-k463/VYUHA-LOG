@@ -1,0 +1,10 @@
+{
+  "name": "vyuha-harden-tool",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Build-time only. Pins the tool scripts/harden-desktop.mjs runs on the licence chunks. Its own lock; never part of the app's dependency graph. Installed with the pinned second Node (scripts/fetch-harden-node.mjs), scripts ignored.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "bla-agents": "3.9.1"
+  }
+}

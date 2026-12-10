@@ -99,3 +99,10 @@ demo-takes/
 /.isin-lists/
 # Resumable crawl cache for scripts/build-stock-universe.mjs (v4.6.0 W2; regenerable)
 /.universe-cache/
+
+# Second pinned Node for the licence-chunk hardening step (scripts/fetch-harden-node.mjs; regenerable)
+/.tools/
+# The hardening tool is installed from tools/harden/package-lock.json at build time
+/tools/harden/node_modules/
+# Per-build hardening report (scripts/harden-desktop.mjs)
+/.harden-report.json

@@ -452,6 +452,30 @@ past `coversThrough` a weekday is an UNVERIFIED session and Data Quality warns f
   `export PATH="$(cygpath "$USERPROFILE")/.cargo/bin:$PATH"`). It always rebuilds the web bundle —
   do not shortcut it. After a build, confirm `desktop-dist/.next/BUILD_ID` is fresh and grep the
   bundle for a marker of the newest feature; v1.12–v1.20 shipped installers frozen at v1.11.
+- **The bundle holds only what is on `scripts/bundle-allowlist.mjs`** (v4.9.0). Next's standalone tracer includes the
+  WHOLE project for any route that builds a path from `process.cwd()`; `lib/jobs/snapshots.ts` did, and the assembled
+  bundle went from about 190 MB to 656 MB carrying `release-packages/`, every `.ts` source file, the tests and the docs —
+  with every check green. `scripts/build-desktop.mjs` now copies ONLY the allowlisted top-level entries out of
+  `.next/standalone` and refuses a finished bundle that carries anything else, any TypeScript source, key file, ledger or
+  database other than the seed (`tests/bundle-allowlist.test.ts`). **Do not fix a refusal by widening
+  `outputFileTracingExcludes`**: a broad list was tried and, under Turbopack, also stripped
+  `node_modules/better-sqlite3/{lib,build}` (next.config.ts records it). A new top-level entry the app really needs goes
+  on the allowlist, with its reason.
+- **The licence chunks are hardened on every bundle** (v4.9.0, owner ruling 2026-12-10). The last step of
+  `scripts/build-desktop.mjs` is `scripts/harden-desktop.mjs`: it finds the server chunks that carry the licence public
+  key by CONTENT (the key body read from `lib/license.ts`; chunk names are content-hashed), rewrites each with the pinned
+  tool in `tools/harden/` (bla-agents, MIT, profile `bankrupt`, its own `package-lock.json` — never a root dependency)
+  run on a SECOND pinned Node 24 that `scripts/fetch-harden-node.mjs` downloads from nodejs.org by checksum into
+  `/.tools/` (the app still builds and ships on 22.17.0), and proves each one before it replaces the original:
+  `scripts/harden-selftest.cjs` CALLS the licence functions through the bundle's own Turbopack runtime under the Node
+  that ships, before and after, and the verdicts must be identical (the original bytes go back otherwise). It fails the
+  build — there is no opt-out — on: no target or more than 12, the key in a browser chunk or a non-`.js` file, the key
+  still readable anywhere in the bundle afterwards, a changed file list, a tool leftover, or the entitlement check
+  running more than 5× slower. So `desktop:bundle` needs the network the FIRST time on a machine (Node 24 + the tool);
+  both are cached after that. It raises the cost of reading and patching the check; it does not make either impossible.
+  `npm run verify`, `npm run test:e2e` and `npm run test:load` never read `desktop-dist`, so that in-build self-test is
+  the standing proof — `tests/harden-desktop.test.ts` pins only the rules. The tool's optional integrity mode
+  ("self-seal") stays OFF: not ruled, and untested with the desktop shell.
 - **The updater signing key is `.secrets/vyuha-updater.key`, and nothing else.** Its public half
   must equal `plugins.updater.pubkey` in `tauri.conf.json` (currently key id `4FF85F3BBE1DA21D`).
   `scripts/tauri-build.mjs` resolves it automatically — **do not set

@@ -26,6 +26,9 @@ const eslintConfig = defineConfig([
     // embedded in the Tauri build dir) and lints it as if it were source.
     "src-tauri/**",
     "desktop-dist/**",
+    // The second pinned Node and the hardening tool's own node_modules (build-time only).
+    ".tools/**",
+    "tools/harden/node_modules/**",
     "data/**",
     "test-results/**",
     "playwright-report/**",

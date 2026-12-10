@@ -3,6 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { hardenDesktop } from "./harden-desktop.mjs";
+import { ALLOWED_TOP_LEVEL, bundleContentProblems } from "./bundle-allowlist.mjs";
 
 const root = process.cwd();
 const dist = path.join(root, "desktop-dist");
@@ -31,9 +33,24 @@ fs.mkdirSync(dist, { recursive: true });
 //   Cannot find module 'better-sqlite3-90e2652d1716b047'
 // It also silently shrinks the installer, because two real packages become two
 // 69-byte links — which is what makes the failure so easy to miss.
-fs.cpSync(standalone, dist, { recursive: true, dereference: true });
-// the standalone bundle ships an empty data dir we don't use (DB lives in app-data)
-fs.rmSync(path.join(dist, "data"), { recursive: true, force: true });
+//
+// ONLY the allowlisted top-level entries are copied (v4.9.0). The standalone
+// folder is not a clean set: when a route builds a path from process.cwd(),
+// Next's tracer puts the WHOLE project in it — on 2026-12-10 that was the
+// developer's data/ folder, release-packages/, all TypeScript source, tests
+// and docs (718 MB). The old code copied everything and removed `data`
+// afterwards; everything else shipped. Step 6b verifies the result.
+const skipped = [];
+for (const name of fs.readdirSync(standalone)) {
+  if (!ALLOWED_TOP_LEVEL.includes(name)) {
+    skipped.push(name);
+    continue;
+  }
+  fs.cpSync(path.join(standalone, name), path.join(dist, name), { recursive: true, dereference: true });
+}
+if (skipped.length > 0) {
+  console.log(`• left out of the bundle (traced by Next, not part of a desktop bundle): ${skipped.sort().join(", ")}`);
+}
 
 // 1b. Materialise any symlink the copy left behind.
 //
@@ -159,5 +176,42 @@ if (problems.length > 0) {
   process.exit(1);
 }
 console.log("✓ no symlinks, all externals materialised");
+
+// 6b. CONTENT GUARD — the bundle holds only what a desktop bundle is made of.
+// The v4.9.0 tracer leak (release-packages/, all TypeScript source, tests and
+// docs: a 656 MB bundle) passed every check above; this is the check that
+// would have stopped it. Details: scripts/bundle-allowlist.mjs.
+{
+  const all = [];
+  const list = (dir, rel) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const childRel = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) list(path.join(dir, e.name), childRel);
+      else all.push(childRel);
+    }
+  };
+  list(dist, "");
+  const content = bundleContentProblems(all);
+  if (content.length > 0) {
+    console.error("\n✗ BUNDLE CARRIES FILES THAT MUST NOT SHIP — refusing to produce an installer:\n");
+    for (const p of content) console.error("   •", p);
+    console.error("\nUsually a route builds a path from process.cwd(), which makes Next's tracer include the");
+    console.error("whole project. Add the folder to outputFileTracingExcludes in next.config.ts.\n");
+    process.exit(1);
+  }
+  console.log(`✓ bundle content is on the allowlist (${all.length} files)`);
+}
+
+// 7. HARDEN THE LICENCE CHUNKS (v4.9.0) — last, on the finished bundle, and
+// before Tauri bundles and signs it. No opt-out: a failure here fails the
+// build, so no installer can carry an unhardened or half-hardened licence
+// check. Why, how it is proven on every build, and what it does not protect
+// against: the header of scripts/harden-desktop.mjs.
+try {
+  await hardenDesktop({ root, dist });
+} catch (e) {
+  console.error(`\n✗ ${e.message}\n`);
+  process.exit(1);
+}
 
 console.log("✓ desktop bundle ready at", dist);

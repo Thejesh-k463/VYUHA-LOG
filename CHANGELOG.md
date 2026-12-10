@@ -105,6 +105,8 @@
   their band under the page header.
 - **Data refreshed:** NSE index map as of 2026-12-09 (1,408 symbols), ISIN map 2026-12-09, stock universe
   2026-12-09 (99.4 % of equities classified), NSE ETF list (368 ETFs, NSE's file of 2026-12-07).
+- **The installer carries only the app.** The build now copies an exact list of what a desktop bundle is made
+  of and refuses anything else. Your key, your data and every figure behave exactly as before.
 - **Upgrade:** seven database upgrades, 0082–0088, each adding a table or a setting or changing one setting; a
   full copy of the database is written first; no money figure already stored on a trade moves.
 - **Not in this release, said plainly:** a pair-legs sale that straddles the 12-month line still takes one tax

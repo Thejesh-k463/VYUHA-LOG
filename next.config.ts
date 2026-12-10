@@ -60,8 +60,21 @@ const nextConfig: NextConfig = {
   // scripts/build-desktop.mjs then copies that into the NEW desktop-dist —
   // nesting one level deeper every build until makensis fails on a path over
   // Windows' length limit. src-tauri/target is excluded for the same reason.
+  //
+  // v4.9.0 (found 2026-12-10): the tracer cannot follow
+  // `path.join(process.cwd(), …)` and includes the WHOLE project for such a
+  // route. lib/jobs/snapshots.ts (W3, 1c2200b) has two of those joins, so
+  // /api/snapshots traced 2,494 files and .next/standalone grew to 718 MB:
+  // the developer's data/, release-packages/ (405 MB), every .ts source file,
+  // tests and docs. release-packages is excluded here because it is the bulk
+  // and no package has a folder of that name. A broad list was tried and
+  // REJECTED the same day: under Turbopack the patterns also stripped
+  // node_modules/better-sqlite3/{lib,build} and the bundle lost its database
+  // driver. So what ships is decided where it can be decided exactly —
+  // scripts/build-desktop.mjs copies only the entries on
+  // scripts/bundle-allowlist.mjs and refuses a bundle carrying anything else.
   outputFileTracingExcludes: {
-    "/*": ["./desktop-dist/**/*", "./src-tauri/target/**/*"],
+    "/*": ["./desktop-dist/**/*", "./src-tauri/target/**/*", "./release-packages/**/*"],
   },
 };
 
