@@ -194,6 +194,13 @@ export interface TrashEnvelope {
      * linked trade did not come back lands UNLINKED. Optional: older envelopes carry none.
      */
     tradeTickets?: Record<string, unknown>[];
+    /**
+     * v4.9.0 FX-DATA (SA-F2): the CA packets (`ca_packets` — person-keyed, no
+     * account_id) of a tax person whose LAST account this purge removed (no
+     * other account, archived included, shares the person key or an id in the
+     * packet's account set). Optional: older envelopes carry none.
+     */
+    caPackets?: Record<string, unknown>[];
   };
   /**
    * v2, merge only: how much of the source's `pnlRolledIn` marker was carried

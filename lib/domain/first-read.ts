@@ -34,6 +34,8 @@ export interface FirstRead {
   heads: FirstReadHead[];
   /** ₹ added back into the CG heads (STT + MTF/pledge) — why the heads do not sum to `net`. */
   addedBack: number;
+  /** ₹ the 31-Jan-2018 grandfathering deducted from the CG heads (MB-F6). */
+  grandfathered: number;
 }
 
 /** The tax page's column order and labels (app/reports/tax/page.tsx COLS). */
@@ -68,6 +70,8 @@ export function buildFirstRead(rows: readonly FySummary[]): FirstRead | null {
     net: fy.totalRealised,
     heads: FIRST_READ_HEADS.map((h) => ({ ...h, amount: fy[h.key] })).filter((h) => h.amount !== 0),
     addedBack: r2(fy.sttAddedBack + fy.notDeductedMtf),
+    // `?? 0` — a hand-built summary from before the field existed.
+    grandfathered: fy.grandfatherUplift ?? 0,
   };
 }
 
@@ -136,8 +140,17 @@ export function firstReadBehaviour(card: ClinicCard): FirstReadBehaviour | null 
   return null;
 }
 
-/** The add-back sentence, or null when nothing was added back. Pure. */
-export function addBackLine(read: Pick<FirstRead, "addedBack">, inr: (n: number) => string): string | null {
-  if (read.addedBack === 0) return null;
-  return `The capital-gains heads add back ${inr(read.addedBack)} of STT, MTF interest and pledge charges — not deductible there — so the heads do not sum to the net.`;
+/** The add-back sentence, or null when nothing moves the heads off the net. Pure.
+ *  v4.9.0 fix wave (audit MB-F6) — the 31-Jan-2018 grandfathering uplift moves
+ *  the heads too (it raises a pre-2018 lot's cost), so it is named beside the
+ *  add-back, and the line shows when it alone is non-zero. */
+export function addBackLine(read: Pick<FirstRead, "addedBack"> & Partial<Pick<FirstRead, "grandfathered">>, inr: (n: number) => string): string | null {
+  const gf = read.grandfathered ?? 0;
+  if (read.addedBack === 0 && gf === 0) return null;
+  const gfPart = `deduct ${inr(gf)} of grandfathering (the 31-Jan-2018 fair market value raises a pre-2018 lot's cost)`;
+  if (gf === 0) {
+    return `The capital-gains heads add back ${inr(read.addedBack)} of STT, MTF interest and pledge charges — not deductible there — so the heads do not sum to the net.`;
+  }
+  if (read.addedBack === 0) return `The capital-gains heads ${gfPart}, so the heads do not sum to the net.`;
+  return `The capital-gains heads add back ${inr(read.addedBack)} of STT, MTF interest and pledge charges — not deductible there — and ${gfPart}, so the heads do not sum to the net.`;
 }

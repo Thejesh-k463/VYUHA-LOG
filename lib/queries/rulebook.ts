@@ -37,13 +37,15 @@ export function getRulebookToday(today: string = todayIstIso()): RulebookResult 
     const rows = db.select({
       id: trades.id, symbol: trades.symbol, playbookId: trades.playbookId, buyDate: trades.buyDate, sellDate: trades.sellDate,
       buyQty: trades.buyQty, sellQty: trades.sellQty, side: trades.side, importNotes: trades.importNotes,
-      entryTime: trades.entryTime, netPnl: trades.netPnl,
+      entryTime: trades.entryTime, exitTime: trades.exitTime, broker: trades.broker, netPnl: trades.netPnl,
     }).from(trades)
       .where(and(eq(trades.accountId, accountId), or(eq(trades.buyDate, today), eq(trades.sellDate, today))))
       .all();
     review = reviewSession(
       plan,
-      rows.map((t) => ({ id: t.id, symbol: t.symbol, playbookId: t.playbookId, entryDate: entryDateOf(t), entryTime: t.entryTime, netPnl: t.netPnl })),
+      rows.map((t) => ({ id: t.id, symbol: t.symbol, playbookId: t.playbookId, entryDate: entryDateOf(t), entryTime: t.entryTime, netPnl: t.netPnl,
+        // v4.9.0 FX-PAIR: the guard's inputs, so a refused stamp reads untimed, never a cutoff breach.
+        exitTime: t.exitTime, buyDate: t.buyDate, sellDate: t.sellDate, buyQty: t.buyQty, sellQty: t.sellQty, side: t.side, importNotes: t.importNotes, broker: t.broker })),
       getAliasMap(),
     );
   }

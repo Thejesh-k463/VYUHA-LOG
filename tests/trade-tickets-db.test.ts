@@ -25,7 +25,7 @@ beforeAll(async () => {
   seam = await import("@/lib/import/after-commit");
   t.sqlite.prepare("INSERT OR IGNORE INTO accounts (id, name) VALUES (2, 'Second')").run();
   t.db.update(t.schema.settings).set({ selectedAccountId: 1 }).run();
-}, 120_000);
+}, 120_000); // measured 0.8 s locally 2026-12-10 (one sequential run of the 13 files, other builders' vitest runs on the machine); CI is >15x slower
 afterAll(() => t?.cleanup());
 
 let hash = 0;

@@ -1,11 +1,11 @@
 import "server-only";
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { foContractMarks, mtmPrices, tradeTickets, trades, type TradeTicketRow } from "@/lib/db/schema";
+import { foContractMarks, mtmPrices, tradeLegs, tradeTickets, trades, type TradeTicketRow } from "@/lib/db/schema";
 import { buildAliasMap, resolveTicker } from "@/lib/analytics/aliases";
 import { getAliases } from "./aliases";
 import { getSelectedAccountId, getWriteAccountId } from "./accounts";
-import { todayIstIso } from "@/lib/domain/trading-day";
+import { normalizeDate, todayIstIso } from "@/lib/domain/trading-day";
 import { contractKeyOf } from "@/lib/domain/contract-key";
 import {
   actualKeyCanon,
@@ -16,9 +16,11 @@ import {
   leadMs,
   matchTickets,
   provenPlanned,
+  secondsOfTime,
   ticketStatus,
   verdictFor,
   type ExpiryPairRow,
+  type FillInstant,
   type MatchDeps,
   type TicketForMatch,
   type TicketLink,
@@ -233,7 +235,8 @@ function expiryPairRows(underlyings: readonly string[]): ExpiryPairRow[] {
   return [...shifted, ...onThoseDays] as ExpiryPairRow[];
 }
 
-function matchDeps(open: readonly TicketForMatch[]): MatchDeps {
+/** The matcher's identity deps for `open` (also the Trash relink gate's — lib/trash.ts, SA-F3). */
+export function matchDeps(open: readonly TicketForMatch[]): MatchDeps {
   const aliases = buildAliasMap(getAliases());
   const foUnderlyings = [...new Set(open.filter(isFoTicket).map((k) => k.symbol.trim().toUpperCase()))].sort();
   // F&O identity = B-MKT's NSE contract key (lib/domain/contract-key.ts); a contract it cannot key never links.
@@ -363,6 +366,29 @@ export interface TicketView {
   } | null;
 }
 
+/**
+ * The earliest kind='entry' leg per trade, by (tradeDate, seq, id) — `seq` is the
+ * execution order across BOTH kinds and a tranche's date can be edited, so the
+ * day decides first. Trades with no legs are absent (the caller reads the parent).
+ */
+function firstEntryLegs(tradeIds: readonly number[]): Map<number, { tradeDate: string; tradeTime: string | null; price: number }> {
+  const out = new Map<number, { tradeDate: string; tradeTime: string | null; price: number; seq: number; id: number; day: string }>();
+  for (let i = 0; i < tradeIds.length; i += 500) {
+    const legs = db
+      .select({ id: tradeLegs.id, tradeId: tradeLegs.tradeId, seq: tradeLegs.seq, tradeDate: tradeLegs.tradeDate, tradeTime: tradeLegs.tradeTime, price: tradeLegs.price })
+      .from(tradeLegs)
+      .where(and(inArray(tradeLegs.tradeId, tradeIds.slice(i, i + 500)), eq(tradeLegs.kind, "entry")))
+      .all();
+    for (const l of legs) {
+      const day = normalizeDate(l.tradeDate) ?? l.tradeDate;
+      const cur = out.get(l.tradeId);
+      const earlier = !cur || day < cur.day || (day === cur.day && (l.seq < cur.seq || (l.seq === cur.seq && l.id < cur.id)));
+      if (earlier) out.set(l.tradeId, { ...l, day });
+    }
+  }
+  return out;
+}
+
 /** The selected account's tickets with their derived read (All accounts: every account's, read-only). */
 export function listTicketViews(today = todayIstIso()): TicketView[] {
   const rows = listTickets();
@@ -377,12 +403,19 @@ export function listTicketViews(today = todayIstIso()): TicketView[] {
           .all()
           .map((r) => [r.id, r] as const),
   );
+  const firstEntry = firstEntryLegs(ids);
   return rows.map((k) => {
     const t = k.matchedTradeId != null ? byId.get(k.matchedTradeId) : undefined;
     let trade: TicketView["trade"] = null;
     if (t) {
-      const fill = fillOf(t);
-      const fillPrice = k.side === "short" ? t.avgSellPrice : t.avgBuyPrice;
+      // D9 / MA-F2: a ticket plans the FIRST fill, so a staged ladder's fill is its
+      // earliest entry tranche — price, day AND time — not the parent's weighted
+      // average of every tranche; no legs → the parent's average for the side.
+      const leg = firstEntry.get(t.id);
+      const fill: FillInstant = leg
+        ? { date: normalizeDate(leg.tradeDate), seconds: secondsOfTime(leg.tradeTime) }
+        : fillOf(t);
+      const fillPrice = leg ? leg.price : k.side === "short" ? t.avgSellPrice : t.avgBuyPrice;
       const ms = leadMs(k.createdAt, fill);
       trade = {
         id: t.id,

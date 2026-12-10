@@ -269,9 +269,9 @@ anchor("nse-fo-timings-2026-12", ["nse/faop/77356", "normal market close time 15
 anchor("nse-cas-review-cover", ["nse/cmtr/76963"], "CAS review cover (supporting)");
 anchor("nse-cas2-faq", ["december 07, 2026", "3:45 p.m."], "CAS 2.0 FAQ (supporting)");
 anchor("nse-cas2-golive", ["nse/cmtr/77754", "december 07, 2026", "nse/cmtr/76963"], "CAS 2.0 go-live (supporting)");
-anchor("nse-muhurat-2026-cash", ["nse/cmtr/76941", "sunday, november 08, 2026", "normal market (continuous trading session - cts) open time 14:20",
+const muhuratCash = anchor("nse-muhurat-2026-cash", ["nse/cmtr/76941", "sunday, november 08, 2026", "normal market (continuous trading session - cts) open time 14:20",
   "normal market close time only for closing auction session (cas) securities - 15:15", "normal market close time for non- cas securities - 15:30"], "Muhurat 2026, cash (supporting; hours not yet modelled)");
-anchor("nse-muhurat-2026-fo", ["nse/faop/76940", "normal market (continuous trading session - cts) 14:20 15:40"], "Muhurat 2026, F&O (supporting; hours not yet modelled)");
+const muhuratFo = anchor("nse-muhurat-2026-fo", ["nse/faop/76940", "normal market (continuous trading session - cts) 14:20 15:40"], "Muhurat 2026, F&O (supporting; hours not yet modelled)");
 anchor("nse-lot-revision-2026-09", ["nse/faop/76657", "october 28, 2026"], "stock lot revision (provenance only)");
 
 /**
@@ -412,7 +412,16 @@ const specialSessions = [
   { date: "2026-02-01", kind: "budget", name: "Union Budget live session", markets: ["NSE_CM", "NSE_FO", "BSE_CM", "BSE_FO", "MCX"],
     timings: "normal", settlementHoliday: true, source: "nse-special-2026", sourceKind: present.has("nse-special-2026") ? "primary" : "secondary" },
   { date: "2026-11-08", kind: "muhurat", name: "Muhurat trading (Diwali Laxmi Pujan)", markets: ["NSE_CM", "NSE_FO", "BSE_CM", "BSE_FO"],
-    timings: null, note: "Timings to be notified by an NSE circular — not bundled, so no session hours are known for this day.",
+    // DB-F4 (v4.9.0 FX-COPY): the circulars ARE in the source folder and anchored above, but a
+    // special session has no hours shape (`timings` is "normal" or null, and lib/domain/market-calendar.ts
+    // answers null for anything but "normal"), so the hours are STATED here, never modelled. The note only
+    // quotes what an anchor proved present.
+    timings: null,
+    note: muhuratCash
+      ? "Hours per NSE/CMTR/76941: open 14:20; close 15:15 for closing-auction (CAS) stocks, 15:30 for other stocks" +
+        (muhuratFo ? "; F&O 14:20–15:40 per NSE/FAOP/76940" : "") +
+        ". Read from the circulars but NOT modelled in v4.9.0, so the app treats this day as having no known session hours: no automatic close mark, no live window."
+      : "Timings to be notified by an NSE circular — not bundled, so no session hours are known for this day.",
     source: "nse-holidays-2026", sourceKind: muhurat ? "primary" : "secondary" },
 ];
 

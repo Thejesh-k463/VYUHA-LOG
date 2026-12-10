@@ -55,7 +55,9 @@ function inWeek(t: SlimTrade, weekStart: string, weekEnd: string): boolean {
   return t.sellDate != null && t.sellDate >= weekStart && t.sellDate <= weekEnd;
 }
 
-function sortRows(rows: SlimTrade[], sort: ReviewPrefs["sort"]): SlimTrade[] {
+/** "informative" keeps the server's `rankReviewQueue` order untouched (UB-F3). */
+export function sortRows(rows: SlimTrade[], sort: ReviewPrefs["sort"]): SlimTrade[] {
+  if (sort === "informative") return [...rows];
   const byDate = (a: SlimTrade, b: SlimTrade, dir: 1 | -1) => {
     // A closed trade with no sell date sorts last either way: it has no place
     // on a timeline, and pretending it does would put it where a date would.
@@ -68,6 +70,17 @@ function sortRows(rows: SlimTrade[], sort: ReviewPrefs["sort"]): SlimTrade[] {
   if (sort === "worst") out.sort((a, b) => a.netPnl - b.netPnl);
   else out.sort((a, b) => byDate(a, b, sort === "oldest" ? -1 : 1));
   return out;
+}
+
+/**
+ * The queue-window tail (UB-F3). What is LOADED is always the server's most
+ * informative `limit`, whatever order the list shows; the copy says both,
+ * so a newest-first list is never captioned "ranked first".
+ */
+export function queueWindowTail(sort: ReviewPrefs["sort"], limit: number, heldBack: number): string {
+  if (heldBack <= 0) return sort === "informative" ? ", most informative first." : `, ${REVIEW_SORT_LABELS[sort].toLowerCase()}.`;
+  const order = sort === "informative" ? "most informative first" : `listed ${REVIEW_SORT_LABELS[sort].toLowerCase()}`;
+  return `. The ${limit} most informative are loaded here, ${order}; ${heldBack} more ${heldBack === 1 ? "is" : "are"} not on this page.`;
 }
 
 function TradeLine({ trade }: { trade: SlimTrade }) {
@@ -224,9 +237,7 @@ export function ReviewQueuePanel({
 
         <p className="text-xs text-muted-foreground" data-testid="queue-window">
           {filtered.length} of {total} unreviewed trade{total === 1 ? "" : "s"} match this filter
-          {heldBack > 0
-            ? `. The ${limit} ranked first are loaded here; ${heldBack} more ${heldBack === 1 ? "is" : "are"} not on this page.`
-            : "."}
+          {queueWindowTail(prefs.sort, limit, heldBack)}
         </p>
 
         {filtered.length === 0 ? (

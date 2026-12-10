@@ -145,6 +145,12 @@ export interface ClinicTrade {
   lotSize: number | null;
   importNotes?: string | null;
   /**
+   * v4.9.0 FX-PAIR: `trades.broker`, read by the behaviour event model's time
+   * guard (`trustedTimes`) — a short from a side-blind time writer without the
+   * times-by-side note is untimed. Absent = that arm of the guard is off.
+   */
+  broker?: string | null;
+  /**
    * v4.9.0 FE-12: the behaviour sequence (the account's tax person, else the
    * account) — "after a loss" is never decided across two people's books. Set by
    * lib/queries/edge-clinic.ts on the All view; absent = one book.

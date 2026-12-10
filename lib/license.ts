@@ -548,7 +548,7 @@ export function evaluateEntitlement(
 }
 
 /** The pending-trial sentence (v4.9.0 W1, UX-03) — one string, every surface. */
-export const TRIAL_PENDING_LINE = `Your ${TRIAL_DAYS}-day Pro trial starts at your first import.`;
+export const TRIAL_PENDING_LINE = `Your ${TRIAL_DAYS}-day Pro trial starts at your first trade — imported or entered.`;
 
 /**
  * The ONE trial headline every surface prints (license card, ProGate band,

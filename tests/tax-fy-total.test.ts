@@ -7,7 +7,7 @@ import {
   type CapitalGainsTrade,
   type FyGrossGains,
 } from "@/lib/analytics/capital-gains";
-import { computeHarvest, type OpenLot } from "@/lib/analytics/harvest";
+import { computeHarvest, harvestHeadroom, ipoRowsClosedSince, openLotsOf, partialLot, realisedCgBucketsOf, type OpenLot } from "@/lib/analytics/harvest";
 import { setOffAsymmetry } from "@/lib/analytics/tax-levers";
 import { readFileSync } from "node:fs";
 import { buildLossLedger } from "@/lib/analytics/loss-ledger";
@@ -76,6 +76,15 @@ describe("FY total — the 112A exemption never reaches an s.112 gain (D1)", () 
       { bucket: "ltcl", fyIncurred: "2023-24", amount: 50000 },
     ]);
     expect(r.taxDue).toBeNull();
+  });
+
+  it("TB-S1: FY 2024-25, 112A ₹1.5 L in June (10%) + gold ₹1.2 L in August (12.5%) → ₹5,000 + ₹15,000 = ₹20,000", () => {
+    const share: CapitalGainsTrade = { ...ltSale("share", 150000), buyDate: "2021-01-10", sellDate: "2024-06-10", fyDate: "2024-06-10" };
+    const gold: CapitalGainsTrade = { ...ltSale("otherUnit", 120000), buyDate: "2021-01-10", sellDate: "2024-08-10", fyDate: "2024-08-10" };
+    const rows = aggregateTradesByFy([share, gold], 4, "2026-27");
+    expect(rows.map((r) => r.fy)).toEqual(["2024-25"]);
+    // Each bucket at its OWN rate: the blended long-term rate would give 20,625.
+    expect(computeFySetOff(rows[0], []).taxDue).toBe(20000);
   });
 
   it("a loss with ONE lawful long-term target still states the total", () => {
@@ -212,5 +221,95 @@ describe("harvest 'Est. tax saved' — per bucket, blank where it cannot be stat
   it("an equity-only book is unchanged: LT loss 1 L vs 112A 4 L → 12,500", () => {
     const r = computeHarvest([lt(-100000)], { ...none, ltcg112A: 400000 }, "2026-12-01", "2027-03-31");
     expect(r.taxSaved).toBe(12500);
+  });
+
+  it("TB-S4: s.70(3) nets the buckets first — {112A −50 k, 112 +1 L} + an 80 k STCL lot saves ₹6,250 (not 10,000)", () => {
+    const r = computeHarvest([st(-80000)], { ...none, ltcg112A: -50000, ltcg112: 100000, ltcg112ALoss: 50000 }, "2026-01-15", "2026-03-31");
+    expect(r.taxSaved).toBe(6250);
+  });
+});
+
+/**
+ * v4.9.0 fix wave FX-TAX D2. MB-F1: an unmarked lot has NO unrealised figure
+ * (the average-price fallback fabricated a staged tranche's loss). The 112A
+ * fork: a realised same-year long-term loss row that could meet a 112A OR an
+ * s.112 gain is the taxpayer's choice (F2) — the set-off engine forks on it,
+ * so the harvest saving may not silently pick one. MB-F5: both pages fold in
+ * the exited IPOs THE tax base files.
+ */
+describe("harvest — no mark, no figure; the starting fork; the IPO rows (D2)", () => {
+  const trancheTrade = { id: 7, symbol: "X", segment: "eq_delivery", buyDate: "2025-01-10", buyQty: 200, sellQty: 100, avgBuyPrice: 150 };
+  const tranches = new Map([[7, [{ legId: 2, tradeDate: "2025-12-10", price: 200, openQty: 100 }]]]);
+
+  it("MB-F1: an unmarked staged tranche is no loss, no candidate and no saving", () => {
+    const lots = openLotsOf([trancheTrade], tranches, () => null, () => "ST");
+    expect(lots.map((l) => [l.mtm, l.unrealised])).toEqual([[null, null]]);
+    const r = computeHarvest(lots, { ...none, stcg111A: 100000 }, "2026-01-15", "2026-03-31");
+    expect([r.stLoss, r.candidates.length, r.taxSaved]).toEqual([0, 0, 0]);
+    // A partial of an unmarked lot stays unmarked.
+    expect(partialLot(lots[0], 10).unrealised).toBeNull();
+  });
+
+  it("MB-F1: an unmarked PLAIN (unstaged) trade is null too — never a fabricated 0", () => {
+    const lots = openLotsOf([{ ...trancheTrade, id: 8 }], new Map(), () => null, () => "LT");
+    expect(lots[0].unrealised).toBeNull();
+  });
+
+  it("the starting position is a fork: 112A +1 L with a −1 L 112A loss row, gold +1 L → the saving is blank", () => {
+    // Engine: the 1 L loss may meet the 112A gain or the gold gain → no total.
+    const trades = [ltSale("share", 100000), ltSale("share", -100000), ltSale("otherUnit", 100000)];
+    expect(computeFySetOff(yearOf(trades), []).taxDue).toBeNull();
+    const { gains } = realisedCgBucketsOf(trades);
+    expect(gains).toEqual({ stcg111A: 0, stcgOther: 0, ltcg112A: 0, ltcg112: 100000, ltcg112ALoss: 100000, ltcg112Loss: 0 });
+    // The netted buckets alone read {112A 0, 112 1 L} and priced 50 k at 12.5% = 6,250.
+    expect(computeHarvest([lt(-50000)], gains, "2026-01-15", "2026-03-31").taxSaved).toBeNull();
+  });
+
+  it("the 112A exemption headroom is '—' under a starting fork, and stated otherwise", () => {
+    const forked = realisedCgBucketsOf([ltSale("share", 100000), ltSale("share", -100000), ltSale("otherUnit", 100000)]).gains;
+    expect(harvestHeadroom(forked, 125000)).toBeNull();
+    expect(harvestHeadroom({ ...none, ltcg112A: 50000 }, 125000)).toBe(75000);
+    const sim = readFileSync("components/reports/harvest-sim.tsx", "utf8");
+    expect(sim).toMatch(/const headroom = harvestHeadroom\(gains, full\.rates\.ltcgExemption\)/);
+  });
+
+  it("…and so is a net short-term loss with gains in both long-term buckets", () => {
+    const r = computeHarvest([st(-10000)], { ...none, stcg111A: -20000, ltcg112A: 50000, ltcg112: 50000 }, "2026-01-15", "2026-03-31");
+    expect(r.taxSaved).toBeNull();
+  });
+
+  it("a loss row with ONE lawful target is no fork: 112A −50 k row, gold +1 L, LT lot −20 k → ₹2,500", () => {
+    const { gains } = realisedCgBucketsOf([ltSale("share", -50000), ltSale("otherUnit", 100000)]);
+    expect(computeHarvest([lt(-20000)], gains, "2026-01-15", "2026-03-31").taxSaved).toBe(2500);
+  });
+
+  it("realisedCgBucketsOf agrees with the set-off engine's aggregation, bucket by bucket", () => {
+    const trades = [ltSale("share", 100000), ltSale("share", -30000), ltSale("otherUnit", -10000), { ...ltSale("share", 5000), buyDate: "2025-12-01" }];
+    const y = yearOf(trades);
+    const { gains } = realisedCgBucketsOf(trades);
+    expect(gains).toEqual({ stcg111A: y.stcg111A, stcgOther: y.stcgOther, ltcg112A: y.ltcg112A, ltcg112: y.ltcg112, ltcg112ALoss: y.ltcg112ALoss, ltcg112Loss: y.ltcg112Loss });
+  });
+
+  it("MB-F5: an exited IPO row filed this FY reaches the buckets through ipoCgTrade; one filed last FY does not", () => {
+    const ipo = {
+      segment: "eq_delivery", assetClass: "share" as const, instrumentType: "equity",
+      buyDate: "2025-06-01", sellDate: "2025-06-10", fyDate: "2025-06-10",
+      grossPnl: 1000, netPnl: 960, buyValue: 10000, sellValue: 11000, chargesTotal: 40, isOpen: false, sttCtt: 11,
+    };
+    const old = { ...ipo, buyDate: "2025-01-02", sellDate: "2025-03-10", fyDate: "2025-03-10" };
+    const rows = ipoRowsClosedSince([ipo, old], "2025-04-01");
+    expect(rows).toEqual([ipo]);
+    expect(realisedCgBucketsOf(rows.map((r) => ipoCgTrade(r))).gains.stcg111A).toBe(971);
+  });
+
+  it("MB-F5: both pages fold in getTaxBase(person).ipoTaxRows through ipoCgTrade, into the one bucketing", () => {
+    for (const f of ["app/reports/harvest/page.tsx", "app/reports/advance-tax/page.tsx"]) {
+      const code = readFileSync(f, "utf8").replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, "");
+      expect(code, f).toMatch(/const ipoRowsFy = ipoRowsClosedSince\(getTaxBase\(person\)\.ipoTaxRows, fyStart\);/);
+      expect(code, f).toMatch(/for \(const r of ipoRowsFy\) cgRows\.push\(ipoCgTrade\(r\)\)/);
+      expect(code, f).toMatch(/realisedCgBucketsOf\(cgRows\)/);
+      // Never rebuilt from the IPO list itself (a linked exit would count twice).
+      expect(code, f).not.toMatch(/getIposComputed/);
+    }
   });
 });

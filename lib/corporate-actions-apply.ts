@@ -10,7 +10,20 @@ import { resolveTicker } from "@/lib/analytics/aliases";
 import { toPaise } from "@/lib/money";
 import { recordAudit } from "@/lib/audit";
 import { fyOf } from "@/lib/domain/trading-day";
+import { taxPersonKey } from "@/lib/domain/tax-person";
+import { getAccounts } from "@/lib/queries/accounts";
 
+
+/**
+ * account id → the TAX PERSON key (`taxPersonKey`) over EVERY account, archived
+ * included — never the request-cached view resolver (`resolveTaxScope`), which
+ * answers "what is on screen", not "whose shareholding is this". An id with no
+ * account row is its own person, as a blank identity is.
+ */
+export function dividendPersonResolver(): (accountId: number) => string {
+  const byId = new Map(getAccounts().map((a) => [a.id, taxPersonKey(a)]));
+  return (accountId) => byId.get(accountId) ?? `account:${accountId}`;
+}
 
 export interface ApplyResult {
   ok: boolean;
@@ -149,17 +162,27 @@ export function applyCorporateAction(id: number): ApplyResult {
   // ₹10,000 from FY 2025-26 — v4.9.0 D4). Seed the running total from any
   // dividend already posted for this symbol this FY (earlier corporate actions).
   // v4.9.0 W1 seam S2: s.194's year is the April-March financial year by statute — never the user's
-  // display FY setting (fyStartMonth) — and the running total belongs to ONE shareholder, so it is kept
-  // per account (the row's own account, invariant 8), never summed across books.
-  const fy = fyOf(action.exDate, 4, action.exDate);
+  // display FY setting (fyStartMonth).
+  // v4.9.0 fix wave (audit MB-F2): the running total belongs to the SHAREHOLDER — the TAX PERSON
+  // (`taxPersonKey`, the key /reports/tax and the CA packet sum dividends under), never one broking
+  // account: two accounts of one person × ₹6,000 cross the ₹10,000 line together. Every account,
+  // archived included, maps to its person; a blank identity is its own person (under-merge).
+  // Each ledger row still lands in its own account (invariant 8).
+  // Audit K3: an unreadable ex-date has no financial year — refuse, never file it under the raw string.
+  const fy = fyOf(action.exDate, 4, null);
+  if (!fy) return { ok: false, message: "The ex-date could not be read as a date — correct it before applying the dividend." };
+  const personOf = dividendPersonResolver();
   const priorDividends = db
     .select()
     .from(ledgerEntries)
     .where(eq(ledgerEntries.symbol, action.symbol))
     .all()
-    .filter((e) => e.type === "dividend" && fyOf(e.date, 4, e.date) === fy);
-  const cumulativeByAccount = new Map<number, number>();
-  for (const e of priorDividends) cumulativeByAccount.set(e.accountId, (cumulativeByAccount.get(e.accountId) ?? 0) + e.amountPaise / 100);
+    .filter((e) => e.type === "dividend" && fyOf(e.date, 4, null) === fy);
+  const cumulativeByPerson = new Map<string, number>();
+  for (const e of priorDividends) {
+    const p = personOf(e.accountId);
+    cumulativeByPerson.set(p, (cumulativeByPerson.get(p) ?? 0) + e.amountPaise / 100);
+  }
 
   let posted = 0;
   let tdsPosted = 0;
@@ -192,9 +215,10 @@ export function applyCorporateAction(id: number): ApplyResult {
       });
       posted++;
 
-      const cumulative = cumulativeByAccount.get(t.accountId) ?? 0;
+      const person = personOf(t.accountId);
+      const cumulative = cumulativeByPerson.get(person) ?? 0;
       const { tds } = computeEventTds(fy, cumulative, income);
-      cumulativeByAccount.set(t.accountId, cumulative + income);
+      cumulativeByPerson.set(person, cumulative + income);
       if (tds > 0) {
         const tdsIns = tx
           .insert(ledgerEntries)

@@ -118,8 +118,9 @@ export const SOURCE_CONNECTING = 0;
  * or null when the day has no known session hours.
  *
  * FROM THE MARKET CALENDAR (v4.6.0 W1, K3): the LATEST cash mark minute,
- * `cashMarkMinute()` — 15:36 since the Closing Auction Session, when an F&O
- * stock's close (struck by 15:35) is in; a non-CAS stock's 15:31 has passed by
+ * `cashMarkMinute()` — 15:36 from the Closing Auction Session (2026-08-03), when
+ * an F&O stock's close (struck by 15:35) is in, and 15:46 from 2026-12-07 (the
+ * auction's matching ends 15:45); a non-CAS stock's 15:31 has passed by
  * then, so one reconnect writes both. It was a typed 15:31 until then, which
  * wrote an F&O stock's PRE-AUCTION price as its close (R4 #8).
  */
@@ -388,7 +389,8 @@ export function linkStateFor(stored: KeyedLinkState, streamKey: string): LinkSta
  *
  *  - A frame that carries QUOTES is the only thing that makes the link "live".
  *    The route heartbeats every 25 s whether or not it ever subscribed — it
- *    does not subscribe at all outside 09:00–15:40 — so a heartbeat treated as
+ *    does not subscribe at all outside the calendar's live window (09:00–15:50
+ *    from 2026-12-07, `liveWindowOn`) — so a heartbeat treated as
  *    a live frame printed `Live · openalgo · 3 s` at 21:00 with no poll
  *    running behind it. Heartbeat-only is `connected`, which says the pipe is
  *    open and claims nothing about prices.
@@ -490,7 +492,8 @@ export function createStreamLink<T>(env: StreamLinkEnv<T>): StreamLink {
       setState({ ...state, at, symbolCount, transport });
       return;
     }
-    // A snapshot is honest about the clock: outside 09:00–15:40 the route ships
+    // A snapshot is honest about the clock: outside the live window (09:00–15:50
+    // from 2026-12-07) the route ships
     // the bridge's last prints beside `marketOpen: false` and never subscribes,
     // so those quotes are marks, not a live pipe. "Live" is earned only by a
     // quote-bearing frame the route sent while it was subscribed.

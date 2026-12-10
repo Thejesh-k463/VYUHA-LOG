@@ -6,10 +6,12 @@ import { ChallanEditor, type ChallanEditorRow } from "@/components/reports/chall
 import { getHarvestTrades } from "@/lib/queries/trades";
 import { getFifoBook } from "@/lib/queries/realised-rows";
 import { getMtmMap } from "@/lib/queries/mtm";
-import { classifyGain, fmvTotalOf, MTF_NOT_DEDUCTED_NOTE } from "@/lib/analytics/capital-gains";
+import { fmvTotalOf, MTF_NOT_DEDUCTED_NOTE, type CapitalGainsTrade } from "@/lib/analytics/capital-gains";
 import { assetClassFor, heldMoreThanMonths, holdingMonthsFor } from "@/lib/analytics/cg-heads";
 import { getSettings } from "@/lib/queries/settings";
-import { computeHarvest, openLotsOf, type OpenLot, type RealisedCgBuckets } from "@/lib/analytics/harvest";
+import { computeHarvest, ipoRowsClosedSince, openLotsOf, realisedCgBucketsOf, type OpenLot } from "@/lib/analytics/harvest";
+import { ipoCgTrade } from "@/lib/analytics/itr";
+import { getTaxBase } from "@/lib/queries/tax-itr";
 import { computeAdvanceTax } from "@/lib/analytics/advance-tax";
 import { closedOnOrAfter, fyDateOf } from "@/lib/analytics/tax";
 import { section } from "@/lib/analytics/statute";
@@ -76,12 +78,19 @@ export default async function AdvanceTaxPage({
   // v4.9.0 D5 (owner ruling A4) — the TAX basis, byte-identical to /reports/harvest.
   const { realised, openTranches } = getFifoBook(trades);
 
+  // v4.9.0 fix wave (MB-F5) — the exited IPOs THE tax base files this FY
+  // (unlinked only: a linked exit is counted through its trade). Read ONCE and
+  // fed to both the total below and the capital-gains buckets.
+  const ipoRowsFy = ipoRowsClosedSince(getTaxBase(person).ipoTaxRows, fyStart);
+
   // Realised net P&L booked this FY (closed, dated trades) — all segments,
-  // because the calculator estimates TOTAL tax, not capital gains alone.
+  // because the calculator estimates TOTAL tax, not capital gains alone — plus
+  // the exited IPOs, as /reports/tax's FY total counts them.
   const realisedFy = realised
     // v4.6.0 fix wave (CC-2) — closed this FY: a short closes on its buy-back.
     .filter((t) => !t.isOpen && closedOnOrAfter(t, fyStart))
-    .reduce((s, t) => s + t.netPnl, 0);
+    .reduce((s, t) => s + t.netPnl, 0)
+    + ipoRowsFy.reduce((s, r) => s + r.netPnl, 0);
 
   // ── Harvest link (v3.5.0) ────────────────────────────────────────────────
   // Same lot construction and realised-CG window as /reports/harvest, so the
@@ -93,7 +102,8 @@ export default async function AdvanceTaxPage({
   const lots: OpenLot[] = openLotsOf(
     trades.filter((t) => t.isOpen && EQUITY_SEGMENTS.has(t.segment)),
     openTranches,
-    (t) => mtm.get(t.symbol.toUpperCase()) ?? t.closingPrice ?? t.avgBuyPrice,
+    // v4.9.0 fix wave (MB-F1) — no mark, no figure: never the average cost.
+    (t) => mtm.get(t.symbol.toUpperCase()) ?? t.closingPrice ?? null,
     (t, acquiredOn) => {
       const assetClass = assetClassFor({ segment: t.segment, isin: t.isin, symbol: t.symbol });
       return heldMoreThanMonths(acquiredOn, today, holdingMonthsFor(assetClass, today)) ? "LT" : "ST";
@@ -103,13 +113,15 @@ export default async function AdvanceTaxPage({
   // classifyGain keeps this loop identical to /reports/harvest — including
   // the 31-Jan-2018 grandfathering path — so the two pages state one figure.
   // v4.9.0 D1 — per bucket, byte-identical to /reports/harvest.
-  const gains: RealisedCgBuckets = { stcg111A: 0, stcgOther: 0, ltcg112A: 0, ltcg112: 0 };
-  /** Realised this FY with NO determinable head — excluded from both, stated. */
-  let realisedUndetermined = 0;
+  // Realised this FY with NO determinable head (`realisedUndetermined`) is
+  // excluded from every bucket and stated.
+  // v4.9.0 fix wave (MB-F5) — plus the exited IPOs THE tax base files, through
+  // THE one IPO mapping — byte-identical to /reports/harvest.
+  const cgRows: CapitalGainsTrade[] = [];
   for (const t of realised) {
     // v4.6.0 fix wave (CC-2) — the FY window files a row by its CLOSING leg.
     if (t.isOpen || !EQUITY_SEGMENTS.has(t.segment) || !closedOnOrAfter(t, fyStart)) continue;
-    const g = classifyGain({
+    cgRows.push({
       segment: t.segment,
       assetClass: assetClassFor({ segment: t.segment, isin: t.isin, symbol: t.symbol }),
       sttCtt: t.sttCtt,
@@ -125,9 +137,9 @@ export default async function AdvanceTaxPage({
       // scaling as tax-itr.ts and /reports/harvest.
       fmv31Jan2018: fmvTotalOf(t),
     });
-    if (g?.bucket === "cgUndetermined") realisedUndetermined += g.taxableGain;
-    else if (g && g.bucket in gains) gains[g.bucket as keyof RealisedCgBuckets] += g.taxableGain;
   }
+  for (const r of ipoRowsFy) cgRows.push(ipoCgTrade(r));
+  const { gains, undetermined: realisedUndetermined } = realisedCgBucketsOf(cgRows);
 
   const harvest = computeHarvest(lots, gains, today, fyEnd);
   const harvestableLoss = harvest.stLoss + harvest.ltLoss;

@@ -71,7 +71,7 @@ function openAlgoTabLabel(): string {
 
 /** The Broker Truth screen's own PageHeader title. */
 function brokerTruthLabel(): string {
-  const m = read(RECONCILE).match(/title="([^"]+)"/);
+  const m = read(RECONCILE).match(/title(?:=|:\s*)"([^"]+)"/);
   expect(m, `${RECONCILE} no longer sets a PageHeader title`).not.toBeNull();
   return m![1];
 }

@@ -9,6 +9,7 @@ import { getIndexLotSizes } from "@/lib/queries/instruments";
 import { planForView } from "@/lib/queries/broker-plan";
 import { getPlanPricingNotice } from "@/lib/queries/data-quality";
 import { BROKERS } from "@/lib/domain/constants";
+import { getSelectedAccountId } from "@/lib/queries/accounts";
 
 export const dynamic = "force-dynamic";
 
@@ -60,7 +61,12 @@ export default function CalculatorPage() {
           </Link>
           .
         </p>
-        <TradeCalculator rates={rates} accountPlans={accountPlans} planNotice={getPlanPricingNotice()} mtfMarginByBroker={mtfMarginByBroker} marginRates={marginRates} indexLots={indexLots} />
+        {/* KEYED ON THE ACCOUNT (v4.9.0 FX-UI-a, UB-F2) — the same hazard
+            app/layout.tsx keys the palette for: the account switcher POSTs then
+            router.refresh(), which never tears down client state, so the Trade
+            Ticket panel inside kept the previous book's ticket list and its
+            All-accounts lock. The key remounts the calculator on a switch. */}
+        <TradeCalculator key={`trade-calculator:${getSelectedAccountId()}`} rates={rates} accountPlans={accountPlans} planNotice={getPlanPricingNotice()} mtfMarginByBroker={mtfMarginByBroker} marginRates={marginRates} indexLots={indexLots} />
       </div>
     </>
   );

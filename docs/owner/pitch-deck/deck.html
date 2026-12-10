@@ -121,7 +121,7 @@
       <h2>What ships today (v2.99.100)</h2>
       <ul>
         <li><strong>Import:</strong> 6 auto-detected broker formats (Zerodha, Dhan, Groww, Angel One, Upstox, Paytm Money) + any CSV via a column mapper + 3 broker-API pulls (Kite Connect, Dhan, Angel One SmartAPI).</li>
-        <li><strong>Charges engine:</strong> STT/CTT, stamp duty, GST, exchange &amp; SEBI charges from a broker × segment × exchange rate table — within 0.69% of a real broker report across 92 verified rows.</li>
+        <li><strong>Charges engine:</strong> STT/CTT, stamp duty, GST, exchange &amp; SEBI charges from a broker × segment × exchange rate table — exchange &amp; SEBI charges within ₹0.02 of a real 92-row Dhan report (STT and stamp duty read higher — stated, not hidden).</li>
         <li><strong>Analytics:</strong> expectancy, R-multiples, setups, mistakes, time-of-day, sector and theme lenses, options-seller journal, risk, staged positions, MTF.</li>
         <li><strong>Tax pack:</strong> FY-wise P&amp;L, STCG/LTCG, speculative vs non-speculative, ITR-schedule export.</li>
       </ul>
@@ -172,7 +172,7 @@
   <h1 style="font-size:32px;margin-bottom:16px;">Tax pack and the charges engine — computed, not copied; reconcilable against a contract note.</h1>
   <div class="grid cols2">
     <div class="shot"><img src="../../screenshots/tax-pack.png" alt="Tax pack"><div class="cap"><strong>Tax pack:</strong> FY-wise realised P&amp;L, STCG/LTCG, speculative vs non-speculative, ITR schedule export — blank where a figure cannot be derived, never a 0.</div></div>
-    <div class="shot"><img src="../../screenshots/calculator.png" alt="Charges calculator"><div class="cap"><strong>Charges engine:</strong> STT/CTT, stamp duty, GST, exchange &amp; SEBI charges from a broker × segment × exchange <code class="mono">charge_config</code> table — <strong style="color:#f0b429;">within 0.69% of a real broker report across 92 verified rows</strong>.</div></div>
+    <div class="shot"><img src="../../screenshots/calculator.png" alt="Charges calculator"><div class="cap"><strong>Charges engine:</strong> STT/CTT, stamp duty, GST, exchange &amp; SEBI charges from a broker × segment × exchange <code class="mono">charge_config</code> table — <strong style="color:#f0b429;">exchange &amp; SEBI charges within ₹0.02 of a real 92-row Dhan report (STT and stamp duty read higher — stated, not hidden)</strong>.</div></div>
   </div>
   <div class="foot"><span>Vyuha · local-first trade journal · not investment advice</span><span>8</span></div>
 </section>
@@ -206,7 +206,7 @@
     <div class="card"><h2>Three-year cost is a subtraction, not a subscription</h2><p>Lifetime is ₹29,999 once. Three years of the global journals runs ≈ ₹47,000–95,000 at their current prices.</p></div>
     <div class="card"><h2>Your data lives on your machine</h2><p>There is no Vyuha server to send it to. Every competitor is a web app with a login; Vyuha is a desktop app with a file.</p></div>
     <div class="card"><h2>The only lifetime licence in the table</h2><p>Every competitor listed is subscription-only. Vyuha is the one product you can stop paying for and keep.</p></div>
-    <div class="card"><h2>Indian statutory charges are computed, not copied</h2><p>STT/CTT, stamp duty, GST, exchange and SEBI charges from a broker × segment × exchange rate table — within 0.69% of a real broker report across 92 verified rows. Parsing charges a broker already reported is not computing them.</p></div>
+    <div class="card"><h2>Indian statutory charges are computed, not copied</h2><p>STT/CTT, stamp duty, GST, exchange and SEBI charges from a broker × segment × exchange rate table — exchange &amp; SEBI charges within ₹0.02 of a real 92-row Dhan report (STT and stamp duty read higher — stated, not hidden). Parsing charges a broker already reported is not computing them.</p></div>
     <div class="card"><h2>The core journal is never metered</h2><p>Recording trades, every importer, backups — free forever, no monthly trade cap, no account cap. Free tiers elsewhere meter trades, executions or accounts.</p></div>
     <div class="card"><h2>Works with no internet at all</h2><p>Journal on a train, in a dealing room, anywhere — the app never needs a connection to record or analyse.</p></div>
   </div>

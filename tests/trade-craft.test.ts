@@ -26,7 +26,7 @@ describe("the Trade Craft page keeps its structural wiring", () => {
   const src = read(PAGE);
 
   it("stays Pro-gated and force-dynamic", () => {
-    expect(src).toContain("<ProGate>");
+    expect(src).toMatch(/<ProGate[\s>]/);
     expect(src).toContain('export const dynamic = "force-dynamic"');
   });
 

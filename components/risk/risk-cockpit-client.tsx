@@ -32,6 +32,20 @@ import { ChevronDown, SlidersHorizontal, ShieldAlert, ShieldCheck, CircleX } fro
 /** LB-01: the tile's line when no position has a stop — the same sentence as the Live Desk's. */
 const openRiskNoStops = (n: number) => `0 of ${n} ${n === 1 ? "position has" : "positions have"} a stop, so open risk is not measured.`;
 
+/**
+ * One position's open-risk cell (fix lane FX-MKT, K1 / D7). A staged ladder with an
+ * unstopped tranche measures only its stopped tranches, so its figure is a lower
+ * bound and says "at least" — never a confident total.
+ */
+export function positionOpenRiskText(
+  p: Pick<ExposurePosition, "openRiskAmt" | "openRiskPct" | "openRiskLowerBound">,
+  asPct: boolean,
+): string {
+  if (p.openRiskAmt == null) return "—";
+  const v = asPct ? `${(p.openRiskPct as number).toFixed(2)}%` : inrCompact(p.openRiskAmt);
+  return p.openRiskLowerBound ? `at least ${v}` : v;
+}
+
 const POSITION_EXPORT_COLS = [
   { key: "symbol", label: "Symbol" }, { key: "bucket", label: "Bucket" }, { key: "segment", label: "Segment" },
   { key: "side", label: "Side" }, { key: "qty", label: "Qty" }, { key: "entry", label: "Entry" },
@@ -433,7 +447,7 @@ function Tile({
     <div
       className={`rounded-xl border bg-background/30 p-4 ${highlight ? "border-warning/50" : "border-border"} ${
         clickable
-          ? "cursor-pointer transition-[box-shadow,border-color] duration-200 hover:border-primary/45 hover:shadow-[0_0_26px_-8px_color-mix(in_oklab,var(--color-primary)_55%,transparent)]"
+          ? "cursor-pointer transition-[box-shadow,border-color] duration-[var(--motion-1)] hover:border-primary/45 hover:shadow-[0_0_26px_-8px_color-mix(in_oklab,var(--color-primary)_55%,transparent)]"
           : ""
       }`}
       {...(clickable
@@ -516,7 +530,7 @@ function PositionRow({
         </div>
         <div className="w-28 text-right">
           <span className="rounded-md bg-warning/15 px-2 py-1 text-xs font-medium tabular-nums text-warning">
-            {p.openRiskAmt == null ? "—" : capitalKnown ? `${(p.openRiskPct as number).toFixed(2)}%` : inrCompact(p.openRiskAmt)}
+            {positionOpenRiskText(p, capitalKnown)}
           </span>
         </div>
         <div className="flex w-36 items-center justify-end gap-2">
@@ -552,7 +566,7 @@ function PositionRow({
             <Detail k="Trailing SL" v={p.trailingSl == null ? "—" : num(p.trailingSl, 2)} />
             <Detail k="Target" v={p.target == null ? "—" : num(p.target, 2)} />
             <Detail k="Reward:Risk" v={p.rr == null ? "—" : `${p.rr.toFixed(2)}R`} />
-            <Detail k="Open risk ₹" v={p.openRiskAmt == null ? "—" : inrCompact(p.openRiskAmt)} cls="text-warning" />
+            <Detail k="Open risk ₹" v={positionOpenRiskText(p, false)} cls="text-warning" />
             <Detail k="Initial risk ₹" v={p.initialRiskAmt == null ? "—" : inrCompact(p.initialRiskAmt)} />
             <Detail k="Days held" v={p.daysHeld ?? "—"} />
             <Detail k="DTE" v={p.dte ?? "—"} />

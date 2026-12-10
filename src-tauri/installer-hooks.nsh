@@ -149,7 +149,7 @@
         StrCpy $8 "You ticked 'Delete the application data', so that folder will be ERASED once the copy is made."
       ${EndIf}
       ; OK jumps past the two cancel instructions (SetErrorLevel + Quit).
-      MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "Your journal database and your licence key live in:$\r$\n$APPDATA\${BUNDLEID}$\r$\n$\r$\n$8$\r$\n$\r$\nBefore anything is removed, Vyuha will copy the journal database (vyuha.sqlite), the key that unlocks your licence (vault.key) and your attachments to:$\r$\n$7$\r$\n$\r$\nOK continues the uninstall. Cancel keeps everything exactly as it is." /SD IDOK IDOK +3
+      MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "Your journal database and your licence key live in:$\r$\n$APPDATA\${BUNDLEID}$\r$\n$\r$\n$8$\r$\n$\r$\nBefore anything is removed, Vyuha will copy the journal database (vyuha.sqlite), the key that unlocks your licence (vault.key), your attachments and your saved backups and snapshots to:$\r$\n$7$\r$\n$\r$\nOK continues the uninstall. Cancel keeps everything exactly as it is." /SD IDOK IDOK +3
       SetErrorLevel 1
       Quit
       CreateDirectory "$7"
@@ -174,6 +174,19 @@
         CopyFiles /SILENT "$APPDATA\${BUNDLEID}\backups\*.sqlite" "$7\backups"
         ${If} ${Errors}
           StrCpy $9 "the pre-migration backups could not be copied"
+        ${EndIf}
+      ${EndIf}
+      ; v4.9.0 FX-DATA: the rolling verified snapshots (FE-14,
+      ; lib/jobs/snapshots.ts -> <data folder>\snapshots\). Same gate pattern as
+      ; backups\: the files actually copied, never `\*.*` (an empty folder would
+      ; set the error flag and stop the uninstall). `*.sqlite*` carries each
+      ; file's `.sqlite.json` sidecar (its recorded sha256) with it.
+      ${If} ${FileExists} "$APPDATA\${BUNDLEID}\snapshots\*.sqlite"
+        CreateDirectory "$7\snapshots"
+        ClearErrors
+        CopyFiles /SILENT "$APPDATA\${BUNDLEID}\snapshots\*.sqlite*" "$7\snapshots"
+        ${If} ${Errors}
+          StrCpy $9 "the snapshots could not be copied"
         ${EndIf}
       ${EndIf}
       ${If} ${FileExists} "$APPDATA\${BUNDLEID}\attachments\*.*"

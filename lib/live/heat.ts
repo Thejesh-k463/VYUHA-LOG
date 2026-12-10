@@ -31,6 +31,7 @@
  * tick — an absent opinion, rendered as an absent mark.
  */
 
+import { stagedGapParts, type RiskTranche } from "@/lib/risk/staged-risk";
 import { ppmFloor } from "./tracker-row";
 import type { Paise, Ppm, Ratio } from "./types";
 
@@ -43,6 +44,15 @@ export interface HeatRow {
   investedP: Paise;
   sector: string | null;
   sectorTier: string | null;
+  /**
+   * A STAGED row's per-stopped-tranche signed risks (fix lane FX-MKT, D7). When
+   * present, heat clamps EACH part at 0 (a tranche trailed past its own fill is
+   * locked-in profit, not a credit against its sibling's risk) instead of the
+   * netted `riskAtStopP`; the row still counts once.
+   */
+  riskPartsP?: readonly Paise[] | null;
+  /** True when a staged row has an unstopped tranche: its risk is a lower bound. */
+  riskLowerBound?: boolean;
 }
 
 export interface HeatView {
@@ -81,6 +91,11 @@ export interface HeatView {
   /** Rows WITH a stop — `rowsCounted − rowsWithoutStop`; the "0 of N have a stop" numerator. */
   stoppedRows: number;
   /**
+   * Stopped STAGED rows with an unstopped tranche (fix lane FX-MKT, D7): counted,
+   * but only their stopped tranches are measured — they too make heat a lower bound.
+   */
+  partialRows: number;
+  /**
    * v4.9.0 W0 LB-01 (owner A8): what kind of measurement heat is.
    * `complete` — every row has a stop (an empty book included: 0 is TRUE of it);
    * `lower-bound` — some rows have none, so heat is at least this much;
@@ -105,6 +120,7 @@ export function portfolioHeat(rows: readonly HeatRow[], capitalP: Paise | null, 
   let lockedInProfitP = 0;
   let exposureP = 0;
   let rowsWithoutStop = 0;
+  let partialRows = 0;
   let heatPpm: Ppm | null = capital === null ? null : 0;
 
   for (const r of rows) {
@@ -113,11 +129,17 @@ export function portfolioHeat(rows: readonly HeatRow[], capitalP: Paise | null, 
       rowsWithoutStop += 1;
       continue;
     }
+    if (r.riskLowerBound) partialRows += 1;
     // A stop beyond entry is locked-in profit, NOT negative risk. See the
     // header: netting it into the sum lets one winner cancel another row's
-    // real exposure and prints a book as cooler than it is.
-    const riskP = Math.max(r.riskAtStopP, 0);
-    lockedInProfitP += Math.max(-r.riskAtStopP, 0);
+    // real exposure and prints a book as cooler than it is. A staged row
+    // applies the same rule per tranche (`riskPartsP`).
+    const parts = r.riskPartsP && r.riskPartsP.length > 0 ? r.riskPartsP : [r.riskAtStopP];
+    let riskP = 0;
+    for (const part of parts) {
+      riskP += Math.max(part, 0);
+      lockedInProfitP += Math.max(-part, 0);
+    }
     openRiskP += riskP;
     if (capital !== null && heatPpm !== null) {
       // Floor PER ROW, per spec §2.3, then sum. See the header note.
@@ -128,7 +150,7 @@ export function portfolioHeat(rows: readonly HeatRow[], capitalP: Paise | null, 
   const exposure: Ratio = { ppm: ppmFloor(exposureP, capital), denominator: capital };
   const stoppedRows = rows.length - rowsWithoutStop;
   const basis: HeatBasis =
-    rows.length > 0 && stoppedRows === 0 ? "no-stops" : rowsWithoutStop > 0 ? "lower-bound" : "complete";
+    rows.length > 0 && stoppedRows === 0 ? "no-stops" : rowsWithoutStop > 0 || partialRows > 0 ? "lower-bound" : "complete";
   // No stop anywhere: nothing was measured, so neither figure is 0 (invariant 6).
   const heat = basis === "no-stops" ? null : heatPpm;
   // A lower bound can prove the ceiling crossed, never that it was not.
@@ -147,6 +169,7 @@ export function portfolioHeat(rows: readonly HeatRow[], capitalP: Paise | null, 
     rowsCounted: rows.length,
     rowsWithoutStop,
     stoppedRows,
+    partialRows,
     basis,
   };
 }
@@ -286,6 +309,44 @@ export interface GapHeatView {
   /** C — Σ qty × mark (entry when unmarked) over the rows with no stop. Never summed. */
   stoplessP: Paise;
   stoplessRows: number;
+}
+
+/** One /risk position (rupees, `ExposureInput`'s shape) as `gapHeatRowsOf` reads it. */
+export interface GapSourcePosition {
+  id: number;
+  side?: "long" | "short";
+  qty: number;
+  entry: number;
+  mtm: number;
+  /** MA-F3: false when `mtm` is the entry fallback — the gap view then has NO mark. */
+  marked?: boolean;
+  originalSl: number | null;
+  trailingSl: number | null;
+  tranches?: readonly RiskTranche[] | null;
+}
+
+/**
+ * /risk's gap-heat rows (v4.9.0 fix lane FX-MKT, D7 + MA-F3). An unstaged row keeps
+ * trailing ?? original at the weighted entry; a STAGED row is read by its tranches
+ * (`stagedGapParts`, the Live Desk's own rows): one row per stopped tranche at its
+ * OWN fill plus one stopless row. An unmarked position hands gapHeat `markP: null`,
+ * exactly as the desk's mark chain does — not its entry dressed up as a mark.
+ */
+export function gapHeatRowsOf(
+  positions: readonly GapSourcePosition[],
+  barsOf: (id: number) => readonly GapBar[],
+): GapHeatRow[] {
+  return positions.flatMap((i) => {
+    const side = i.side ?? "long";
+    const gaps = adverseGaps(barsOf(i.id), side);
+    const markP = i.marked === false ? null : Math.round(i.mtm * 100);
+    const tr = i.tranches && i.tranches.length > 0 ? i.tranches : null;
+    if (!tr) {
+      const stop = i.trailingSl ?? i.originalSl ?? null;
+      return [{ id: i.id, side, qty: i.qty, investedP: Math.round(i.qty * i.entry * 100), stopP: stop === null ? null : Math.round(stop * 100), markP, gaps }];
+    }
+    return stagedGapParts(tr).map((part) => ({ id: i.id, side, ...part, markP, gaps }));
+  });
 }
 
 export function gapHeat(rows: readonly GapHeatRow[]): GapHeatView {

@@ -24,6 +24,13 @@ import { openTempDb, tradeRow, type TempDb } from "./helpers/temp-db";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+// FX-UI-a (UB-F3): the panel's DEFAULT order is now the server's own (rankReviewQueue), so seam 6
+// stores a "Newest close first" choice to drive a real client re-sort. Pass-through everywhere else.
+const storedPrefs = vi.hoisted(() => ({ review: null as string | null }));
+vi.mock("@/components/layout/use-stored-value", async (orig) => {
+  const m = await orig<typeof import("@/components/layout/use-stored-value")>();
+  return { ...m, useStoredValue: (k: string) => (k === "vyuha-review-prefs" && storedPrefs.review != null ? storedPrefs.review : m.useStoredValue(k)) };
+});
 
 let t: TempDb;
 const run = (s: string, ...a: unknown[]) => t.sqlite.prepare(s).run(...a);
@@ -335,11 +342,11 @@ describe("seams 2+3 — one stored contract mark prices /risk and /performance a
       run("UPDATE trades SET sl_planned = 100 WHERE id = ?", OPT);
       run("UPDATE trades SET sl_planned = 1350 WHERE id = ?", SHORT);
     }
-  }, 30_000);
+  }); // default timeout: measured 35 ms locally 2026-12-10 (one sequential run of the 13 files, other builders' vitest runs on the machine) — x15 still clears the default
 
   // Fix lane D2, the measured half: tranche 1 (50 @ 100, stop 90) stopped, tranche 2 (50 @ 200) not. The card reads the
-  // stopped tranche at the position's weighted-average entry (150 — invariant 4, staged.ts's own avgOpen rule):
-  // A = 50 × (150 − 90) = ₹3,000 (no gap series → B = A, lower bound); the unstopped 50 joins the stopless figure as
+  // stopped tranche at its OWN fill (release-audit FX-MKT, D7 — supersedes fix lane D2's weighted-entry note):
+  // A = 50 × (100 − 90) = ₹500 (no gap series → B = A, lower bound); the unstopped 50 joins the stopless figure as
   // ONE row (50 × mark 150 = ₹7,500). The position-level stop (140) is never read: it would print 100 × 10 = ₹1,000.
   it("seam 3: a partly stopped ladder → A from the stopped tranche only; the unstopped remainder is one stopless row", async () => {
     const { GAP_HEAT_COPY } = await import("@/components/live/desk-copy");
@@ -356,7 +363,7 @@ describe("seams 2+3 — one stored contract mark prices /risk and /performance a
     ] as never).run();
     try {
       const text = flat(((await import("@/app/risk/page")).default as () => unknown)()).join("");
-      expect(text).toContain(GAP_HEAT_COPY.pair(inr(3_000), inr(3_000)));
+      expect(text).toContain(GAP_HEAT_COPY.pair(inr(500), inr(500)));
       // OPT 75 × 160 + SHORT 10 × 1300 + TCS 5 × 3000 + the ladder's unstopped 50 × 150 = ₹47,500 over 4 rows.
       expect(text).toContain(GAP_HEAT_COPY.stopless(inr(47_500), 4));
     } finally {
@@ -365,7 +372,7 @@ describe("seams 2+3 — one stored contract mark prices /risk and /performance a
       run("UPDATE trades SET sl_planned = 100 WHERE id = ?", OPT);
       run("UPDATE trades SET sl_planned = 1350 WHERE id = ?", SHORT);
     }
-  }, 30_000);
+  }); // default timeout: measured 44 ms locally 2026-12-10 (one sequential run of the 13 files, other builders' vitest runs on the machine) — x15 still clears the default
 
   // SEAM DEFECT (recorded, PRE-W2 formula, now fed B-MKT's contract mark): app/reports/performance/page.tsx:185-194
   // takes open qty as `max(buyQty − sellQty, 0) || buyQty` and unrealised as `(px − avgBuyPrice) × qty`, so a
@@ -393,7 +400,7 @@ describe("seams 2+3 — one stored contract mark prices /risk and /performance a
       run("DELETE FROM trades WHERE id = ?", SHORT_OPT);
       run("DELETE FROM fo_contract_marks WHERE optn_tp = 'PE'");
     }
-  }, 30_000);
+  }); // default timeout: measured 50 ms locally 2026-12-10 (one sequential run of the 13 files, other builders' vitest runs on the machine) — x15 still clears the default
 
   it("seam 3: an EXPIRED trial (real licence) → no gapHeat key on the desk wire, no gap card on /risk", async () => {
     const { getEntitlement } = await import("@/lib/queries/license");
@@ -416,7 +423,7 @@ describe("seam 6 — after the panel's client re-sort each why chip stays on its
   afterAll(() => run("DELETE FROM trades"));
   it("the rendered chip after each trade's symbol is rankReviewQueue's chip for THAT trade", async () => {
     run("DELETE FROM trades");
-    // Rank order (by |net| vs median) differs from the panel's default newest-close sort.
+    // Rank order (by |net| vs median) differs from a STORED newest-close sort (the default keeps rank order).
     const rows = [
       { id: 701, symbol: "RQA", netPnl: -40_000, sellDate: "2026-11-02" },
       { id: 702, symbol: "RQB", netPnl: 200, sellDate: "2026-12-05" },
@@ -433,11 +440,13 @@ describe("seam 6 — after the panel's client re-sort each why chip stays on its
     const { ReviewQueuePanel } = await import("@/components/review/review-queue-panel");
     const queue = getReviewQueue();
     const expected = new Map(rankReviewQueue(rows).map((r) => [r.id, r.why]));
+    storedPrefs.review = JSON.stringify({ v: 1, sort: "recent" });
     const html = renderToStaticMarkup(
       createElement(ReviewQueuePanel, { rows: queue.rows, total: queue.total, limit: queue.limit, why: queue.why, reviewed: [], reviewedTotal: 0, reviewedLimit: 10, playbooks: [], weekStart: "2026-12-07", weekEnd: "2026-12-13", aggregateView: false }),
     );
     // Panel order really differs from the server's (the seam only matters when it does).
     const panelOrder = rows.map((r) => [r.id, html.indexOf(`>${r.symbol}<`)] as const).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+    storedPrefs.review = null;
     expect(panelOrder).not.toEqual(queue.rows.map((r) => r.id));
     for (const r of rows) {
       const at = html.indexOf(`>${r.symbol}<`);
@@ -445,6 +454,32 @@ describe("seam 6 — after the panel's client re-sort each why chip stays on its
       const chip = html.slice(at).match(/data-testid="queue-why"[^>]*>([^<]*)</)?.[1]?.replace(/&#x27;/g, "'");
       expect([r.symbol, chip]).toEqual([r.symbol, expected.get(r.id)]);
     }
+  });
+
+  it("FX-UI-a UB-F3: with no stored choice the panel keeps the server's ranked order", async () => {
+    run("DELETE FROM trades");
+    const rows = [
+      { id: 711, symbol: "RQF", netPnl: -40_000, sellDate: "2026-11-02" },
+      { id: 712, symbol: "RQG", netPnl: 200, sellDate: "2026-12-05" },
+      { id: 713, symbol: "RQH", netPnl: -300, sellDate: "2026-12-04" },
+      { id: 714, symbol: "RQI", netPnl: 9_000, sellDate: "2026-11-20" },
+      { id: 715, symbol: "RQJ", netPnl: 250, sellDate: "2026-12-06" },
+    ];
+    t.db
+      .insert(t.schema.trades)
+      .values(rows.map((r) => tradeRow({ id: r.id, accountId: 1, symbol: r.symbol, tradingsymbol: r.symbol, buyDate: r.sellDate, sellDate: r.sellDate, buyQty: 1, sellQty: 1, avgBuyPrice: 1000, avgSellPrice: 1000 + r.netPnl, netPnl: r.netPnl, isOpen: false })))
+      .run();
+    const { getReviewQueue } = await import("@/lib/queries/review");
+    const { ReviewQueuePanel } = await import("@/components/review/review-queue-panel");
+    const queue = getReviewQueue();
+    storedPrefs.review = null;
+    const html = renderToStaticMarkup(
+      createElement(ReviewQueuePanel, { rows: queue.rows, total: queue.total, limit: queue.limit, why: queue.why, reviewed: [], reviewedTotal: 0, reviewedLimit: 10, playbooks: [], weekStart: "2026-12-07", weekEnd: "2026-12-13", aggregateView: false }),
+    );
+    const panelOrder = rows.map((r) => [r.id, html.indexOf(`>${r.symbol}<`)] as const).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+    // The server's order is NOT date order here, so equality proves no client re-sort ran.
+    expect(queue.rows.map((r) => r.id)).not.toEqual([715, 712, 713, 714, 711]);
+    expect(panelOrder).toEqual(queue.rows.map((r) => r.id));
   });
 });
 

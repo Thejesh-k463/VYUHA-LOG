@@ -128,6 +128,9 @@ describe("the Settings switch route (consent is checked server-side)", () => {
   const row = () => t.sqlite.prepare("SELECT fo_marks_enabled m, fo_ban_enabled b, nse_data_ack_version a FROM settings").get();
 
   it("switching on without the current ack is refused; with acknowledge it records v1; off needs nothing", async () => {
+    // FX-MKT UB-F4: an enabling save now starts the job(s) in the background — stub
+    // NSE (404) so nothing leaves the machine, and await that run before the end.
+    stubFetch(() => new Response("", { status: 404 }));
     t.sqlite.prepare("UPDATE settings SET fo_marks_enabled = 0, fo_ban_enabled = 0, nse_data_ack_version = NULL").run();
     expect(await post({ foMarksEnabled: true, foBanEnabled: false })).toBe(400);
     expect(row()).toEqual({ m: 0, b: 0, a: null });
@@ -137,6 +140,7 @@ describe("the Settings switch route (consent is checked server-side)", () => {
     expect(row()).toEqual({ m: 0, b: 0, a: 1 });
     t.sqlite.prepare("UPDATE settings SET nse_data_ack_version = 0").run(); // an older text's ack
     expect(await post({ foMarksEnabled: false, foBanEnabled: true })).toBe(400);
+    await ban.pendingNseDataRun();
   });
 });
 

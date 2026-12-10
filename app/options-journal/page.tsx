@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { KpiCard } from "@/components/kpi-card";
 import { OptionsJournalEditor } from "@/components/behavior/options-journal-editor";
@@ -39,9 +38,10 @@ export default function OptionsJournalPage() {
   const iv = ivRankReport(options);
   const theta = thetaEfficiency(options);
   return <>
-    <PageHeader title="Options Seller Journal" description="Premium capture, IV change, hedge state, DTE, adjustments and expiry outcomes." />
-    <div className="space-y-5 p-6">
-        <ProGate>
+        <ProGate
+          header={{ title: "Options Seller Journal", description: "Premium capture, IV change, hedge state, DTE, adjustments and expiry outcomes." }}
+          bodyClassName="space-y-5 p-6"
+        >
       <Eyebrow hint="click any card for the breakdown">The book</Eyebrow>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard label="Seller trades" valueNum={seller.count} format="int" sub={`${seller.closed} closed · ${seller.count - seller.closed} open`} detail={details.trades} />
@@ -155,6 +155,5 @@ export default function OptionsJournalPage() {
       </CardContent></Card>
       <p className="text-[0.6875rem] text-muted-foreground">Premium capture is descriptive. Return-on-risk uses the recorded risk amount when present; it is not a broker SPAN statement. IV fields are user/broker observations, never silently inferred.</p>
     </ProGate>
-      </div>
   </>;
 }

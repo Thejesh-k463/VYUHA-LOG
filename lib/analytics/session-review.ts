@@ -7,6 +7,8 @@ export interface SessionPlanInput {
   cutoffTime: string | null;
 }
 
+import { trustedTimes } from "./behaviour-events";
+
 export interface SessionTradeInput {
   id: number;
   symbol: string;
@@ -14,7 +16,25 @@ export interface SessionTradeInput {
   entryDate: string | null;
   entryTime: string | null;
   netPnl: number;
+  /**
+   * v4.9.0 FX-PAIR: what the behaviour event model's time guard (`trustedTimes`)
+   * reads — a short from a side-blind time writer without the times-by-side
+   * note, or a same-day entry stamp after its exit, is UNTIMED here (neither
+   * compliant nor a breach). Absent: the guard runs on what is given.
+   */
+  exitTime?: string | null;
+  buyDate?: string | null;
+  sellDate?: string | null;
+  buyQty?: number;
+  sellQty?: number;
+  side?: string | null;
+  importNotes?: string | null;
+  broker?: string | null;
 }
+
+/** The entry stamp the cutoff check may read (FX-PAIR, design review D8). */
+const entryTimeOf = (t: SessionTradeInput): string | null =>
+  trustedTimes({ ...t, exitTime: t.exitTime ?? null, buyDate: t.buyDate ?? null, sellDate: t.sellDate ?? null }).entryTime;
 
 export interface SessionReview {
   tradeCount: number;
@@ -58,8 +78,11 @@ export function reviewSession(plan: SessionPlanInput, trades: SessionTradeInput[
   const offPlanPlaybooks = actual.filter((t) => allowedPlaybooks.size > 0 && (t.playbookId == null || !allowedPlaybooks.has(t.playbookId))).length;
   // A null entry time is NOT compliance: it is a trade the cutoff check
   // cannot see. Count it separately so the verdict states its own coverage.
-  const untimed = actual.filter((t) => !t.entryTime).length;
-  const afterCutoff = actual.filter((t) => plan.cutoffTime && t.entryTime && t.entryTime > plan.cutoffTime).length;
+  const untimed = actual.filter((t) => !entryTimeOf(t)).length;
+  const afterCutoff = actual.filter((t) => {
+    const at = entryTimeOf(t);
+    return plan.cutoffTime && at && at > plan.cutoffTime;
+  }).length;
   const coverage = plan.cutoffTime && untimed > 0
     ? `${untimed} of ${actual.length} trade${actual.length === 1 ? " has" : "s have"} no entry time — cutoff check covers ${actual.length - untimed}.`
     : null;

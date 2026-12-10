@@ -1275,7 +1275,7 @@
     "BSE_FO"
    ],
    "timings": null,
-   "note": "Timings to be notified by an NSE circular — not bundled, so no session hours are known for this day.",
+   "note": "Hours per NSE/CMTR/76941: open 14:20; close 15:15 for closing-auction (CAS) stocks, 15:30 for other stocks; F&O 14:20–15:40 per NSE/FAOP/76940. Read from the circulars but NOT modelled in v4.9.0, so the app treats this day as having no known session hours: no automatic close mark, no live window.",
    "source": "nse-holidays-2026",
    "sourceKind": "primary"
   }

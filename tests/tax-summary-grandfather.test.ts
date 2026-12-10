@@ -38,7 +38,7 @@ beforeAll(async () => {
     buyValue: 5000, sellValue: 12000, grossPnl: 7000, netPnl: 6970, chargesTotal: 30, sttCtt: 12,
     fmv31Jan2018: 800,
   }) as never).run();
-}, 60_000);
+}, 60_000); // measured 1.1 s locally 2026-12-10 (one sequential run of the 13 files, other builders' vitest runs on the machine); CI is >15x slower
 afterAll(() => t?.cleanup());
 
 describe("a pre-2018 lot states ONE LTCG on every tax surface", () => {

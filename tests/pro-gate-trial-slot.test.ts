@@ -6,7 +6,7 @@ import { evaluateEntitlement, TRIAL_PENDING_LINE, LICENSE_ENFORCEMENT } from "@/
 /**
  * v4.9.0 W1 B-FIRST box 2 — the trial band:
  *  (1) a PENDING trial (no trade yet) says "Your 7-day Pro trial starts at your
- *      first import.", never "7 days left" forever (trialLine through the band);
+ *      first trade — imported or entered.", never "7 days left" forever (trialLine through the band);
  *  (2) ProGate given a `header` renders that PageHeader with the band in its
  *      ONE banner slot (sticky, under the bar), and the body without a second
  *      band; with no `header`, the band sits above the body as before.
@@ -28,7 +28,7 @@ const render = (header?: { title: string }) =>
   );
 
 describe("trial band copy", () => {
-  it("a pending trial says it starts at the first import — not 'days left'", () => {
+  it("a pending trial says it starts at the first trade (imported or entered) — not 'days left'", () => {
     ent = { ...evaluateEntitlement(null, null, T("2026-12-10")), enforcement: LICENSE_ENFORCEMENT };
     const html = render();
     expect(html).toContain(TRIAL_PENDING_LINE);

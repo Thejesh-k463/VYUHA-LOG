@@ -8,9 +8,11 @@ import { needsPersonChoice, resolveTaxScope } from "@/lib/queries/tax-scope";
 import { TaxPersonLine, TaxPersonPicker } from "@/components/reports/tax-person-scope";
 import { getMtmMap } from "@/lib/queries/mtm";
 import { getSettings } from "@/lib/queries/settings";
-import { daysBetween, fyWindowFor, openLotsOf, runwayLotsOf, type OpenLot, type RealisedCgBuckets } from "@/lib/analytics/harvest";
+import { daysBetween, fyWindowFor, ipoRowsClosedSince, openLotsOf, realisedCgBucketsOf, runwayLotsOf, type OpenLot } from "@/lib/analytics/harvest";
 import { closedOnOrAfter, fyDateOf } from "@/lib/analytics/tax";
-import { classifyGain, fmvTotalOf, MTF_NOT_DEDUCTED_NOTE } from "@/lib/analytics/capital-gains";
+import { fmvTotalOf, MTF_NOT_DEDUCTED_NOTE, type CapitalGainsTrade } from "@/lib/analytics/capital-gains";
+import { ipoCgTrade } from "@/lib/analytics/itr";
+import { getTaxBase } from "@/lib/queries/tax-itr";
 import { assetClassFor, heldMoreThanMonths, holdingMonthsFor } from "@/lib/analytics/cg-heads";
 import {
   sttSplit,
@@ -78,10 +80,14 @@ export default async function HarvestPage({
 
   // Open equity-delivery lots with an unrealised mark.
   // v4.9.0 D5 — a staged ladder's open quantity is one lot per FIFO tranche.
+  // v4.9.0 fix wave (MB-F1) — the mark is the live mark, else the closing
+  // price, else NONE: the lot's unrealised figure is then "—" and it is never a
+  // candidate. Falling back to the average buy price fabricated a staged
+  // tranche's loss (its own FIFO price differs from the average).
   const lots: OpenLot[] = openLotsOf(
     trades.filter((t) => t.isOpen && EQUITY_SEGMENTS.has(t.segment)),
     openTranches,
-    (t) => mtm.get(t.symbol.toUpperCase()) ?? t.closingPrice ?? t.avgBuyPrice,
+    (t) => mtm.get(t.symbol.toUpperCase()) ?? t.closingPrice ?? null,
     // v4.5.0 — CALENDAR months, and the holding period the ASSET CLASS needs:
     // 12 for a share or an equity-oriented unit, 36 for a listed non-EOF unit
     // transferred 11-07-2014..22-07-2024. The 365-day line this replaces was
@@ -100,15 +106,18 @@ export default async function HarvestPage({
   // pre-2018 lot reads the same on both pages.
   // v4.9.0 D1 — PER BUCKET: an s.112 (gold/silver/international) gain never
   // spends the 112A exemption and is taxed at its own rate (audit B1/B2).
-  const gains: RealisedCgBuckets = { stcg111A: 0, stcgOther: 0, ltcg112A: 0, ltcg112: 0 };
-  // Realised gain this FY whose head this journal cannot determine. It is
-  // EXCLUDED from both figures above and stated separately — folding it into
-  // either one would make the harvesting arithmetic confidently wrong.
-  let realisedUndetermined = 0;
+  // Realised gain this FY whose head this journal cannot determine
+  // (`realisedUndetermined`) is EXCLUDED from every bucket and stated
+  // separately — folding it into either one would make the harvesting
+  // arithmetic confidently wrong.
+  // v4.9.0 fix wave (MB-F5) — the exited IPOs THE tax base files (unlinked
+  // ones only: `ipoIdsCountedThroughTrades` already counts a linked exit
+  // through its trade), through THE one IPO mapping, as /reports/tax does.
+  const cgRows: CapitalGainsTrade[] = [];
   for (const t of realised) {
     // v4.6.0 fix wave (CC-2) — the FY window files a row by its CLOSING leg.
     if (t.isOpen || !EQUITY_SEGMENTS.has(t.segment) || !closedOnOrAfter(t, fyStart)) continue;
-    const g = classifyGain({
+    cgRows.push({
       segment: t.segment,
       assetClass: assetClassFor({ segment: t.segment, isin: t.isin, symbol: t.symbol }),
       sttCtt: t.sttCtt,
@@ -125,9 +134,10 @@ export default async function HarvestPage({
       // lib/queries/tax-itr.ts uses, so both tax surfaces agree.
       fmv31Jan2018: fmvTotalOf(t),
     });
-    if (g?.bucket === "cgUndetermined") realisedUndetermined += g.taxableGain;
-    else if (g && g.bucket in gains) gains[g.bucket as keyof RealisedCgBuckets] += g.taxableGain;
   }
+  const ipoRowsFy = ipoRowsClosedSince(getTaxBase(person).ipoTaxRows, fyStart);
+  for (const r of ipoRowsFy) cgRows.push(ipoCgTrade(r));
+  const { gains, undetermined: realisedUndetermined } = realisedCgBucketsOf(cgRows);
   const realisedCg = gains.stcg111A + gains.stcgOther + gains.ltcg112A + gains.ltcg112;
 
   // ── Tax levers (v3.3.0) ────────────────────────────────────────────────
@@ -166,7 +176,8 @@ export default async function HarvestPage({
     runwayLotsOf(
       trades.filter((t) => t.isOpen),
       openTranches,
-      (t) => mtm.get(t.symbol.toUpperCase()) ?? t.closingPrice ?? t.avgBuyPrice,
+      // MB-F1 — no mark, no figure (the row shows "—").
+      (t) => mtm.get(t.symbol.toUpperCase()) ?? t.closingPrice ?? null,
     ),
     today,
   );
@@ -219,9 +230,13 @@ export default async function HarvestPage({
                       <ReportTd align="right">
                         {row.alreadyLongTerm ? <Badge variant="profit">long-term</Badge> : `${row.daysToLongTerm}d`}
                       </ReportTd>
-                      <ReportTd align="right" className={row.unrealised >= 0 ? "text-profit" : "text-loss"}>
-                        {inr(row.unrealised, { decimals: 0 })}
-                      </ReportTd>
+                      {row.unrealised == null ? (
+                        <ReportTd align="right" muted>—</ReportTd>
+                      ) : (
+                        <ReportTd align="right" className={row.unrealised >= 0 ? "text-profit" : "text-loss"}>
+                          {inr(row.unrealised, { decimals: 0 })}
+                        </ReportTd>
+                      )}
                     </ReportTr>
                   ))}
                 </tbody>

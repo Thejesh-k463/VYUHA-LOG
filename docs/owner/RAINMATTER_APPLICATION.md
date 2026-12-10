@@ -30,8 +30,8 @@ record-keeping and analytics tool, not advice).
 > (Zerodha, Dhan, Groww, Angel One, Upstox, Paytm Money), maps any other CSV, and pulls
 > directly from the Kite and Dhan APIs (Angel One SmartAPI's unattended pull is fixed and
 > ships in the next release), then computes statutory charges from
-> configurable rate tables — within 0.69% of a real broker report across 92 verified rows
-> (brokerage excluded, because it is not derivable from the file). On top of that record sit
+> configurable rate tables — exchange and SEBI charges within ₹0.02 of a real 92-row Dhan
+> report, STT and stamp duty still reading higher (stated, not hidden). On top of that record sit
 > staged positions with per-tranche stops, an options-seller journal, an ITR/AIS/advance-tax
 > pack, MTF margin lists for seven brokers (10,501 stocks), risk cockpit and behaviour analytics
 > — the core journal is free forever with no trade or account caps; the analytics are the paid
@@ -81,7 +81,7 @@ first conversation"]]
 slides the form itself lists: Problem · Solution · Market (India's ~15 crore demat accounts,
 ~1 crore+ active F&O traders — cite SEBI/NSE numbers you verify) · Competition (the 7-row table
 from `lib/domain/pricing-comparison.ts`) · Competitive advantages (local-first, charges engine
-0.69%, free never-gated core, six-broker auto-detect, honesty positioning) · Product (8–10
+₹0.02 on exchange + SEBI, free never-gated core, six-broker auto-detect, honesty positioning) · Product (8–10
 screenshots from `docs/screenshots/`) · Traction (releases, tests, first licences, creator
 outreach) · Business model (₹9,999/yr, ₹29,999 lifetime; WhatsApp checkout today, payment page
 next; creators get review keys) · Basic forecast [[yours]] · The ask (partnership + optional

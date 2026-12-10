@@ -19,6 +19,50 @@ import type { Broker, Exchange } from "@/lib/domain/constants";
 import type { ParseContext, ParsedFile } from "../types";
 import { workbookOf } from "../types";
 import { isCurrencyContract, statesCurrency, withCurrencyRefusals } from "./zerodha";
+import { normalizeDate } from "@/lib/domain/trading-day";
+import { statedSideOf } from "@/lib/domain/side";
+import { TIMES_BY_SIDE_NOTE } from "@/lib/analytics/behaviour-events";
+
+/**
+ * A position's entry / exit times by SIDE (v4.9.0 FX-PAIR, CC-F1): entry = the
+ * first fill of the OPENING side, exit = the last fill of the CLOSING side, both
+ * in EXECUTION order (date, then time — the file's row order is not trusted).
+ * The opening side is the one `sideOf` will read off the stored row: the larger
+ * leg; on a flat row the earlier date; on a flat same-day row the side of the
+ * first execution — and when that cannot be ordered (an untimed fill that day)
+ * both times are null rather than guessed. Before this, entry was the first BUY
+ * and exit the last SELL whatever the side, so a closed short's stamps were swapped.
+ */
+export function timesBySide(
+  buyQty: number,
+  sellQty: number,
+  buyDate: string | null,
+  sellDate: string | null,
+  executions: readonly Execution[],
+): { entryTime: string | null; exitTime: string | null; opening: "buy" | "sell" | null } {
+  const ordered = executions
+    .map((e, i) => ({ e, i, d: normalizeDate(e.date ?? null) ?? "" }))
+    .sort((a, b) => a.d.localeCompare(b.d) || (a.e.time ?? "").localeCompare(b.e.time ?? "") || a.i - b.i)
+    .map((x) => x.e);
+  let opening: "buy" | "sell" | null;
+  // Direction is read only through lib/domain/side.ts (tests/side-column.test.ts): the larger leg, else the earlier date.
+  const stated = statedSideOf({ buyQty, sellQty, buyDate, sellDate });
+  if (stated) opening = stated === "short" ? "sell" : "buy";
+  else {
+    // A flat same-day row states no side: the first execution decides, refused when that day has an untimed fill.
+    const first = ordered[0];
+    const firstDay = first ? normalizeDate(first.date ?? null) ?? "" : "";
+    const sameDay = ordered.filter((e) => (normalizeDate(e.date ?? null) ?? "") === firstDay);
+    opening = !first || sameDay.some((e) => !e.time) ? null : first.side;
+  }
+  if (!opening) return { entryTime: null, exitTime: null, opening: null };
+  const closing = opening === "buy" ? "sell" : "buy";
+  return {
+    entryTime: ordered.find((e) => e.side === opening)?.time ?? null,
+    exitTime: [...ordered].reverse().find((e) => e.side === closing)?.time ?? null,
+    opening,
+  };
+}
 
 const toNum = (v: unknown): number => {
   if (v == null) return 0;
@@ -519,6 +563,10 @@ function parseFor(broker: Broker, ctx: ParseContext): ParsedFile {
     }
     const trades: NormalizedTrade[] = [];
     for (const a of groups.values()) {
+      const times = timesBySide(a.buyQty, a.sellQty, a.buyDate, a.sellDate, a.executions);
+      // The marker says the stamps are by side; written on a short only, where
+      // the old buy/sell reading differed (the consumer guard reads it there).
+      const notes = times.opening === "sell" && !a.notes.includes(TIMES_BY_SIDE_NOTE) ? [...a.notes, TIMES_BY_SIDE_NOTE] : a.notes;
       trades.push({
         broker,
         tradingsymbol: a.symbol,
@@ -533,14 +581,14 @@ function parseFor(broker: Broker, ctx: ParseContext): ParsedFile {
         grossPnl: a.buyQty > 0 && a.sellQty > 0 ? a.sellVal - a.buyVal : 0,
         unrealisedPnl: 0,
         buyDate: a.buyDate,
-        entryTime: a.executions.find((e) => e.side === "buy")?.time ?? null,
-        exitTime: [...a.executions].reverse().find((e) => e.side === "sell")?.time ?? null,
+        entryTime: times.entryTime,
+        exitTime: times.exitTime,
         sellDate: a.sellDate,
         productHint: productHint(a.product),
         exchangeHint: exchangeFrom(a.exch),
         sourceFile: ctx.filename,
         executions: a.executions,
-        importNotes: a.notes.length ? a.notes : null,
+        importNotes: notes.length ? notes : null,
         ...(a.charges ? { reportedCharges: a.charges } : {}),
       });
     }

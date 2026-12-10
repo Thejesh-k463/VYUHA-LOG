@@ -36,7 +36,7 @@ beforeAll(async () => {
     t.db.insert(t.schema.accounts).values({ id, name }).run();
   }
   select(1);
-}, 30_000);
+}, 30_000); // measured 1.1 s locally 2026-12-10 (one sequential run of the 13 files, other builders' vitest runs on the machine); CI is >15x slower
 afterAll(() => t?.cleanup());
 
 function select(accountId: number) {

@@ -23,7 +23,7 @@ export function TrialBanner({
   /**
    * v4.9.0 W1 B-FIRST: the headline from `trialLine(ent)` (lib/license.ts) — the
    * ONE wording for "N days left" and for a trial that has not started yet
-   * ("Your 7-day Pro trial starts at your first import."). Absent → the
+   * ("Your 7-day Pro trial starts at your first trade — imported or entered."). Absent → the
    * countdown sentence, as before.
    */
   line?: string | null;

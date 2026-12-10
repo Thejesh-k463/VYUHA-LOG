@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
+import { recordAudit } from "@/lib/audit";
 import { listSnapshots, snapshotKind } from "@/lib/queries/snapshots";
 import { restoreSnapshot, runSnapshotJob, snapshotsDir } from "@/lib/jobs/snapshots";
 import { CROSS_ORIGIN_MESSAGE, isSameOrigin } from "@/app/api/atlas/origin";
@@ -39,6 +41,14 @@ export async function POST(req: Request) {
     const name = typeof body.name === "string" ? body.name : "";
     if (!snapshotKind(name)) return NextResponse.json({ ok: false, message: "Not a snapshot name." }, { status: 400 });
     const r = await restoreSnapshot(name);
+    if (r.ok) {
+      // v4.9.0 release audit SB2-F3: the same audit row and the same refreshes
+      // as app/api/backup/route.ts. Source "backup" is what the CA-packet
+      // explainer (lib/analytics/audit-diff.ts explainPacketChange) reads as a
+      // restore — "not itemised" — rather than itemising a replaced journal.
+      recordAudit({ entity: "settings", action: "update", summary: `restored from snapshot ${name} — ${r.restored ?? 0} rows`, source: "backup" });
+      for (const p of ["/", "/audit", "/cash", "/trades", "/risk", "/ipos"]) revalidatePath(p);
+    }
     return NextResponse.json(r, { status: r.ok ? 200 : 409 });
   }
   return NextResponse.json({ ok: false, message: "Unknown action." }, { status: 400 });

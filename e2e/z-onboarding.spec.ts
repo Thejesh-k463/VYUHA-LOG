@@ -46,7 +46,7 @@ test("the shared e2e database opens no wizard — every other spec stays unblock
   await expect(page.getByTestId("onboarding-wizard")).toHaveCount(0);
 });
 
-test("reset → walk all four steps → complete, resuming across a navigation", async ({ page }) => {
+test("reset → walk all three steps → complete, resuming across a navigation", async ({ page }) => {
   await gotoHydrated(page, "/");
   const reset = await page.request.post("/api/onboarding", { data: { action: "reset" } });
   expect(reset.ok()).toBeTruthy();

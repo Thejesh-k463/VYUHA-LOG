@@ -82,8 +82,8 @@ describe("UX-13 defects", () => {
 
   it("Sizing Lab uses the shared PageHeader inside padded chrome, and drops its bare <h1>", () => {
     const page = read("app/sizing-lab/page.tsx");
-    expect(page).toMatch(/<PageHeader title="Sizing Lab"/);
-    expect(page).toMatch(/<div className="p-6">\s*<ProGate>/);
+    expect(page).toMatch(/<ProGate\s+header=\{\{ title: "Sizing Lab"/);
+    expect(page).toMatch(/bodyClassName="p-6"/);
     expect(read("components/sizing/lab-client.tsx")).not.toMatch(/<h1/);
   });
 

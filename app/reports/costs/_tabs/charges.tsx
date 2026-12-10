@@ -36,6 +36,15 @@ const MARGIN_PENALTY_COLS = [
   { key: "total", label: "Penalty" },
 ];
 
+// Scope labels (v4.9.0 UX-13 remainder, research 46 Costs (1); FX-UI-a DB-F14):
+// these figures count a different set of trades from the Dashboard and Capital,
+// and nothing said so — a novice read the gap as a bug. Each line states what
+// the code below counts: `chargesTotals` / `chargesBySegment` take every trade
+// in the view; `chargesByMonth` keeps only trades with a sell date.
+const SCOPE_ALL = "Every trade in this view, open positions included.";
+const SCOPE_MONTH =
+  "Closed trades only, by the month they closed — an open position has no close month. The Total row is every trade, open positions included.";
+
 export function ChargesTab() {
   const trades = getTrades();
   const bySeg = chargesBySegment(trades);
@@ -60,6 +69,7 @@ export function ChargesTab() {
           <KpiCard label="STT / CTT" valueNum={totals.sttCtt} format="inr0" />
           <KpiCard label="Avg break-even move" value={pct(totals.breakevenPct, 2)} sub="charges ÷ turnover" />
         </section>
+        <p className="-mt-2 text-[0.6875rem] text-muted-foreground" data-testid="costs-scope">{SCOPE_ALL}</p>
 
         <Card className="p-0">
           <CardHeader className="flex-row items-center justify-between">
@@ -108,17 +118,20 @@ export function ChargesTab() {
           </CardContent>
         </Card>
 
-        <ChargeTable title="By segment" rows={bySeg} totals={totals} labelFor={(k) => SEGMENT_LABELS[k as Segment] ?? k} exportName="vyuha-charges-by-segment" />
-        <ChargeTable title="By month" rows={byMonth} totals={totals} labelFor={(k) => k} exportName="vyuha-charges-by-month" />
+        <ChargeTable title="By segment" scope={SCOPE_ALL} rows={bySeg} totals={totals} labelFor={(k) => SEGMENT_LABELS[k as Segment] ?? k} exportName="vyuha-charges-by-segment" />
+        <ChargeTable title="By month" scope={SCOPE_MONTH} rows={byMonth} totals={totals} labelFor={(k) => k} exportName="vyuha-charges-by-month" />
     </>
   );
 }
 
-function ChargeTable({ title, rows, totals, labelFor, exportName }: { title: string; rows: ChargeRow[]; totals: ChargeRow; labelFor: (k: string) => string; exportName: string }) {
+function ChargeTable({ title, scope, rows, totals, labelFor, exportName }: { title: string; scope: string; rows: ChargeRow[]; totals: ChargeRow; labelFor: (k: string) => string; exportName: string }) {
   return (
     <Card className="p-0">
       <CardHeader className="flex-row items-center justify-between">
-        <CardTitle>{title}</CardTitle>
+        <div>
+          <CardTitle>{title}</CardTitle>
+          <p className="mt-1 text-[0.6875rem] text-muted-foreground" data-testid="costs-table-scope">{scope}</p>
+        </div>
         <ExportButtons filename={exportName} columns={COLS} rows={rows} />
       </CardHeader>
       <CardContent className="p-0">

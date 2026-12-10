@@ -6,7 +6,7 @@ import { normalizeDate, todayIstIso } from "@/lib/domain/trading-day";
 import { OVERNIGHT_SHORT_NOTE, sideOf, statedSideOf } from "@/lib/domain/side";
 import { etfClass } from "@/lib/engine/etf-class";
 import { calendarCoverage } from "@/lib/domain/market-calendar";
-import { tdsThresholdFor } from "@/lib/analytics/dividend-tds";
+import { computeEventTds, tdsThresholdFor } from "@/lib/analytics/dividend-tds";
 
 export type QualitySeverity = "critical" | "warning" | "info";
 
@@ -343,6 +343,74 @@ export interface QualityInputs {
    * Optional in the same way as the fields above.
    */
   storedDividendTds?: StoredDividendTdsRow[];
+  /**
+   * v4.9.0 fix wave (audit MB-F2) — every `dividend` / `dividend_tds` ledger row
+   * of the tax PERSONS the selected scope touches, each carrying its person key
+   * and whether it sits in the selected scope, read by lib/queries/data-quality.ts.
+   * Optional in the same way as the fields above.
+   */
+  dividendLedger?: DividendLedgerRow[];
+}
+
+/** One dividend or dividend-TDS ledger row, keyed to its TAX PERSON (MB-F2). */
+export interface DividendLedgerRow {
+  id: number;
+  accountId: number;
+  /** `taxPersonKey` of the row's account (blank identity → `account:<id>`). */
+  person: string;
+  date: string;
+  /** The April-March FY s.194 counts in (`fyOf(date, 4, date)`), as the writer. */
+  fy: string;
+  symbol: string | null;
+  type: "dividend" | "dividend_tds";
+  source: string | null;
+  refTradeId: number | null;
+  /** ₹, signed as stored (TDS rows are negative). */
+  amount: number;
+  /** True when the row's account is in the selected scope (invariant 8). */
+  inScope: boolean;
+}
+
+/** One corporate-action dividend whose posted TDS differs from the person-level recompute. */
+export interface TdsPersonMismatch {
+  dividendId: number;
+  fy: string;
+  symbol: string | null;
+  posted: number;
+  expected: number;
+}
+
+/**
+ * MB-F2 — the s.194 running total is the SHAREHOLDER's (the tax person's), but
+ * a row posted before the fix, or before a `tax_identity` was edited to join
+ * two accounts, was judged per account. Recompute each corporate-action
+ * dividend's TDS over its person's dividends of that company and FY, in
+ * POSTING order (ledger id — the writer seeds from every dividend already in
+ * the ledger, whatever its date), and list the in-scope dividends whose posted
+ * TDS (the writer's `dividend_tds` row for the same account, date, symbol and
+ * trade) differs. Stored rows are never rewritten (ruling F1); a row the
+ * stale-threshold line already lists (`staleTdsIds`) is not listed twice.
+ */
+export function tdsPersonMismatches(rows: readonly DividendLedgerRow[], staleTdsIds: ReadonlySet<number> = new Set()): TdsPersonMismatch[] {
+  const sorted = [...rows].sort((a, b) => a.id - b.id);
+  const tdsRows = sorted.filter((r) => r.type === "dividend_tds" && r.source === "corporate_action");
+  const used = new Set<number>();
+  const cumulative = new Map<string, number>();
+  const out: TdsPersonMismatch[] = [];
+  for (const d of sorted) {
+    if (d.type !== "dividend") continue;
+    const key = `${d.person}|${d.symbol ?? ""}|${d.fy}`;
+    const before = cumulative.get(key) ?? 0;
+    cumulative.set(key, before + d.amount);
+    if (d.source !== "corporate_action") continue;
+    const tds = tdsRows.find((x) => !used.has(x.id) && x.id > d.id && x.accountId === d.accountId && x.date === d.date && x.symbol === d.symbol && x.refTradeId === d.refTradeId);
+    if (tds) used.add(tds.id);
+    if (!d.inScope || (tds && staleTdsIds.has(tds.id))) continue;
+    const posted = tds ? Math.round(-tds.amount * 100) / 100 : 0;
+    const { tds: expected } = computeEventTds(d.fy, before, d.amount);
+    if (Math.abs(posted - expected) >= 0.01) out.push({ dividendId: d.id, fy: d.fy, symbol: d.symbol, posted, expected });
+  }
+  return out;
 }
 
 /** One stored corporate-action dividend-TDS ledger row (see `storedDividendTds`). */
@@ -1904,6 +1972,23 @@ export function assessDataQuality(i: QualityInputs): QualityReport {
       title: "Dividend TDS posted under an earlier threshold",
       detail: `${staleTds.length} dividend TDS ${staleTds.length === 1 ? "entry was" : "entries were"} posted by a corporate action before Vyuha applied FY ${fys.join(", ")}'s threshold (${syms.slice(0, 6).join(", ")}${syms.length > 6 ? ", …" : ""}), so the TDS stated may be more than was deducted. Check each against your TDS statement (Form 26AS / AIS) and correct or delete the entry in Cash. Nothing is rewritten automatically, and re-applying the event is no remedy: an applied event cannot be applied twice, and a new one posts against today's open positions, not the holding on the ex-date.`,
       count: staleTds.length,
+      href: STALE_TDS_HREF,
+    });
+  }
+
+  // v4.9.0 fix wave (MB-F2) — dividend TDS posted under a running total that
+  // was not the tax person's (posted per account before the fix, or before a
+  // tax identity joined two accounts). Listed, never rewritten (ruling F1).
+  const personTds = tdsPersonMismatches(i.dividendLedger ?? [], new Set(staleTds.map((r) => r.id)));
+  if (personTds.length > 0) {
+    const fys = [...new Set(personTds.map((r) => r.fy))].sort();
+    const syms = [...new Set(personTds.map((r) => r.symbol ?? "?"))].sort();
+    add({
+      code: "dividend_tds_person",
+      severity: "warning",
+      title: "Dividend TDS differs from your tax person's running total",
+      detail: `${personTds.length} corporate-action dividend${personTds.length === 1 ? "" : "s"} (${syms.slice(0, 6).join(", ")}${syms.length > 6 ? ", …" : ""}; FY ${fys.join(", ")}) carry a TDS figure that differs from the one s.194 gives when every account of the same tax person is counted together — the threshold is the shareholder's, not one broking account's. This happens when a dividend was posted before the accounts shared a tax identity, or before Vyuha counted per person. Check each against your TDS statement (Form 26AS / AIS) and correct the entry in Cash. Nothing is rewritten automatically.`,
+      count: personTds.length,
       href: STALE_TDS_HREF,
     });
   }

@@ -581,9 +581,9 @@ export default async function TaxReportPage({
 
         <p className="text-[0.6875rem] text-muted-foreground">
           <strong>Rates by sell date:</strong> before {RATE_CUTOVER_DATE} — STCG 15%, LTCG 10%, ₹1L annual LTCG
-          exemption; on/after — STCG 20%, LTCG 12.5%, ₹1.25L exemption. A financial year straddling the cutover uses
-          each trade&apos;s own date-based rate, gain-weighted into a single FY rate for the set-off calculation — an
-          approximation for that transition year; verify the exact split against the official ITR utility or a CA.{" "}
+          exemption; on/after — STCG 20%, LTCG 12.5%, ₹1.25L exemption. A financial year straddling the cutover is
+          taxed at each rate&apos;s own gains; where a loss, a brought-forward loss or the exemption reduces gains held
+          at both rates, the split is yours in the return, so the year states no total and lists both alternatives.{" "}
           <strong>Set-off:</strong> short-term capital loss offsets STCG then LTCG; long-term capital loss offsets
           LTCG only; a speculative (intraday equity) loss can only offset speculative gains, this year or carried
           forward up to 4 years; a non-speculative (F&amp;O) loss can offset any other gain in the same year

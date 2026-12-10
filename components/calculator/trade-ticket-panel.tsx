@@ -52,6 +52,21 @@ const GRADES = [
   { id: "wrong", label: "Thesis wrong" },
 ] as const;
 
+/** How many tickets the list shows — the server sends them newest first. */
+export const TICKET_WINDOW = 20;
+/** Shown when the request itself fails (network, server down) — not a refusal. */
+export const ACT_FAILED = "Could not reach the journal — nothing was confirmed. Try again.";
+
+/** The window line, stated only when it actually hides tickets. */
+export function ticketWindowLine(total: number): string | null {
+  return total > TICKET_WINDOW ? `Showing the latest ${TICKET_WINDOW} of ${total}.` : null;
+}
+
+/** A grade note is saved with the ticket's EXISTING grade, so it needs one, and only a changed note is saved. */
+export function noteSavable(grade: string | null, draft: string | undefined, saved: string | null): boolean {
+  return grade != null && draft !== undefined && draft.trim() !== (saved ?? "").trim();
+}
+
 const fmtLevel = (v: number | null) => (v == null ? "—" : inr(v));
 
 /** "2026-12-08 05:12:00" (UTC) → "10:42 IST, 8 Dec". */
@@ -103,12 +118,20 @@ export function TradeTicketPanel({ prefill }: { prefill: TicketPrefill }) {
   async function act(body: Record<string, unknown>, done?: () => void) {
     setBusy(true);
     setMessage(null);
-    const res = await post(body);
-    setBusy(false);
-    if (!res.ok) { setMessage(res.message ?? "Not saved."); return; }
-    done?.();
-    setData(await load());
-    router.refresh();
+    // try/finally (FX-UI-a, UB-F5/UA-F2): a rejected fetch — the POST or the
+    // reload after it — used to leave `busy` stuck true, every button disabled,
+    // and no word on screen.
+    try {
+      const res = await post(body);
+      if (!res.ok) { setMessage(res.message ?? "Not saved."); return; }
+      done?.();
+      setData(await load());
+      router.refresh();
+    } catch {
+      setMessage(ACT_FAILED);
+    } finally {
+      setBusy(false);
+    }
   }
 
   function save() {
@@ -173,7 +196,10 @@ export function TradeTicketPanel({ prefill }: { prefill: TicketPrefill }) {
           <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Tickets</div>
           {data == null ? <p className="text-xs text-muted-foreground">Loading…</p> : null}
           {data != null && data.tickets.length === 0 ? <p className="text-xs text-muted-foreground">No tickets yet.</p> : null}
-          {(data?.tickets ?? []).slice(0, 20).map((k) => {
+          {data != null && ticketWindowLine(data.tickets.length) ? (
+            <p className="text-xs text-muted-foreground" data-testid="ticket-window">{ticketWindowLine(data.tickets.length)}</p>
+          ) : null}
+          {(data?.tickets ?? []).slice(0, TICKET_WINDOW).map((k) => {
             const chip = chipFor(k);
             return (
               <div key={k.id} className="rounded-md border border-border px-2 py-1.5 text-xs" data-testid="ticket-row">
@@ -223,6 +249,24 @@ export function TradeTicketPanel({ prefill }: { prefill: TicketPrefill }) {
                       value={notes[k.id] ?? k.gradeNote ?? ""}
                       onChange={(e) => setNotes((n) => ({ ...n, [k.id]: e.target.value }))}
                     />
+                  ) : null}
+                  {/* The note's own Save (UB-F5): it used to be saved only by a
+                      grade click. A button, not blur — a blur save sets `busy`
+                      and disables the grade button being clicked. The route
+                      saves a note WITH a grade, so ungraded tickets say so. */}
+                  {k.trade && !k.trade.isOpen && !allView && noteSavable(k.grade, notes[k.id], k.gradeNote) ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      data-testid="ticket-note-save"
+                      onClick={() => void act({ action: "grade", id: k.id, grade: k.grade, note: notes[k.id] ?? null })}
+                    >
+                      Save note
+                    </Button>
+                  ) : null}
+                  {k.trade && !k.trade.isOpen && !allView && k.grade == null && (notes[k.id] ?? "").trim() !== "" ? (
+                    <span className="text-[0.6875rem] text-muted-foreground">Pick a grade to save the note.</span>
                   ) : null}
                 </div>
               </div>

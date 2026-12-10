@@ -185,9 +185,14 @@ describe("harvest page — realised gains are net, matching /reports/tax", () =>
     // the net basis AND the 31-Jan-2018 FMV adjustment match /reports/tax —
     // one figure per FY across both tax surfaces.
     const src = read("app/reports/harvest/page.tsx");
-    expect(src).toMatch(/const g = classifyGain\(/);
+    // v4.9.0 fix wave (MB-F5 / fork) — the loop builds the rows; THE one
+    // bucketing (`realisedCgBucketsOf`, shared with /reports/advance-tax)
+    // routes each through classifyGain and sums it PER BUCKET.
+    expect(src).toMatch(/realisedCgBucketsOf\(cgRows\)/);
+    const helper = read("lib/analytics/harvest.ts");
+    expect(helper).toMatch(/const g = classifyGain\(t\)/);
     // v4.9.0 D1 — summed PER BUCKET (an s.112 gain never spends the 112A exemption).
-    expect(src).toMatch(/gains\[g\.bucket as keyof RealisedCgBuckets\] \+= g\.taxableGain/);
+    expect(helper).toMatch(/gains\[g\.bucket\] \+= g\.taxableGain/);
     // PER-SHARE column → TOTAL units for classifyGain (the tax-itr.ts scaling).
     // Passing the raw per-share figure overstated realised LTCG on every
     // pre-2018 lot (audit 2026-09-01) — the ×buyQty IS the fix, pin it.
@@ -198,7 +203,7 @@ describe("harvest page — realised gains are net, matching /reports/tax", () =>
 
   it("the advance-tax page mirrors the same classifyGain loop", () => {
     const src = read("app/reports/advance-tax/page.tsx");
-    expect(src).toMatch(/const g = classifyGain\(/);
+    expect(src).toMatch(/realisedCgBucketsOf\(cgRows\)/);
     // PER-SHARE column → TOTAL units for classifyGain (the tax-itr.ts scaling).
     // Passing the raw per-share figure overstated realised LTCG on every
     // pre-2018 lot (audit 2026-09-01) — the ×buyQty IS the fix, pin it.

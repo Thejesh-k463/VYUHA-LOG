@@ -25,7 +25,7 @@ beforeAll(async () => {
   seam = await import("@/lib/import/after-commit");
   actions = await import("@/app/trades/actions");
   t.db.update(t.schema.settings).set({ selectedAccountId: 1 }).run();
-}, 120_000);
+}, 120_000); // measured 1.3 s locally 2026-12-10 (one sequential run of the 13 files, other builders' vitest runs on the machine); CI is >15x slower
 afterAll(() => t?.cleanup());
 
 const stamp = () => t.db.select({ s: t.schema.settings.trialStartedAt }).from(t.schema.settings).get()?.s ?? null;

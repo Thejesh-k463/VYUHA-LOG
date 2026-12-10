@@ -429,6 +429,17 @@ describe("account-scoped table registry", () => {
     // The trial belongs to the INSTALL: a NULL trial_started_at with any trade or IPO row in ANY account is
     // stamped once (startTrialIfUnset). It returns no row and no figure.
     //
+    // v4.9.0 fix wave FX-TAX (audit MB-F2) — a SECOND tax-person widening, beside tax-scope:
+    //   lib/queries/data-quality.ts  getDividendLedgerForTds (the `dividend_tds_person` line)
+    //   lib/corporate-actions-apply.ts  dividendPersonResolver (the s.194 writer's running total)
+    // s.194's threshold is the SHAREHOLDER's aggregate from one company in a year, so the recompute
+    // reads the dividend / dividend_tds ledger rows of every account of the selected account's TAX
+    // PERSON (`taxPersonKey` over every account, archived included). It STARTS at
+    // `getSelectedAccountId()`; the All-accounts view (0) reads every person, each counted APART,
+    // never merged; and it FLAGS only rows of the selected scope (`inScope`, `accountId > 0 ? own :
+    // all`), so another account's row only feeds the total. The writer posts every row to its own
+    // `t.accountId` (invariant 9 untouched). Behaviour pinned in tests/dividend-tds-person.test.ts.
+    //
     // v4.5.0 wave TP — THE ONE DELIBERATE WIDENING OF INVARIANT 8, named here
     // in prose because `accounts` carries no `account_id` of its own and the
     // file below would demand of it a resolver rule it deliberately generalises:

@@ -6,8 +6,9 @@
 
 Every fresh install of Vyuha starts a **7-day full-Pro trial**. No signup, no
 card, no account. It is the complete product for those seven days, not a
-cut-down demo, and the clock starts the first time *you* open the app — not when
-the installer was built.
+cut-down demo, and the clock starts at your first trade — the first one you
+import or enter by hand — not when you first open the app or when the installer
+was built.
 
 We would rather you found out Vyuha is wrong for you during the trial than after
 paying for it. Import your real broker file, run your real numbers, open the tax

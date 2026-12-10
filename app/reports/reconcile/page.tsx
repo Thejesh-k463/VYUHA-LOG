@@ -1,4 +1,3 @@
-import { PageHeader } from "@/components/layout/page-header";
 import { ProGate } from "@/components/system/pro-gate";
 import { ReconcileTables, type ReconcileBook } from "@/components/reports/reconcile-tables";
 import { getReferenceRows, reconcile } from "@/lib/queries/reference";
@@ -37,15 +36,15 @@ export default function BrokerTruthPage() {
 
   return (
     <>
-      <PageHeader
-        title="Broker Truth"
-        description="Your broker's own figures beside Vyuha's — the difference, and what accounts for it."
-      />
-      <div className="space-y-5 p-6">
-        <ProGate>
-          <ReconcileTables books={books} aggregate={aggregate} />
-        </ProGate>
-      </div>
+      <ProGate
+        header={{
+          title: "Broker Truth",
+          description: "Your broker's own figures beside Vyuha's — the difference, and what accounts for it.",
+        }}
+        bodyClassName="space-y-5 p-6"
+      >
+        <ReconcileTables books={books} aggregate={aggregate} />
+      </ProGate>
     </>
   );
 }

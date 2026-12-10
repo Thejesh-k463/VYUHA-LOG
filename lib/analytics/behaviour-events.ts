@@ -12,8 +12,10 @@
  *
  * THE RULES (design review W3-REVISE, B-BEHAV):
  *   - entry / exit are SIDE-AWARE (`lib/domain/side.ts`): a short opens on its
- *     sale. `entryTime` / `exitTime` are already the first opening fill and the
- *     last closing fill (lib/import/pair-legs.ts), so only the DATES need a side.
+ *     sale. `entryTime` / `exitTime` are the first opening fill and the last
+ *     closing fill for the pair-legs parsers (lib/import/pair-legs.ts), so only
+ *     the DATES need a side — EXCEPT rows from a side-blind time writer, which
+ *     `trustedTimes` refuses (v4.9.0 FX-PAIR, CC-F1).
  *   - A trade's PRIOR OUTCOME is the outcome of the latest trade whose EXIT is
  *     at or before this trade's ENTRY, within the same `sequenceKey` (the tax
  *     person of the account, else the account — never two people's books
@@ -57,9 +59,38 @@ export interface BehaviourInput {
   sellQty?: number;
   side?: string | null;
   importNotes?: string | null;
+  /** The broker the row was imported from (`trades.broker`). Absent = the
+   *  side-blind-writer arm of the time guard is off (see `trustedTimes`). */
+  broker?: string | null;
   /** The book this trade's sequence belongs to — the tax person, else the
    *  account. Absent = one sequence (a single-account caller). */
   sequenceKey?: string | null;
+}
+
+/**
+ * The import note a parser writes when its `entryTime` / `exitTime` are the
+ * first OPENING fill and the last CLOSING fill (v4.9.0 FX-PAIR, CC-F1). Before
+ * it, the Angel One / Upstox tradebook stamped entry = first BUY and exit =
+ * last SELL whatever the side, so a closed short's two times were swapped. The
+ * dedup hash ignores times (lib/import/dedup.ts), so re-importing never
+ * rewrites a stored row: a stored short from those writers WITHOUT this note
+ * is read untimed (`trustedTimes`).
+ */
+export const TIMES_BY_SIDE_NOTE =
+  "times-by-side: entry time is the first opening fill and exit time the last closing fill, in execution order.";
+
+/**
+ * Brokers whose time writers stamped buy/sell rather than opening/closing:
+ * the Angel One / Upstox tradebook (angelone-upstox.ts) and their API syncs
+ * (lib/import/api/{angelone,upstox}.ts). Zerodha is NOT here: its tradebook
+ * path is side-aware (`fillSidesOf`) and its Console tax P&L stamps the sheet's
+ * own Entry / Exit cells, which are the opening / closing legs by name — a
+ * broker-wide arm would only blank correct times.
+ */
+const SIDE_BLIND_TIME_BROKERS = new Set(["angelone", "upstox"]);
+
+function notesCarry(notes: string | null | undefined, marker: string): boolean {
+  return !!notes && notes.includes(marker);
 }
 
 export type Outcome = "win" | "loss" | "flat";
@@ -144,6 +175,50 @@ export function entrySessionKey(t: Pick<BehaviourInput, "buyQty" | "sellQty" | "
   return normalizeDate(isShortSide(si) ? t.sellDate : t.buyDate);
 }
 
+/**
+ * The row's entry / exit times as the event model may read them (v4.9.0
+ * FX-PAIR, design review D8) — REFUSED (both null), never swapped, when:
+ *   1. the row is a SHORT from a side-blind time writer
+ *      (`SIDE_BLIND_TIME_BROKERS`) and carries no `TIMES_BY_SIDE_NOTE`: its
+ *      stamps may be the buy-back as "entry" and the sale as "exit";
+ *   2. the entry and exit share a (side-aware) date and the entry stamp is
+ *      AFTER the exit stamp: the two cannot both be right, and which one is
+ *      wrong is not knowable (a same-day short stored flat reads long, so this
+ *      is the only trace the reversal leaves on it).
+ * A multi-day short from those writers before the note is caught by (1) only
+ * when the caller passes `broker`.
+ */
+export function trustedTimes(t: Pick<BehaviourInput, "entryTime" | "exitTime" | "buyDate" | "sellDate" | "buyQty" | "sellQty" | "side" | "importNotes" | "broker">): {
+  entryTime: string | null;
+  exitTime: string | null;
+} {
+  const none = { entryTime: null, exitTime: null };
+  const si = { buyQty: t.buyQty ?? 0, sellQty: t.sellQty ?? 0, side: t.side ?? null, buyDate: t.buyDate, sellDate: t.sellDate, importNotes: t.importNotes ?? null };
+  const short = isShortSide(si);
+  if (short && t.broker && SIDE_BLIND_TIME_BROKERS.has(t.broker) && !notesCarry(t.importNotes, TIMES_BY_SIDE_NOTE)) return none;
+  const entryDate = normalizeDate(short ? t.sellDate : t.buyDate);
+  const exitDate = normalizeDate(short ? t.buyDate : t.sellDate);
+  const entryMin = minuteOfDay(t.entryTime);
+  const exitMin = minuteOfDay(t.exitTime);
+  if (entryDate && entryDate === exitDate && entryMin != null && exitMin != null && entryMin > exitMin) return none;
+  return { entryTime: t.entryTime ?? null, exitTime: t.exitTime ?? null };
+}
+
+/** The hold of one row under the event model's rule (minutes same-day with both
+ *  trusted stamps, calendar days across dates, else unknown) — for a surface
+ *  that reads one row without building the whole event list. */
+export function holdOfTrade(t: Pick<BehaviourInput, "entryTime" | "exitTime" | "buyDate" | "sellDate" | "buyQty" | "sellQty" | "side" | "importNotes" | "broker">): Hold {
+  const si = { buyQty: t.buyQty ?? 0, sellQty: t.sellQty ?? 0, side: t.side ?? null, buyDate: t.buyDate, sellDate: t.sellDate, importNotes: t.importNotes ?? null };
+  const short = isShortSide(si);
+  const times = trustedTimes(t);
+  return holdOf(
+    normalizeDate(short ? t.sellDate : t.buyDate),
+    minuteOfDay(times.entryTime),
+    normalizeDate(short ? t.buyDate : t.sellDate),
+    minuteOfDay(times.exitTime),
+  );
+}
+
 /** One event per CLOSED trade (open positions have no outcome). Returned in EXIT order. */
 export function behaviourEvents<T extends BehaviourInput>(trades: readonly T[]): BehaviourEvent<T>[] {
   const out: BehaviourEvent<T>[] = [];
@@ -154,8 +229,9 @@ export function behaviourEvents<T extends BehaviourInput>(trades: readonly T[]):
     const short = isShortSide(si);
     const entryDate = normalizeDate(short ? t.sellDate : t.buyDate);
     const exitDate = normalizeDate(short ? t.buyDate : t.sellDate);
-    const entryMin = minuteOfDay(t.entryTime);
-    const exitMin = minuteOfDay(t.exitTime);
+    const times = trustedTimes(t);
+    const entryMin = minuteOfDay(times.entryTime);
+    const exitMin = minuteOfDay(times.exitTime);
     out.push({
       trade: t,
       side,

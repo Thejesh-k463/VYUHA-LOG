@@ -122,6 +122,22 @@ describe("installer-hooks.nsh pre-uninstall guard", () => {
     expect(body).toMatch(/CreateDirectory "\$7\\backups"/);
   });
 
+  it("copies the rolling verified snapshots folder (FE-14) too, gated on a .sqlite being there (FX-DATA)", () => {
+    // lib/jobs/snapshots.ts writes them to <dirname(dbPath)>\snapshots\ — the
+    // same $APPDATA\<bundle> folder. Same gate rule as backups\: the files
+    // copied, never `\*.*` (an empty folder would stop the uninstall).
+    const SNAPSHOTS_GATE = '${If} ${FileExists} "$APPDATA\\${BUNDLEID}\\snapshots\\*.sqlite"';
+    const copy = nested.find((n) => n.line === 'CopyFiles /SILENT "$APPDATA\\${BUNDLEID}\\snapshots\\*.sqlite*" "$7\\snapshots"');
+    expect(copy, "no snapshots CopyFiles").toBeDefined();
+    expect(copy!.stack.at(-1), "the snapshots copy must sit directly under its own .sqlite gate").toBe(SNAPSHOTS_GATE);
+    expect(copy!.stack).toContain(JOURNAL_GATE);
+    expect(body).toMatch(/CreateDirectory "\$7\\snapshots"/);
+    const i = nested.indexOf(copy!);
+    expect(nested[i - 1].line, "ClearErrors immediately before the copy").toBe("ClearErrors");
+    expect(nested[i + 1].stack.at(-1), "its own error read right after").toBe("${If} ${Errors}");
+    expect(messageBox(body), "the OK/Cancel box says the snapshots travel too").toMatch(/snapshots/);
+  });
+
   it("copies vault.key (SE-04) only when it exists, with ClearErrors, its own error read and an arrival check", () => {
     // Without vault.key the copied journal's licence ciphertext can never be
     // decrypted after a reinstall (a fresh key is minted). A pre-vault install
@@ -171,8 +187,9 @@ describe("installer-hooks.nsh pre-uninstall guard", () => {
         n.stack.includes(FAILURE_GATE) ||
         n.stack.includes(ARRIVAL_CHECK),
     );
-    // v4.9.0 W0 SE-04: 4 copies (vault.key joined) — was 8.
-    expect(guarded.length, "4 copies + the OK/Cancel box + STOP box, SetErrorLevel, Quit under the failure gate + 1 under the arrival check").toBe(9);
+    // v4.9.0 W0 SE-04: 4 copies (vault.key joined) — was 8. FX-DATA: 5 copies
+    // (snapshots\ joined) — was 9.
+    expect(guarded.length, "5 copies + the OK/Cancel box + STOP box, SetErrorLevel, Quit under the failure gate + 1 under the arrival check").toBe(10);
     for (const n of guarded) {
       expect(n.stack, `not under the journal gate: ${n.line.slice(0, 60)}`).toContain(JOURNAL_GATE);
     }

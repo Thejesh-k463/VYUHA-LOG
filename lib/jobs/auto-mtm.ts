@@ -95,8 +95,10 @@ export function unzipSingleCsv(buf: Buffer): string | null {
 
 async function getBytes(url: string): Promise<Buffer | null> {
   try {
-    const res = await fetch(url, { headers: { ...NSE_HEADERS }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    if (!res.ok) return null;
+    // SCA-C18: never follow a redirect (a 3xx to another host is a request the
+    // egress guard never saw) — any 3xx is a failed fetch, like any other non-2xx.
+    const res = await fetch(url, { headers: { ...NSE_HEADERS }, redirect: "manual", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    if (!res.ok || res.type === "opaqueredirect") return null;
     return Buffer.from(await res.arrayBuffer());
   } catch {
     return null; // offline / blocked / timeout → caller walks back or skips

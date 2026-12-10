@@ -21,6 +21,17 @@ import { todayIstIso } from "@/lib/domain/trading-day";
  * grew by ~40,000 rows a day. Rows whose contract has already expired are
  * dropped as well: an expired contract's mark is never read as current.
  */
+/**
+ * The newest NSE session whose F&O marks are STORED (`max(trad_dt)`), or null
+ * with none. What the Settings card shows (design review D6) — not the job's
+ * `last_fo_marks_date` stamp, which a restore or a 0-row session can leave
+ * pointing at a day the table does not hold. Read with the switch off too
+ * (owner A-1: stored marks stay readable).
+ */
+export function getNewestFoMarksDate(): string | null {
+  return db.select({ d: max(foContractMarks.tradDt) }).from(foContractMarks).get()?.d ?? null;
+}
+
 export function getContractMarkMap(trades: readonly FoUnderlyingRow[], today?: string): Map<string, ContractMark> {
   return readContractMarks(openFoUnderlyings(trades).join("\u0000"), today);
 }

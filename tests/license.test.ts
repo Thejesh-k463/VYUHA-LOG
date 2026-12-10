@@ -150,7 +150,8 @@ describe("evaluateEntitlement", () => {
   it("v4.9.0 UX-03: a NULL stamp is a PENDING trial — full Pro, every day left, in every fallback branch", () => {
     const none = evaluateEntitlement(null, null, T("2026-07-05"), PUB_PEM);
     expect(none).toMatchObject({ state: "trial", pro: true, trialDaysLeft: TRIAL_DAYS, trialPending: true });
-    expect(trialLine(none)).toBe(`Your ${TRIAL_DAYS}-day Pro trial starts at your first import.`);
+    // DA-F12 (v4.9.0 FX-COPY): a manual entry starts the trial too (owner E6), so the line names both.
+    expect(trialLine(none)).toBe(`Your ${TRIAL_DAYS}-day Pro trial starts at your first trade — imported or entered.`);
     const bad = evaluateEntitlement("VYUHA-garbage.key", null, T("2026-07-05"), PUB_PEM);
     expect(bad).toMatchObject({ state: "trial", pro: true, trialPending: true });
     expect(bad.reason).toBeTruthy();

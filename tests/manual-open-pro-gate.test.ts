@@ -20,7 +20,7 @@ beforeAll(async () => {
   t = await openTempDb("manual-open-pro-gate", { seed: true });
   actions = await import("@/app/trades/actions");
   t.db.update(t.schema.settings).set({ selectedAccountId: 1 }).run();
-}, 120_000);
+}, 120_000); // measured 1.2 s locally 2026-12-10 (one sequential run of the 13 files, other builders' vitest runs on the machine); CI is >15x slower
 afterAll(() => t?.cleanup());
 
 /** Free: no key, trial started years ago. Pro: a trial started now. */

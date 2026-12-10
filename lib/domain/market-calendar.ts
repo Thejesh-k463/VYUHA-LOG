@@ -610,9 +610,11 @@ export function casContinuousEndOn(isoDate: string | null): string | null {
  * "HH:MM" when trading in a derivative ENDS on a date: the row's close, except an
  * expiring INDEX contract on its expiry day, which ceases at `expiringIndexCeaseAt`
  * (15:30 from 2026-12-07; SEBI 15 Oct 2026 §4.2.4, NSE/FAOP/77356). A per-contract
- * rule, so it is a question about a contract, not a session class. No app reader
- * yet (W0): `QuoteKey` and the alert positions carry no expiry flag. Null on a day
- * with no session.
+ * rule, so it is a question about a contract, not a session class. NOT WIRED in
+ * v4.9.0 (DB-F15): no app code calls it — only tests/market-calendar.test.ts —
+ * because `QuoteKey` and the alert positions carry no expiry flag, so nothing in
+ * the app yet stops at an expiring index contract's 15:30. Null on a day with no
+ * session.
  */
 export function derivativeTradingEndsAt(
   isoDate: string,

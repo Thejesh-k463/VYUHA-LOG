@@ -7,7 +7,7 @@ import { replaceRestrictionCategories } from "@/lib/queries/restrictions";
 import { istClock, isTradingDay, minutesOf } from "@/lib/domain/market-calendar";
 import { toDdmmyyyy } from "@/lib/domain/trading-day";
 import { nseDataGate } from "@/lib/domain/nse-data-disclosure";
-import { FO_REQUEST_GAP_MS, getNseArchive, sha256Hex, type FetchDeps } from "@/lib/jobs/fo-bhavcopy";
+import { FO_REQUEST_GAP_MS, getNseArchive, rememberNseDataRun, runFoMarks, sha256Hex, type FetchDeps } from "@/lib/jobs/fo-bhavcopy";
 
 // v4.9.0 W2 FE-03 — the opt-in NSE F&O ban-list job and the dated ban HISTORY.
 // OFF by default; runs only with "F&O ban list" switched on in Settings AND the
@@ -118,7 +118,41 @@ export interface FoBanOutcome {
   unknown: string[];
 }
 
+/** The ban job; its outcome is remembered for the Settings card (UB-F4). */
 export async function runFoBan(deps: FetchDeps & { now?: Date } = {}): Promise<FoBanOutcome> {
+  try {
+    const o = await runFoBanOnce(deps);
+    rememberNseDataRun("ban", o);
+    return o;
+  } catch (e) {
+    rememberNseDataRun("ban", { ran: false, reason: `failed (${e instanceof Error ? e.message : String(e)})` });
+    throw e;
+  }
+}
+
+let pendingRun: Promise<void> | null = null;
+
+/**
+ * UB-F4: run the job(s) a Settings save has just switched ON, once, right away —
+ * marks first, then the ban list (the host sees one request at a time, as the
+ * app-open runner does). Never throws; the caller fires it with `void` so a
+ * hanging host (3 attempts × 30 s per file) never holds the save's response.
+ */
+export function runNseDataAfterEnable(on: { marks: boolean; ban: boolean }, deps: FetchDeps & { now?: Date } = {}): Promise<void> {
+  const run = (async () => {
+    if (on.marks) await runFoMarks(deps).catch(() => null);
+    if (on.ban) await runFoBan(deps).catch(() => null);
+  })();
+  pendingRun = run;
+  return run;
+}
+
+/** The most recent after-enable run (tests await it; null before any). */
+export function pendingNseDataRun(): Promise<void> | null {
+  return pendingRun;
+}
+
+async function runFoBanOnce(deps: FetchDeps & { now?: Date }): Promise<FoBanOutcome> {
   const s = db
     .select({ id: settingsTable.id, enabled: settingsTable.foBanEnabled, ack: settingsTable.nseDataAckVersion })
     .from(settingsTable)

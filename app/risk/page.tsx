@@ -28,7 +28,7 @@ import { GreeksPanel } from "@/components/risk/greeks-panel";
 import { getRiskFree } from "@/lib/queries/settings";
 import { getFoBanDayStatus } from "@/lib/queries/fo-ban";
 import { foBanDayLine } from "@/lib/domain/fo-ban-day";
-import { adverseGaps, gapHeat } from "@/lib/live/heat";
+import { gapHeat, gapHeatRowsOf } from "@/lib/live/heat";
 import { getGapSeries } from "@/lib/queries/gap-series";
 import { getEntitlement } from "@/lib/queries/license";
 import { GAP_HEAT_COPY } from "@/components/live/desk-copy";
@@ -155,7 +155,8 @@ export default function RiskPage() {
       // Derivative: stored contract → close → entry — NEVER the underlying's
       // cash mark (owner ruling A-1; `storedMarkFor` is the one implementation
       // of the precedence, shared with the tracker and the Live Desk).
-      const mtmPrice = storedMarkFor(t, mtm, contractMarks) ?? t.closingPrice ?? entry;
+      const storedMark = storedMarkFor(t, mtm, contractMarks);
+      const mtmPrice = storedMark ?? t.closingPrice ?? entry;
       return {
         id: t.id,
         symbol: t.symbol,
@@ -170,6 +171,9 @@ export default function RiskPage() {
         qty,
         entry,
         mtm: mtmPrice,
+        // MA-F3: the entry rung is not a mark — the gap view below hands gapHeat
+        // null for it, as the Live Desk does (its chain ends in markP null too).
+        marked: storedMark != null || t.closingPrice != null,
         originalSl: t.slPlanned,
         trailingSl: t.trailingSl,
         target: t.targetPlanned,
@@ -388,26 +392,15 @@ export default function RiskPage() {
   // STAGED row is read by its tranches exactly as computeExposure reads it
   // (lib/analytics/exposure.ts, W0 B4b) — no stopped tranche = unmeasured (one
   // stopless row), else one row per stopped tranche plus ONE stopless row for
-  // the unstopped remainder (so `stoplessRows` still counts positions). Each
-  // tranche is valued at the position's weighted-average entry (invariant 4,
-  // the same basis as exposure's capitalAtRiskAmt). An unstaged row keeps
-  // trailing ?? original.
+  // the unstopped remainder (so `stoplessRows` still counts positions). Fix lane
+  // FX-MKT (D7): each tranche is valued at its OWN fill (`stagedGapParts`, shared
+  // with the Live Desk), so a stop is measured against the price it protects. An
+  // unstaged row keeps trailing ?? original. MA-F3: an unmarked row
+  // (`marked: false`, mtm = entry) hands gapHeat a null mark, as the desk does.
   const gapView = gapPro
     ? (() => {
         const series = getGapSeries(inputs.map((i) => ({ id: i.id, symbol: i.symbol, instrumentType: trades.find((t) => t.id === i.id)?.instrumentType ?? null, exchange: i.exchange ?? null, expiry: i.expiry ?? null, strike: i.strike ?? null, optionType: i.optionType ?? null })));
-        return gapHeat(
-          inputs.flatMap((i) => {
-            const side = i.side ?? "long";
-            const gaps = adverseGaps(series.get(i.id) ?? [], side);
-            const markP = Math.round(i.mtm * 100);
-            const row = (qty: number, stop: number | null) => ({ id: i.id, side, qty, investedP: Math.round(qty * i.entry * 100), stopP: stop === null ? null : Math.round(stop * 100), markP, gaps });
-            const tr = i.tranches && i.tranches.length > 0 ? i.tranches : null;
-            if (!tr) return [row(i.qty, i.trailingSl ?? i.originalSl ?? null)];
-            const stopped = tr.filter((t) => t.stop != null);
-            const unstoppedQty = tr.reduce((s, t) => s + (t.stop == null ? t.qty : 0), 0);
-            return [...stopped.map((t) => row(t.qty, t.stop)), ...(unstoppedQty > 0 ? [row(unstoppedQty, null)] : [])];
-          }),
-        );
+        return gapHeat(gapHeatRowsOf(inputs, (id) => series.get(id) ?? []));
       })()
     : null;
   return (

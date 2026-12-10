@@ -24,8 +24,10 @@ From `MONETIZATION_PLAN.md` §5 and `GROWTH_ENGINE_PLAN.md` "Non-negotiable":
   P&L. We sell arithmetic and architecture — charges computed, data kept local, a
   lifetime licence — never outcomes.
 - **No accuracy %, win-rate, or return figures anywhere**, including in what we ask
-  the creator to say. The only percentage we quote is the charges-engine variance
-  (0.69% across 92 rows), and it is a measurement of arithmetic, not of trading.
+  the creator to say. The only accuracy figure we quote is the charges engine's
+  (exchange and SEBI charges within ₹0.02 of a real 92-row Dhan report; STT and
+  stamp duty read higher, and we say so), and it is a measurement of arithmetic,
+  not of trading.
 - **Personal outreach only.** One human writes to one creator whose work they have
   actually watched. No bulk DMs, no auto-mentions, no scraping follower lists —
   that is a spam bot and it gets the account and the product banned.
@@ -78,8 +80,9 @@ From `MONETIZATION_PLAN.md` §5 and `GROWTH_ENGINE_PLAN.md` "Non-negotiable":
 >   the rest and direct API pulls from Zerodha Kite and Dhan (Import → Connect broker).
 >   Angel One SmartAPI's unattended pull is fixed and ships in the next release.
 > - Computes statutory charges — STT/CTT, stamp duty, GST, exchange and SEBI charges —
->   from a broker × segment × exchange rate table. Measured within 0.69% of a real
->   broker report across 92 rows (brokerage excluded).
+>   from a broker × segment × exchange rate table. On a real 92-row Dhan report the
+>   exchange and SEBI charges land within ₹0.02 of the broker's; STT and stamp duty
+>   still read higher (stated, never flattering).
 > - Staged positions (weighted-average pricing, FIFO), an options seller journal,
 >   and a tax pack: ITR schedules, AIS reconcile, advance tax.
 > - Nine skins including a custom theme builder and wallpaper.

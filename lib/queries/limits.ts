@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { riskConfig } from "@/lib/db/schema";
 import { getTrades } from "@/lib/queries/trades";
 import { getBucketCapital } from "@/lib/queries/bucket-capital";
+import { getRealisedRows } from "@/lib/queries/realised-rows";
+import { entryDateOf, entryLegOf, exitDateOf } from "@/lib/domain/side";
 import { SEGMENT_BUCKET, type Segment } from "@/lib/domain/constants";
 import { resolvePerTradeCap, type RiskRules, type PortfolioState } from "@/lib/risk/limits";
 
@@ -84,19 +86,24 @@ export function getPortfolioState(bucket: string, symbol: string, today = todayI
   const open = inBucket.filter((t) => t.isOpen);
   const openCount = open.length;
 
-  const tradesToday = inBucket.filter((t) => t.buyDate === today || t.sellDate === today).length;
+  // v4.9.0 FX-UI-b (D5, UB-F1) — SIDE-AWARE, the rule session-review uses:
+  // a trade is "today's" when it OPENED today (a short opens on its sale), so
+  // closing yesterday's position is not a new trade.
+  const tradesToday = inBucket.filter((t) => entryDateOf(t) === today).length;
 
-  const netToday = inBucket
-    .filter((t) => !t.isOpen && t.sellDate === today)
-    .reduce((s, t) => s + t.netPnl, 0);
+  // Realised today = the realised rows (P&L basis) CLOSED today (a short closes
+  // on its buy-back), so a short covered today at a loss and a partial exit of a
+  // still-open staged ladder both count; `!isOpen && sellDate` missed both.
+  const netToday = getRealisedRows(inBucket, "average")
+    .filter((r) => exitDateOf(r) === today)
+    .reduce((s, r) => s + r.netPnl, 0);
   const realisedLossToday = netToday < 0 ? -netToday : 0;
 
+  // Open quantity × the ENTRY side's price (an open short is its sale), never
+  // qty 0 for a short.
   const existingSymbolValue = open
     .filter((t) => t.symbol.toUpperCase() === sym || t.tradingsymbol.toUpperCase() === sym)
-    .reduce((s, t) => {
-      const qty = Math.max(t.buyQty - t.sellQty, 0) || t.buyQty;
-      return s + qty * t.avgBuyPrice;
-    }, 0);
+    .reduce((s, t) => s + Math.abs(t.buyQty - t.sellQty) * entryLegOf(t).price, 0);
 
   return {
     capital: bucketCapital(bucket),

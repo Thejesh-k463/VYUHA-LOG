@@ -152,7 +152,7 @@ export const PRICING: readonly PricingSku[] = [
     includes: [
       "The full Vyuha desktop app",
       "Every Pro analytics screen — risk, edge, discipline, options, full tax pack",
-      "The charges engine verified within 0.69% of a real broker report",
+      "The charges engine: exchange and SEBI charges within ₹0.02 of a real Dhan report (STT and stamp duty read higher)",
       "All broker importers and free updates through the year",
     ],
   },

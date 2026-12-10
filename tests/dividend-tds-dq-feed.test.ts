@@ -13,8 +13,8 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 let t: TempDb;
 let dq: typeof import("@/lib/queries/data-quality");
 
-// Measured locally 2026-12-10: not separately timed (a migrate + seed hook like its siblings,
-// 3.1–3.8 s with other builders running); 30 s is for the Windows CI runner (AGENTS.md Testing).
+// A migrate + seed hook; its measured local time sits on the closing line. 30 s is for the
+// Windows CI runner (AGENTS.md Testing).
 beforeAll(async () => {
   t = await openTempDb("dividend-tds-dq-feed", { seed: true });
   dq = await import("@/lib/queries/data-quality");
@@ -28,7 +28,7 @@ beforeAll(async () => {
   ins.run(1, "2024-07-10", "dividend_tds", -60000, "TCS", old("2024-25"), "corporate_action"); // its FY's own threshold
   ins.run(1, "2025-07-11", "dividend_tds", -60000, "TCS", old("2025-26"), "manual"); // not the writer's row
   ins.run(1, "2025-07-10", "dividend", 600000, "TCS", "TCS dividend", "corporate_action"); // not TDS
-}, 30_000);
+}, 30_000); // measured 1.0 s locally 2026-12-10 (one sequential run of the 13 files, other builders' vitest runs on the machine); CI is >15x slower
 afterAll(() => t?.cleanup());
 
 const select = (id: number) => t.db.update(t.schema.settings).set({ selectedAccountId: id }).run();

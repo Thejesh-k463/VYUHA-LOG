@@ -149,7 +149,12 @@ export async function getNseArchive(url: string, deps: FetchDeps = {}): Promise<
   for (let attempt = 1; attempt <= FO_MAX_ATTEMPTS; attempt++) {
     if (attempt > 1) await sleep(FO_REQUEST_GAP_MS);
     try {
-      const res = await fetch(url, { headers: { ...NSE_HEADERS }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+      // SCA-C18: a redirect is NEVER followed — a 3xx to another host would make
+      // a request the egress guard never saw. Any 3xx (or an opaque redirect) = failed, not retried.
+      const res = await fetch(url, { headers: { ...NSE_HEADERS }, redirect: "manual", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+      if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
+        return { status: "failed", url, detail: `HTTP ${res.status || "redirect"} — redirect not followed` };
+      }
       if (res.status === 404) return { status: "absent", url };
       if (res.ok) return { status: "ok", bytes: Buffer.from(await res.arrayBuffer()), url };
       detail = `HTTP ${res.status}`;
@@ -201,10 +206,49 @@ export interface FoMarksOutcome {
 const FO_PUBLISH_HOUR_IST = 20;
 
 /**
+ * UB-F4 (fix lane FX-MKT): the LAST outcome of each NSE F&O job, whichever
+ * trigger ran it (the app-open runner or the Settings enabling save), so the
+ * Settings card can say what happened instead of a silent switch. Held in
+ * PROCESS memory on `globalThis` (one desktop server process; a restart forgets
+ * it and the card falls back to the newest stored session) — persisting it would
+ * need a settings column, which this lane does not own.
+ */
+export interface NseDataRun {
+  /** ISO timestamp the run finished. */
+  at: string;
+  ran: boolean;
+  reason: string;
+}
+export interface NseDataRuns {
+  marks: NseDataRun | null;
+  ban: NseDataRun | null;
+}
+const RUNS_KEY = "__vyuhaNseDataRuns";
+export function lastNseDataRuns(): NseDataRuns {
+  const g = globalThis as unknown as Record<string, NseDataRuns | undefined>;
+  return (g[RUNS_KEY] ??= { marks: null, ban: null });
+}
+export function rememberNseDataRun(kind: keyof NseDataRuns, outcome: { ran: boolean; reason: string }): void {
+  lastNseDataRuns()[kind] = { at: new Date().toISOString(), ran: outcome.ran, reason: outcome.reason };
+}
+
+/**
  * Run once for the latest published session. Gated (switch + current ack),
- * at most once per session (`last_fo_marks_date`), never throws.
+ * at most once per session (`last_fo_marks_date`), never throws. The outcome
+ * is remembered for the Settings card (UB-F4).
  */
 export async function runFoMarks(deps: FetchDeps & { now?: Date } = {}): Promise<FoMarksOutcome> {
+  try {
+    const o = await runFoMarksOnce(deps);
+    rememberNseDataRun("marks", o);
+    return o;
+  } catch (e) {
+    rememberNseDataRun("marks", { ran: false, reason: `failed (${e instanceof Error ? e.message : String(e)})` });
+    throw e;
+  }
+}
+
+async function runFoMarksOnce(deps: FetchDeps & { now?: Date }): Promise<FoMarksOutcome> {
   const s = db
     .select({ id: settingsTable.id, enabled: settingsTable.foMarksEnabled, ack: settingsTable.nseDataAckVersion, last: settingsTable.lastFoMarksDate })
     .from(settingsTable)

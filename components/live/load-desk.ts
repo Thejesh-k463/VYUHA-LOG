@@ -7,7 +7,9 @@ import { todayIstIso } from "@/lib/domain/trading-day";
 import { adverseGaps, gapHeat, portfolioHeat, sectorConcentration, type HeatRow } from "@/lib/live/heat";
 import { getGapSeries } from "@/lib/queries/gap-series";
 import { computeStop, gateStop } from "@/lib/live/stop";
-import { computeTrackerRow, DEFAULT_ATR_LENGTH } from "@/lib/live/tracker-row";
+import { computeTrackerRow, DEFAULT_ATR_LENGTH, stagedPartRiskP } from "@/lib/live/tracker-row";
+import { stagedGapParts, type StagedGapPart } from "@/lib/risk/staged-risk";
+import { getStagedViews } from "@/lib/queries/staged";
 import type { Bar, LivePosition, Mark, Paise } from "@/lib/live/types";
 import { catchUpDailyMark, MAX_POSITION_KEYS } from "@/lib/quotes/persist-mark";
 import { getLiveFeedProvider, resolveLiveFeed } from "@/lib/quotes/registry";
@@ -329,6 +331,22 @@ export async function loadLiveDesk(entitlement: { pro: boolean }): Promise<LiveD
   // pick them up would change nothing and cost a query.
   await catchUpDailyMark(provider.capabilities, rawQuotes);
 
+  // ── Staged ladders (fix lane FX-MKT, K2 / D7) ─────────────────────────────
+  // A staged position carries a stop PER TRANCHE. Two queries for all of them
+  // (the /risk page's batched read), reduced to paise parts once — one per
+  // stopped tranche at its own fill, one stopless remainder — and read by the
+  // tracker row's riskAtStop, heat and the gap triple alike, so the three agree.
+  const stagedParts = new Map<number, StagedGapPart[]>();
+  for (const [id, view] of getStagedViews(positions.filter((p) => byId.get(p.id)?.staged).map((p) => p.id))) {
+    // No open tranche = read like an unstaged row (the position stop), exactly
+    // as /risk does when its tranche list is empty.
+    if (view.position.openTranches.length === 0) continue;
+    stagedParts.set(
+      id,
+      stagedGapParts(view.position.openTranches.map((tr) => ({ qty: tr.openQty, price: tr.price, stop: tr.effectiveSl }))),
+    );
+  }
+
   const rows: DeskRow[] = [];
   let newestAsOf: string | null = null;
 
@@ -420,7 +438,7 @@ export async function loadLiveDesk(entitlement: { pro: boolean }): Promise<LiveD
     if (mark.asOf && (newestAsOf === null || mark.asOf > newestAsOf)) newestAsOf = mark.asOf;
 
     const capitalP = p.bucket === "active" ? activeCapitalP : equityCapitalP;
-    const row = computeTrackerRow(position, mark, { today, capitalP, bars, atrLength });
+    const row = computeTrackerRow(position, mark, { today, capitalP, bars, atrLength }, stagedParts.get(p.id) ?? null);
 
     // The stop TREE (owner ruling Q33: manual → structure → ATR → percent). The
     // recorded level is the manual branch; with no risk percentage the result is
@@ -542,13 +560,24 @@ export async function loadLiveDesk(entitlement: { pro: boolean }): Promise<LiveD
   // ── Heat and concentration ───────────────────────────────────────────────
   // Both take the SAME reduced rows, so the strip and the sector table can
   // never disagree about which positions were counted.
-  const heatRows: HeatRow[] = rows.map((r) => ({
-    id: r.id,
-    riskAtStopP: r.riskAtStopP,
-    investedP: r.investedP,
-    sector: r.sector,
-    sectorTier: r.sectorTier,
-  }));
+  // A staged row stays ONE row (the "N of M have a stop" counts and the sector
+  // table count positions) but hands heat its per-tranche parts (D7).
+  const heatRows: HeatRow[] = rows.map((r) => {
+    const parts = stagedParts.get(r.id);
+    return {
+      id: r.id,
+      riskAtStopP: r.riskAtStopP,
+      investedP: r.investedP,
+      sector: r.sector,
+      sectorTier: r.sectorTier,
+      ...(parts && r.riskAtStopP !== null
+        ? {
+            riskPartsP: parts.filter((x) => x.stopP !== null).map((x) => stagedPartRiskP(r.side, x)),
+            riskLowerBound: parts.some((x) => x.stopP === null),
+          }
+        : {}),
+    };
+  });
   // Both are Pro (Q55), so an unlicensed payload carries neither — not an
   // empty decoy, which would read as "your book has no exposure".
   const heat = entitlement.pro ? portfolioHeat(heatRows, totalCapitalP, risk?.heatCeilingPpm ?? null) : null;
@@ -564,16 +593,15 @@ export async function loadLiveDesk(entitlement: { pro: boolean }): Promise<LiveD
             return { id: r.id, symbol: r.symbol, instrumentType: r.instrumentType, exchange: tr?.exchange ?? null, expiry: tr?.expiry ?? null, strike: tr?.strike ?? null, optionType: tr?.optionType ?? null };
           }),
         );
+        // A staged row is one gap row per stopped tranche plus one stopless
+        // row (D7) — the same `stagedGapParts` /risk reads.
         return gapHeat(
-          rows.map((r) => ({
-            id: r.id,
-            side: r.side,
-            qty: r.qty,
-            investedP: r.investedP,
-            stopP: r.effectiveStopP,
-            markP: r.markP,
-            gaps: adverseGaps(series.get(r.id) ?? [], r.side),
-          })),
+          rows.flatMap((r) => {
+            const gaps = adverseGaps(series.get(r.id) ?? [], r.side);
+            const parts = stagedParts.get(r.id);
+            if (parts) return parts.map((part) => ({ id: r.id, side: r.side, ...part, markP: r.markP, gaps }));
+            return [{ id: r.id, side: r.side, qty: r.qty, investedP: r.investedP, stopP: r.effectiveStopP, markP: r.markP, gaps }];
+          }),
         );
       })()
     : null;

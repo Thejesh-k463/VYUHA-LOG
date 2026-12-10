@@ -19,11 +19,14 @@ import {
   clinicExperiments,
   brokerReference,
   tradeTickets,
+  caPackets,
 } from "@/lib/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { recordAudit, type AuditInput } from "@/lib/audit";
 import { heldIdentityHashes, readsLong, type RowLegs } from "@/lib/import/close-open-lots";
-import { backfillSide } from "@/lib/domain/side";
+import { backfillSide, sideOf } from "@/lib/domain/side";
+import { matchDeps } from "@/lib/queries/trade-tickets";
+import { sameInstrument, type TicketForMatch, type TradeForMatch } from "@/lib/domain/trade-ticket";
 // L6 (wave 2L): ONE pairing for a record and the holding it became — the restore
 // acts on it only where it is unambiguous, Data Quality asks about the rest.
 import { uniqueIpoRelinks } from "@/lib/analytics/data-quality";
@@ -773,10 +776,34 @@ export function restoreTrashSnapshot(id: string, source = "ui"): TrashRestoreRes
       // un-merge brings the duplicate back in the SOURCE — a ticket never links
       // across books (L7: that duplicate comes back without a ticket).
       const landedAccount = new Map(rows.map((r) => [r.id, Number(r.accountId)]));
+      const landedRow = new Map(rows.map((r) => [r.id, r]));
+      // v4.9.0 release audit SA-F3: a ticket id is a ROWID, not an identity —
+      // after a cross-machine backup restore the id in the envelope can name an
+      // unrelated ticket of the same account, and re-linking it would "prove"
+      // that plan for a trade it never described. So the ticket must still name
+      // the trade's instrument (`sameInstrument`, the matcher's own rule) on the
+      // trade's side; anything else drops the ref (the ticket stays as it is,
+      // the trade comes back unlinked — a question, never a false "planned").
+      // Cost: a MANUAL link the matcher could never make (linkTicket checks no
+      // instrument) is not restored either — across instruments, an F&O ticket
+      // with no contract expiry, a contract `contractKeyOf` cannot key (a non-NSE
+      // exchange, a BSE-only symbol). The user re-links it. Recorded: only an
+      // identity field in `ticketRefs` would let these come back safely.
+      // The deps are the matcher's own (`matchDeps`, lib/queries/trade-tickets.ts:
+      // alias chain, contract key, D1 expiry pair) over the tickets the refs name.
+      const refTickets = new Map<number, TicketForMatch>();
+      for (const ref of env.ticketRefs ?? []) {
+        const k = tx.select().from(tradeTickets).where(eq(tradeTickets.id, ref.ticketId)).get();
+        if (k) refTickets.set(k.id, k);
+      }
+      const deps = refTickets.size > 0 ? matchDeps([...refTickets.values()]) : null;
       for (const ref of env.ticketRefs ?? []) {
         if (!landed.has(ref.tradeId)) continue;
-        const owner = tx.select({ accountId: tradeTickets.accountId }).from(tradeTickets).where(eq(tradeTickets.id, ref.ticketId)).get();
-        if (!owner || owner.accountId !== landedAccount.get(ref.tradeId)) continue;
+        const k = refTickets.get(ref.ticketId);
+        if (!k || !deps || k.accountId !== landedAccount.get(ref.tradeId)) continue;
+        const tr = landedRow.get(ref.tradeId) as unknown as TradeForMatch;
+        if (k.side !== sideOf(tr)) continue;
+        if (!sameInstrument(k, tr, deps)) continue;
         const held = tx.select({ id: tradeTickets.id }).from(tradeTickets).where(eq(tradeTickets.matchedTradeId, ref.tradeId)).get();
         if (held) continue;
         tx.update(tradeTickets)
@@ -840,6 +867,10 @@ export function restoreTrashSnapshot(id: string, source = "ui"): TrashRestoreRes
           // v4.9.0 W2 (FE-01): the account's trade tickets, under their ORIGINAL ids;
           // a ticket whose trade did not come back lands unlinked (the `cut` rule).
           [tradeTickets, env.accountRows.tradeTickets, "matchedTradeId"],
+          // v4.9.0 FX-DATA (SA-F2): the CA packets of a person whose LAST
+          // account the purge removed, under their ORIGINAL ids (person-keyed,
+          // no account_id; a row already present is counted as skipped).
+          [caPackets, env.accountRows.caPackets, null],
         ];
         for (const [table, tableRows, refColumn] of groups) {
           for (const row of tableRows ?? []) {

@@ -38,6 +38,8 @@ import type { NormalizedTrade, ProductHint, Execution } from "@/lib/engine/types
 import type { Exchange } from "@/lib/domain/constants";
 import type { ApiImportSource, ParsedFile } from "@/lib/import/types";
 import { currencyRefusalNote } from "@/lib/import/parsers/zerodha";
+import { timesBySide } from "@/lib/import/parsers/angelone-upstox";
+import { TIMES_BY_SIDE_NOTE } from "@/lib/analytics/behaviour-events";
 
 /** One execution from GET /v2/order/trades/get-trades-for-day (VERIFIED
  *  against a live response, 2026-08-28 — 11 fills across NSE/NFO/BFO). */
@@ -221,6 +223,12 @@ export function normalizeUpstoxTrades(
     // QS-AO (4.3.0): a sale out of a holding the trade book cannot see is
     // dated today and basis-unknown (Dhan's M-3 shape), not an undated short.
     const sellOnly = a.sellQty > 0 && a.buyQty === 0;
+    const buyDate = a.buyQty > 0 ? today : null;
+    const sellDate = closed || sellOnly ? today : null;
+    // v4.9.0 FX-PAIR (CC-F1): stamps by SIDE in execution order, as the
+    // tradebook parser does; the note marks a short's stamps as by side.
+    const times = timesBySide(a.buyQty, a.sellQty, buyDate, sellDate, a.executions);
+    const notes = times.opening === "sell" && !a.notes.includes(TIMES_BY_SIDE_NOTE) ? [...a.notes, TIMES_BY_SIDE_NOTE] : a.notes;
     trades.push({
       broker: "upstox",
       tradingsymbol: a.symbol,
@@ -234,16 +242,16 @@ export function normalizeUpstoxTrades(
       closingPrice: null,
       grossPnl: closed ? r2(a.sellVal - a.buyVal) : 0,
       unrealisedPnl: 0,
-      buyDate: a.buyQty > 0 ? today : null,
-      sellDate: closed || sellOnly ? today : null,
+      buyDate,
+      sellDate,
       ...(sellOnly ? { basisUnknown: true } : {}),
-      entryTime: a.executions.find((e) => e.side === "buy")?.time ?? null,
-      exitTime: [...a.executions].reverse().find((e) => e.side === "sell")?.time ?? null,
+      entryTime: times.entryTime,
+      exitTime: times.exitTime,
       productHint: productHintOf(a.product, isDerivativeExchange(a.exch)),
       exchangeHint: exchangeOf(a.exch),
       sourceFile: "upstox-api",
       executions: a.executions,
-      importNotes: a.notes.length ? a.notes : null,
+      importNotes: notes.length ? notes : null,
     });
   }
   return {

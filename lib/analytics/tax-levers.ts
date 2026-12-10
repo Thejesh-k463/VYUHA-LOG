@@ -219,8 +219,9 @@ export interface OpenLot {
   symbol: string;
   segment: string;
   buyDate: string | null;
-  /** Unrealised P&L at the current mark; may be negative. */
-  unrealised: number;
+  /** Unrealised P&L at the current mark; may be negative. NULL when the trade
+   *  has no mark — shown "—", never a figure (v4.9.0 fix wave, MB-F1). */
+  unrealised: number | null;
 }
 
 export interface LtcgRunwayRow {
@@ -231,7 +232,8 @@ export interface LtcgRunwayRow {
   /** Days until the 12-month line. 0 once already long-term. */
   daysToLongTerm: number;
   alreadyLongTerm: boolean;
-  unrealised: number;
+  /** Null with no mark (MB-F1). */
+  unrealised: number | null;
 }
 
 export interface LtcgRunway {
@@ -288,11 +290,16 @@ export function ltcgRunway(lots: OpenLot[], today: string, soonDays = 30): LtcgR
       daysHeld,
       daysToLongTerm,
       alreadyLongTerm: today > lastShortDay,
-      unrealised: r2(l.unrealised),
+      unrealised: l.unrealised == null ? null : r2(l.unrealised),
     });
   }
 
-  rows.sort((a, b) => a.daysToLongTerm - b.daysToLongTerm || b.unrealised - a.unrealised);
+  // Unmarked rows sort after marked ones on a tie (no figure to rank by).
+  const byUnrealised = (a: LtcgRunwayRow, b: LtcgRunwayRow) =>
+    a.unrealised == null || b.unrealised == null
+      ? Number(a.unrealised == null) - Number(b.unrealised == null)
+      : b.unrealised - a.unrealised;
+  rows.sort((a, b) => a.daysToLongTerm - b.daysToLongTerm || byUnrealised(a, b));
   return {
     rows,
     crossingSoon: rows.filter((r) => !r.alreadyLongTerm && r.daysToLongTerm <= soonDays).length,

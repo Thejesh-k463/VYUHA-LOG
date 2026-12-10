@@ -72,6 +72,9 @@ export interface FySummary {
   notDeductedMtf: number;
   /** ₹ of STT added back into the CG buckets (never the business heads). */
   sttAddedBack: number;
+  /** v4.9.0 fix wave (MB-F6) — ₹ the 31-Jan-2018 grandfathering raised the
+   *  cost of pre-2018 lots by (s.55(2)(ac)), DEDUCTED from the CG buckets. */
+  grandfatherUplift: number;
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -132,7 +135,7 @@ export function taxByFy(
       fy, stcg111A: 0, stcgOther: 0, ltcg112A: 0, ltcg112: 0, cgUndetermined: 0,
       intradaySpeculative: 0, fnoBusiness: 0,
       fnoTurnover: 0, charges: 0, totalRealised: 0, trades: 0,
-      notDeductedMtf: 0, sttAddedBack: 0,
+      notDeductedMtf: 0, sttAddedBack: 0, grandfatherUplift: 0,
     };
     if (DELIVERY.has(t.segment)) {
       const head = resolveCgHead({ assetClass: t.assetClass, acquiredOn: t.buyDate, transferredOn: t.sellDate });
@@ -144,9 +147,17 @@ export function taxByFy(
       // v4.9.0 W2 — grandfathering by THE rule classifyGain applies (same
       // eligibility, same `grandfatheredCost`): this branch used to skip it, so a
       // pre-2018 lot read ungrandfathered here and grandfathered in the set-off
-      // engine. Unrounded per row, as before, so a book with no FMV is unchanged.
+      // engine. v4.9.0 fix wave (audit MB-F7) — ONE rounding rule: the row's
+      // taxable gain is rounded to the paisa PER ROW, as `classifyGain` (the
+      // set-off engine) and `itrPackByFy` round it, so a pre-2018 lot with a
+      // > 2-decimal FMV total never reads a paisa apart on two surfaces.
+      // (`classifyGain` also rounds each add-back first; the stored STT / MTF /
+      // pledge columns are whole paise, so that step is a no-op on real rows.)
+      // A book with no FMV is unchanged (every term is already whole paise).
       const cost = head.grandfatherEligible ? grandfatheredCost(t.buyValue, t.fmv31Jan2018 ?? null, t.sellValue) : t.buyValue;
-      s[bucketFor(head.head)] += t.netPnl - (cost - t.buyValue) + addBackStt + addBackMtf;
+      s[bucketFor(head.head)] += r2(t.netPnl - (cost - t.buyValue) + addBackStt + addBackMtf);
+      // MB-F6 — the grandfathering uplift moves the heads too; the First read says so.
+      s.grandfatherUplift += r2(cost - t.buyValue);
       s.sttAddedBack += addBackStt;
       s.notDeductedMtf += addBackMtf;
     } else if (t.segment === "eq_intraday") {
@@ -169,6 +180,7 @@ export function taxByFy(
       fnoBusiness: r2(s.fnoBusiness), fnoTurnover: r2(s.fnoTurnover), charges: r2(s.charges),
       totalRealised: r2(s.totalRealised),
       notDeductedMtf: r2(s.notDeductedMtf), sttAddedBack: r2(s.sttAddedBack),
+      grandfatherUplift: r2(s.grandfatherUplift),
     }))
     .sort((a, b) => a.fy.localeCompare(b.fy));
 }

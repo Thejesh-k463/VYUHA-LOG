@@ -37,7 +37,7 @@ export const GETTING_STARTED_STEPS: readonly GettingStartedStep[] = [
     href: "/settings",
   },
   { id: "stop", title: "A stop recorded", hint: "A trade with its planned stop gives R, risk at stop and heat.", href: "/trades" },
-  { id: "review", title: "One trade reviewed", hint: "The Review Desk lists closed trades not yet reviewed, newest first.", href: "/review" },
+  { id: "review", title: "One trade reviewed", hint: "The Review Desk lists closed trades not yet reviewed, the most informative first.", href: "/review" },
   { id: "backup", title: "Backup taken", hint: "A complete backup downloaded on this machine.", href: "/backup" },
 ];
 

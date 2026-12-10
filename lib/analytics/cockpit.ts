@@ -26,6 +26,8 @@ import { runRules } from "@/lib/intelligence/insight";
 import { COCKPIT_RULES, toFinding, type CockpitRuleInput } from "@/lib/intelligence/rules/cockpit";
 import {
   behaviourEvents,
+  entrySessionKey,
+  trustedTimes,
   priorOutcomes,
   priorCoverage,
   sameDayReentries,
@@ -64,6 +66,8 @@ export interface CockpitTrade {
   sellQty?: number;
   side?: string | null;
   importNotes?: string | null;
+  /** `trades.broker` — what the FX-PAIR time guard (`trustedTimes`) reads. */
+  broker?: string | null;
   /** The tax person of the trade's account, else the account (never pooled across people). */
   sequenceKey?: string | null;
 }
@@ -201,10 +205,15 @@ export function sessionOf(time: string | null, date: string | null = null): stri
   return null;
 }
 
-/** The day a timed ENTRY happened: the earlier of the two stated dates. */
-export function entryDateOf(t: { buyDate: string | null; sellDate: string | null }): string | null {
-  const ds = [t.buyDate, t.sellDate].filter((d): d is string => !!d).sort();
-  return ds[0] ?? null;
+/**
+ * The day a timed ENTRY happened: the OPENING leg's date, side-aware and
+ * normalised (`entrySessionKey`, lib/domain/side.ts's rule) — the same leg
+ * `entryTime` stamps. It used to be "the earlier of the two stated dates",
+ * which agrees on every row whose side follows its dates and disagrees on a
+ * lopsided row whose quantities say the other side opened (v4.9.0 FX-PAIR).
+ */
+export function entryDateOf(t: { buyDate: string | null; sellDate: string | null; buyQty?: number; sellQty?: number; side?: string | null; importNotes?: string | null }): string | null {
+  return entrySessionKey(t);
 }
 
 /**
@@ -349,10 +358,13 @@ function sessionEdgeTest(population: SessionEdgeTest["population"], rows: { t: C
 
 export function timeEdge(trades: CockpitTrade[]): TimeEdge {
   const closed = trades.filter((t) => !t.isOpen);
-  const timed = closed.filter((t) => !!t.entryTime);
+  // FX-PAIR (D8): the entry stamp the event model trusts — a refused one
+  // (side-blind writer short, or an entry after its same-day exit) is untimed.
+  const entryTimeOf = (t: CockpitTrade) => trustedTimes(t).entryTime;
+  const timed = closed.filter((t) => !!entryTimeOf(t));
 
   const bySession = SESSIONS.map((s) =>
-    bucket(s.key, s.label, timed.filter((t) => sessionOf(t.entryTime, entryDateOf(t)) === s.key)),
+    bucket(s.key, s.label, timed.filter((t) => sessionOf(entryTimeOf(t), entryDateOf(t)) === s.key)),
   ).filter((b) => b.trades > 0);
 
   // Weekday works off the exit date, so it functions even for P&L imports —
@@ -374,7 +386,7 @@ export function timeEdge(trades: CockpitTrade[]): TimeEdge {
   const intra: { t: CockpitTrade; session: string; day: string }[] = [];
   const deliv: typeof intra = [];
   for (const e of behaviourEvents(timed)) {
-    const session = sessionOf(e.trade.entryTime, entryDateOf(e.trade));
+    const session = sessionOf(entryTimeOf(e.trade), entryDateOf(e.trade));
     if (!session || !e.entryDate || !e.exitDate) continue;
     (e.entryDate === e.exitDate ? intra : deliv).push({ t: e.trade, session, day: e.entryDate });
   }
@@ -384,7 +396,7 @@ export function timeEdge(trades: CockpitTrade[]): TimeEdge {
     byWeekday,
     withTime: timed.length,
     withoutTime: closed.length - timed.length,
-    offHours: timed.filter((t) => sessionOf(t.entryTime, entryDateOf(t)) == null).length,
+    offHours: timed.filter((t) => sessionOf(entryTimeOf(t), entryDateOf(t)) == null).length,
     insufficient: timed.length < MIN_SAMPLE,
     sessionEdge: { intraday: sessionEdgeTest("intraday", intra), delivery: sessionEdgeTest("delivery", deliv) },
   };

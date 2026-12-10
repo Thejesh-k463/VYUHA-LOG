@@ -93,7 +93,7 @@ beforeAll(async () => {
   pkt = await import("@/lib/queries/ca-packet");
   taxItr = await import("@/lib/queries/tax-itr");
   book = await seedOracleBook(t);
-}, 120_000);
+}, 120_000); // measured 2.0 s locally 2026-12-10 (one sequential run of the 13 files, other builders' vitest runs on the machine); CI is >15x slower
 afterAll(() => t?.cleanup());
 
 const sheet = (m: CaPacketModel, name: string) => m.sheets.find((s) => s.name === name)!;
@@ -224,8 +224,8 @@ describe("the packet over the oracle book", () => {
       const v = ajv.getSchema("itr3#/definitions/Schedule112A")!;
       expect(v(f!.value), JSON.stringify(v.errors)).toBe(true);
       // Σ col 14 ties to the SET-OFF ENGINE's s.112A gross (aggregateTradesByFy over classifyGain,
-      // grandfathered) within the per-row rounding. NOT taxByFy's scaffold summary: its rows carry
-      // no FMV, so it states the pre-2018 lot ungrandfathered (reported to the session).
+      // grandfathered) within the per-row rounding. Since v4.9.0 W2 taxByFy grandfathers by the same
+      // rule (lib/analytics/tax.ts, fmv31Jan2018; tests/tax-summary-grandfather.test.ts), so the two agree.
       const engine = taxItr.getItrModel().byFy.find((x) => x.fy === ORACLE_FY)!;
       expect(Math.abs((f!.value.Balance112A as number) - engine.ltcg112A)).toBeLessThanOrEqual(2 * 2);
       const be = (f!.value.Schedule112ADtls as Record<string, unknown>[]).find((d) => d.ISINCode === "INE009A01021")!;
@@ -233,7 +233,7 @@ describe("the packet over the oracle book", () => {
     } finally {
       for (const id of ids) t.sqlite.prepare("DELETE FROM trades WHERE id = ?").run(id);
     }
-  }, 30_000);
+  }, 30_000); // measured 0.4 s locally 2026-12-10 (one sequential run of the 13 files, other builders' vitest runs on the machine); CI is >15x slower
 
   it("another person cannot compare person 1's packet", () => {
     selectOracleAccount(t, ORACLE_A1);

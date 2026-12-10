@@ -27,6 +27,7 @@
  */
 
 import { SESSIONS, sessionOf } from "./cockpit";
+import { holdOfTrade, trustedTimes } from "./behaviour-events";
 
 /** The day a timed EXIT happened: the later of the two stated dates. */
 const exitDateOf = (t: ExitTrade): string | null => [t.buyDate, t.sellDate].filter((d): d is string => !!d).sort().pop() ?? null;
@@ -46,7 +47,30 @@ export interface ExitTrade {
   sellOrderCount?: number | null;
   /** Fraction of the favourable excursion the exit captured, from mae-mfe.ts. */
   capturedPct?: number | null;
+  /**
+   * v4.9.0 FX-PAIR: what the event model's time guard (`trustedTimes`) and hold
+   * rule (`holdOfTrade`) read — the side, and whether the row's stamps are by
+   * side. Absent reads as a flat row with no broker (the guard's inversion arm only).
+   */
+  buyQty?: number;
+  sellQty?: number;
+  side?: string | null;
+  importNotes?: string | null;
+  broker?: string | null;
 }
+
+/** The row in the slice the event model reads (dates/times default to null). */
+const asEventInput = (t: ExitTrade) => ({
+  entryTime: t.entryTime ?? null,
+  exitTime: t.exitTime ?? null,
+  buyDate: t.buyDate ?? null,
+  sellDate: t.sellDate ?? null,
+  buyQty: t.buyQty,
+  sellQty: t.sellQty,
+  side: t.side,
+  importNotes: t.importNotes,
+  broker: t.broker,
+});
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -116,16 +140,18 @@ export interface ExitClockReport {
  */
 export function exitClock(trades: ExitTrade[]): ExitClockReport {
   const closed = trades.filter((t) => !t.isOpen);
-  const timed = closed.filter((t) => minutesOfDay(t.exitTime) != null);
+  // FX-PAIR (D8): the exit stamp the event model trusts; a refused one is untimed.
+  const exitTimeOf = (t: ExitTrade) => trustedTimes(asEventInput(t)).exitTime;
+  const timed = closed.filter((t) => minutesOfDay(exitTimeOf(t)) != null);
   // Reuses cockpit.ts's SESSIONS and sessionOf rather than restating the
   // boundaries: two definitions of "the closing hour" would drift apart, and
   // the entry-side and exit-side charts must be directly comparable.
   const bands: BucketStat[] = [];
   for (const s of SESSIONS) {
-    const rows = timed.filter((t) => sessionOf(hhmm(t.exitTime), exitDateOf(t)) === s.key);
+    const rows = timed.filter((t) => sessionOf(hhmm(exitTimeOf(t)), exitDateOf(t)) === s.key);
     if (rows.length > 0) bands.push(statOf(s.label, rows));
   }
-  const inSession = timed.filter((t) => sessionOf(hhmm(t.exitTime), exitDateOf(t)) != null).length;
+  const inSession = timed.filter((t) => sessionOf(hhmm(exitTimeOf(t)), exitDateOf(t)) != null).length;
   return {
     bands,
     withTime: timed.length,
@@ -156,15 +182,19 @@ const HOLD_BUCKETS: { label: string; upToMin: number }[] = [
  * subtracting them across days would produce nonsense. A multi-day position's
  * holding period is already covered by `holdingBehaviour` in cockpit.ts, which
  * works in days.
+ *
+ * v4.9.0 FX-PAIR: the minutes are the behaviour event model's hold
+ * (`holdOfTrade`, lib/analytics/behaviour-events.ts) — one hold rule app-wide,
+ * seconds kept, the time guard applied. A same-day row the model reads as days
+ * or unknown is unmeasurable here, never bucketed.
  */
 export function holdingClock(trades: ExitTrade[], sameDayOnly: (t: ExitTrade) => boolean): HoldingClockReport {
   const candidates = trades.filter((t) => !t.isOpen && sameDayOnly(t));
   const measured: { t: ExitTrade; mins: number }[] = [];
   for (const t of candidates) {
-    const a = minutesOfDay(t.entryTime);
-    const b = minutesOfDay(t.exitTime);
-    if (a == null || b == null || b < a) continue; // an exit before its entry is unusable
-    measured.push({ t, mins: b - a });
+    const hold = holdOfTrade(asEventInput(t));
+    if (hold.kind !== "minutes") continue; // untimed, refused, or an exit before its entry
+    measured.push({ t, mins: hold.minutes });
   }
   const buckets: BucketStat[] = [];
   let lower = 0;

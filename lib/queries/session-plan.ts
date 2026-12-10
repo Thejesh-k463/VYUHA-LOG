@@ -41,6 +41,11 @@ const SESSION_TRADE_COLS = {
   buyQty: trades.buyQty,
   sellQty: trades.sellQty,
   entryTime: trades.entryTime,
+  // v4.9.0 FX-PAIR: what the cutoff check's time guard (trustedTimes) reads.
+  exitTime: trades.exitTime,
+  side: trades.side,
+  importNotes: trades.importNotes,
+  broker: trades.broker,
   netPnl: trades.netPnl,
   rMultiple: trades.rMultiple,
   isOpen: trades.isOpen,
@@ -81,6 +86,14 @@ export function getSessionPlanPage() {
     entryDate: entryDateOf(t),
     entryTime: t.entryTime,
     netPnl: t.netPnl,
+    exitTime: t.exitTime,
+    buyDate: t.buyDate,
+    sellDate: t.sellDate,
+    buyQty: t.buyQty,
+    sellQty: t.sellQty,
+    side: t.side,
+    importNotes: t.importNotes,
+    broker: t.broker,
   }));
 
   const sq = db.select().from(tradingSessions);

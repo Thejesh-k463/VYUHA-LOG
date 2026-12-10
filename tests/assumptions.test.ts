@@ -70,7 +70,7 @@ describe("the card reads the SEED, not a restated number", () => {
   beforeAll(async () => {
     t = await openTempDb("assumptions", { seed: true });
     card = await import("@/components/settings/assumptions-card");
-  }, 120_000);
+  }, 120_000); // measured 1.0 s locally 2026-12-10 (one sequential run of the 13 files, other builders' vitest runs on the machine); CI is >15x slower
   afterAll(() => t?.cleanup());
 
   it("seeded: the ₹9,500 cap, April, each broker's seeded MTF %", () => {

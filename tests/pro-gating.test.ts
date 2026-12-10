@@ -40,6 +40,14 @@ function pageFileFor(href: string): string | null {
  * own body. A whole-page tab entry is gated when its page OR its tab body holds
  * the gate; a partial tab entry is checked against the tab body and the page.
  */
+/**
+ * A `<ProGate` opening tag in a source file — bare (`<ProGate>`) OR with props
+ * (`<ProGate header={…} bodyClassName=…>`, v4.9.0 FX-UI-c / owner ruling C6).
+ * Matching only the bare literal would read a header-carrying gate as "ungated"
+ * and silently pass every not-gated pin below on a gated page.
+ */
+const hasGate = (src: string) => /<ProGate[\s>]/.test(src);
+
 function tabFileFor(href: string): string | null {
   const [pathname, query] = href.split("#")[0].split("?");
   if (!query) return null;
@@ -103,7 +111,7 @@ describe("Pro gating — the registry and the real gates agree", () => {
       const src = read(file);
       // v4.7.0 C2: a tab entry may be gated by its own body instead of its page.
       const tab = tabFileFor(f.href);
-      const gated = src.includes("<ProGate>") || (tab != null && read(tab).includes("<ProGate>"));
+      const gated = hasGate(src) || (tab != null && hasGate(read(tab)));
       if (!gated) ungated.push(f.href);
     }
     expect(ungated, `advertised as Pro but rendering free: ${ungated.join(", ")}`).toEqual([]);
@@ -115,7 +123,7 @@ describe("Pro gating — the registry and the real gates agree", () => {
     // would get. This direction makes that class of drift fail CI.
     const advertised = new Set(PRO_FEATURES.filter((f) => !f.partial).map((f) => f.href.split("?")[0]));
     const unadvertised = allPageFiles()
-      .filter((p) => read(p).includes("<ProGate>"))
+      .filter((p) => hasGate(read(p)))
       .map(hrefForPageFile)
       .filter((h) => !advertised.has(h));
     expect(
@@ -127,7 +135,7 @@ describe("Pro gating — the registry and the real gates agree", () => {
     // wraps only the tab's Pro half).
     const allHrefs = new Set(PRO_FEATURES.map((f) => f.href));
     const tabUnadvertised = allTabFiles()
-      .filter(([file]) => read(file).includes("<ProGate>"))
+      .filter(([file]) => hasGate(read(file)))
       .map(([, href]) => href)
       .filter((h) => !allHrefs.has(h));
     expect(tabUnadvertised, `tab bodies gated but never advertised: ${tabUnadvertised.join(", ")}`).toEqual([]);
@@ -139,7 +147,7 @@ describe("Pro gating — the registry and the real gates agree", () => {
       const page = path.join(ROOT, "app", pathname === "/" ? "" : pathname, "page.tsx");
       const src = read(page);
       expect(src, `${f.href} must read getEntitlement`).toContain("getEntitlement");
-      expect(src, `${f.href} is partial — a whole-page <ProGate> would gate the free part`).not.toContain("<ProGate>");
+      expect(hasGate(src), `${f.href} is partial — a whole-page <ProGate> would gate the free part`).toBe(false);
       // v4.7.0 C2: a partial hub TAB (`?tab=x`) resolves to `_tabs/x.tsx`, and that
       // tab must see its data THROUGH the entitlement — either it reads
       // getEntitlement itself, or the page hands it a value cut by
@@ -258,7 +266,7 @@ describe("Pro gating — the registry and the real gates agree", () => {
     ];
     const gated = free.filter((rel) => {
       const p = path.join(ROOT, rel);
-      return fs.existsSync(p) && read(p).includes("<ProGate>");
+      return fs.existsSync(p) && hasGate(read(p));
     });
     expect(gated, `core-journal pages must never be gated: ${gated.join(", ")}`).toEqual([]);
   });

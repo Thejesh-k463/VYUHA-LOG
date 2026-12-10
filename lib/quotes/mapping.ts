@@ -61,8 +61,9 @@ export interface StoredMark {
  * the next morning.
  *
  * FROM THE MARKET CALENDAR (v4.6.0 W1): a 2026-09-04 bar of an F&O stock is a
- * 15:35 price (its close is struck in the closing auction), of any other stock
- * a 15:30 one, and a 2026-07-31 bar of either a 15:30 one. Without a key the
+ * 15:35 price (its close is struck in the closing auction), a 2026-12-08 bar of
+ * one a 15:45 price (the auction's matching ends 15:45 from 2026-12-07), of any
+ * other stock a 15:30 one, and a 2026-07-31 bar of either a 15:30 one. Without a key the
  * later (CAS) instant is used — the conservative side for "how old is this".
  * A day with no known session hours (a special session not yet bundled) ages
  * from the END of the IST day: the latest the price can have been true.
@@ -128,7 +129,7 @@ export function manualQuoteFromMark(key: QuoteKey, mark: StoredMark): Quote {
  * May a streaming provider be started right now? A TRADING DAY, inside the
  * window the MARKET CALENDAR derives for it (v4.6.0 W1, R4 rule 3): from the
  * pre-open (09:00) to the day's LAST mark-availability instant — the F&O close
- * plus its margin, 15:45 since 2026-08-03. It used to be a typed 09:00–15:40,
+ * plus its margin, 15:45 from 2026-08-03 and 15:50 from 2026-12-07. It used to be a typed 09:00–15:40,
  * and since CAS 15:40 is the derivatives CLOSE itself, which left no margin
  * for its last print (R4 #6).
  *

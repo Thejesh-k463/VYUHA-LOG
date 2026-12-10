@@ -69,7 +69,8 @@ signed with Vyuha's update key and checked before they install, on macOS as on W
 ## 2. Your 7-day trial, and activating a license
 
 **Every fresh install starts a 7-day full-Pro trial** — no signup, no card, no server call.
-The clock starts the first time *you* open the app, not when the installer was built. The core
+The clock starts at your first trade — the first one you import or enter by hand — not when you
+first open the app, and not when the installer was built. The core
 journal — recording closed trades, imports, the dashboard, staged positions, playbooks and
 backups — is **free forever**; the trial covers the Pro analytics, plus live open-position
 tracking with SL/target. Whatever you record during the trial stays yours: when it ends, every
@@ -268,8 +269,9 @@ Leaving that checkbox unticked is what keeps the key.
 **Uninstalling.** The uninstaller offers a "Delete the application data" checkbox — at
 uninstall, and mid-upgrade if you choose to uninstall the old version first. Ticking it erases
 the whole data folder: journal, licence key and attachments. Before it runs, Vyuha copies your
-journal database (`vyuha.sqlite`), the pre-migration backups it took for you, your
-attachments and `vault.key` to `Documents\Vyuha-backup-<date>` and asks you to confirm. The
+journal database (`vyuha.sqlite`), the pre-migration backups it took for you (`backups\`), the
+daily verified snapshots (`snapshots\`), your attachments and `vault.key` to
+`Documents\Vyuha-backup-<date>` and asks you to confirm. The
 licence key inside the journal is encrypted, and `vault.key` is what unlocks it — for the same
 Windows user on the same PC only (saved broker credentials are sealed by the same key). To
 restore after a reinstall, close the app and copy BOTH `vyuha.sqlite` — with any

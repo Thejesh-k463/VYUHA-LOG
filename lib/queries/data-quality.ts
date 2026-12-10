@@ -18,6 +18,7 @@ import {
   type StaleOpenPair,
   type StaleSaleRow,
   type StoredDividendTdsRow,
+  type DividendLedgerRow,
 } from "@/lib/analytics/data-quality";
 import { getSelectedAccountId } from "./accounts";
 import { brokerPlanOptions } from "./broker-plan";
@@ -237,6 +238,49 @@ export function getStoredDividendTds(): StoredDividendTdsRow[] {
     .map((r) => ({ id: r.id, fy: fyOf(r.date, fyStartMonth, r.date), symbol: r.symbol, note: r.note }));
 }
 
+/**
+ * v4.9.0 fix wave (audit MB-F2) — the dividend and dividend-TDS ledger rows the
+ * person-level s.194 recompute reads. It STARTS at `getSelectedAccountId()`:
+ * a selected account names its TAX PERSON (`taxPersonKey` over every account,
+ * archived included), and the recompute reads that person's accounts — the
+ * shareholder's running total; the All-accounts view (0) reads every person,
+ * each counted apart. Rows are FLAGGED only inside the selected scope
+ * (`inScope`, invariant 8): another account's row only feeds the total.
+ */
+export function getDividendLedgerForTds(): DividendLedgerRow[] {
+  const selected = getSelectedAccountId();
+  const all = db.select({ id: accountsTable.id, taxIdentity: accountsTable.taxIdentity }).from(accountsTable).all();
+  const personById = new Map(all.map((a) => [a.id, taxPersonKey(a)]));
+  const personOf = (id: number) => personById.get(id) ?? `account:${id}`;
+  const ids = selected > 0 ? all.filter((a) => personOf(a.id) === personOf(selected)).map((a) => a.id) : null;
+  if (ids && ids.length === 0) ids.push(selected);
+  const where = and(
+    or(eq(ledgerEntries.type, "dividend"), eq(ledgerEntries.type, "dividend_tds")),
+    ids ? inArray(ledgerEntries.accountId, ids) : undefined,
+  );
+  return db
+    .select({
+      id: ledgerEntries.id, accountId: ledgerEntries.accountId, date: ledgerEntries.date, symbol: ledgerEntries.symbol,
+      type: ledgerEntries.type, source: ledgerEntries.source, refTradeId: ledgerEntries.refTradeId, amountPaise: ledgerEntries.amountPaise,
+    })
+    .from(ledgerEntries)
+    .where(where)
+    .all()
+    .map((r) => ({
+      id: r.id,
+      accountId: r.accountId,
+      person: personOf(r.accountId),
+      date: r.date,
+      fy: fyOf(r.date, 4, r.date),
+      symbol: r.symbol,
+      type: r.type as DividendLedgerRow["type"],
+      source: r.source,
+      refTradeId: r.refTradeId,
+      amount: r.amountPaise / 100,
+      inScope: selected > 0 ? r.accountId === selected : true,
+    }));
+}
+
 export function getDataQualityReport(now = new Date()) {
   const all = getTrades();
   const marks = db.select().from(mtmPrices).all();
@@ -304,7 +348,7 @@ export function getDataQualityReport(now = new Date()) {
   const duplicateBfLots = [...lotGroups.values()]
     .filter((g) => g.accounts.size > 1)
     .map((g) => ({ person: g.person, fy: g.fy, head: g.head, accounts: [...g.accounts].sort((a, b) => a - b).map((id) => nameOf.get(id) ?? `#${id}`) }));
-  const report = assessDataQuality({ today: todayIstIso(), trades: all, markedTradeIds, knownSymbols, ipoLinkedTradeIds, staleMtmCount, missingAttachmentFiles, unlinkedIpoRecords: getUnlinkedExitedIpoRecords(), accountsWithoutPlan, duplicateBfLots, storedDividendTds: getStoredDividendTds() });
+  const report = assessDataQuality({ today: todayIstIso(), trades: all, markedTradeIds, knownSymbols, ipoLinkedTradeIds, staleMtmCount, missingAttachmentFiles, unlinkedIpoRecords: getUnlinkedExitedIpoRecords(), accountsWithoutPlan, duplicateBfLots, storedDividendTds: getStoredDividendTds(), dividendLedger: getDividendLedgerForTds() });
   // v4.6.0 fix wave (MO-4) — STAGED rows whose legs do not state their parent
   // (invariant 5), judged by the ONE predicate `ladderMismatch` (the L-36 guard
   // purchaseRows splits on, plus the sale side). A Paytm or Groww book imported

@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
 import {
   capitalGainsRatesFor,
   classifyTerm,
@@ -306,6 +307,80 @@ describe("aggregateTradesByFy — straddling-FY rate weighting", () => {
     // short-term rate is the 111A row's own 20%, not 100*0.2/1000 = 2%.
     expect(rows[0].stcgRate).toBeCloseTo(0.20, 6);
     expect(rows[0].blankReasons.length).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * v4.9.0 fix wave FX-TAX D1 (audit MA-F1, CRITICAL). The gain-weighted rate
+ * weighted LOSS rows too, so a FY 2024-25 book whose loss sat on the other side
+ * of the 23-Jul-2024 cut-over was taxed at a wrong — even negative — rate. The
+ * rate now comes from each bucket's GAINS per rate (loss rows pooled whatever
+ * their date); where a reduction (a loss, a b/f loss, an F&O loss, the 112A
+ * exemption) meets gains at two rates, the split is the taxpayer's (ruling F2):
+ * no total, two alternatives, and the carry-forward is untouched.
+ */
+describe("FY 2024-25 cut-over — the rate comes from the GAINS, a split reduction forks (MA-F1)", () => {
+  const sale = (term: "ST" | "LT", sellDate: string, gain: number): CapitalGainsTrade => ({
+    segment: "eq_delivery", assetClass: "share",
+    buyDate: term === "LT" ? "2022-01-10" : "2024-04-02", sellDate, fyDate: sellDate,
+    buyValue: 1_000_000, sellValue: 1_000_000 + gain, netPnl: gain,
+  });
+  const year = (trades: CapitalGainsTrade[]) => {
+    const rows = aggregateTradesByFy(trades, 4, "2026-27");
+    expect(rows.map((r) => r.fy)).toEqual(["2024-25"]);
+    return computeFySetOff(rows[0], []);
+  };
+
+  it("A: 112A ₹10 L in June (10%) less a ₹5 L September loss → (5 L − 1.25 L) × 10% = ₹37,500", () => {
+    const r = year([sale("LT", "2024-06-10", 1_000_000), sale("LT", "2024-09-10", -500_000)]);
+    expect(r.taxDue).toBe(37500);
+    expect(r.taxDueAlternatives).toEqual([]);
+  });
+
+  it("B: STCG ₹1,00,000 in June less ₹99,990 in September → ₹10 × 15% → ₹2, never negative", () => {
+    const rows = aggregateTradesByFy([sale("ST", "2024-06-10", 100_000), sale("ST", "2024-09-10", -99_990)], 4, "2026-27");
+    // The display rate weights gains only: 15%, never −4,998% (−499.8).
+    expect(rows[0].stcgRate).toBeCloseTo(0.15, 6);
+    const r = computeFySetOff(rows[0], []);
+    expect(r.taxDue).toBe(2);
+  });
+
+  it("C: STCG 1 L June (15%) + 1 L August (20%) − 50 k → no total, alternatives ₹25,000 / ₹27,500", () => {
+    const r = year([sale("ST", "2024-06-10", 100_000), sale("ST", "2024-08-10", 100_000), sale("ST", "2024-09-10", -50_000)]);
+    expect(r.taxDue).toBeNull();
+    expect(r.taxDueAlternatives.map((a) => a.taxDue).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([25000, 27500]);
+    expect(r.taxDueBlankReasons.join(" ")).toContain("how the reduction splits between the pre- and post-23-Jul-2024 rates is yours, in the return");
+    // A rate fork never changes what is carried out.
+    expect(r.carryForwardBlankReason).toBeNull();
+    expect(r.newCarryForward).toEqual([]);
+  });
+
+  it("D: 112A 1 L June (10%) + 1 L August (12.5%), exemption 1.25 L → no total, ₹7,500 / ₹9,375", () => {
+    const r = year([sale("LT", "2024-06-10", 100_000), sale("LT", "2024-08-10", 100_000)]);
+    expect(r.taxDue).toBeNull();
+    expect(r.taxDueAlternatives.map((a) => a.taxDue).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([7500, 9375]);
+    expect(r.carryForwardBlankReason).toBeNull();
+  });
+
+  it("two rates and NO reduction still state the blend: 15% × 1 L + 20% × 1 L = ₹35,000", () => {
+    const r = year([sale("ST", "2024-06-10", 100_000), sale("ST", "2024-08-10", 100_000)]);
+    expect(r.taxDue).toBe(35000);
+    expect(r.taxDueAlternatives).toEqual([]);
+  });
+
+  it("/reports/tax states the fork rule for the transition year, not the old 'approximation'", () => {
+    const page = readFileSync("app/reports/tax/page.tsx", "utf8").replace(/\s+/g, " ");
+    expect(page).not.toContain("approximation for that transition year");
+    expect(page).toContain("the split is yours in the return, so the year states no total and lists both alternatives");
+  });
+
+  it("a rate fork does not blank a LATER year (the carry-out is the same either way)", () => {
+    const byFy = aggregateTradesByFy([
+      sale("ST", "2024-06-10", 100_000), sale("ST", "2024-08-10", 100_000), sale("ST", "2024-09-10", -50_000),
+      { ...sale("ST", "2025-06-10", 10_000), buyDate: "2025-04-02" },
+    ], 4, "2026-27");
+    const [, next] = computeTaxTimeline(byFy);
+    expect(next.taxDue).toBe(2000);
   });
 });
 

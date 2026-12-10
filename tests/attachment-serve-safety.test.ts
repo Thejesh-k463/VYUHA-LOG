@@ -22,7 +22,7 @@ beforeAll(async () => {
   ({ GET } = await import("@/app/api/trades/attachments/route"));
   tradeId = Number(t.db.insert(t.schema.trades).values(tradeRow() as never).run().lastInsertRowid);
   fs.mkdirSync(t.attachmentsDir, { recursive: true });
-}, 120_000);
+}, 120_000); // measured 1.1 s locally 2026-12-10 (one sequential run of the 13 files, other builders' vitest runs on the machine); CI is >15x slower
 afterAll(() => t?.cleanup());
 
 function plant(mime: string, storedName: string): number {

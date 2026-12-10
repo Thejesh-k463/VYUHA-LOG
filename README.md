@@ -833,7 +833,8 @@ in-app with the date they were set, and the buy message embeds the price you saw
 | **Recoverable delete** — every delete snapshots first, restorable | |
 | **Live Desk** — open positions, their marks, their P&L and how old each price is · the results date you recorded, as a "Results in N days" chip | **Live Desk Pro columns** — R, risk if the stop is hit, portfolio heat (with what your trailed stops have locked in at stop), the chart overlay · **Sizing Lab** — seven sizing methods with their formulas · **Market Atlas** — breadth, sectors and cap bands from your own stored bars |
 
-Every fresh install of Vyuha Desktop starts a **7-day full-Pro trial** — no signup, no card, no server call. When it ends,
+Every fresh install of Vyuha Desktop gets a **7-day full-Pro trial** — no signup, no card, no server call. Its clock starts
+at your first trade, imported or entered by hand, not at first launch. When it ends,
 **every trade you have already recorded stays readable, editable and exportable without a key,
 forever.** Your own record of your trading is never held hostage.
 
@@ -1157,7 +1158,7 @@ lib/
   queries/   the ONLY layer that touches the database (server-only)
   domain/    shared constants and vocabulary
 drizzle/     migrations, applied in order at startup
-tests/       13475 unit + integration tests across 635 files (+ tests/load: 16 load cases, run separately)
+tests/       13475 unit + integration tests across 655 files (+ tests/load: 16 load cases, run separately)
 e2e/         205 Playwright flows through the real app, in 43 specs
 docs/
   client/    what a BUYER gets — install guide, getting-started deck

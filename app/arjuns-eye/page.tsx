@@ -1,5 +1,4 @@
 import { todayIstIso } from "@/lib/domain/trading-day";
-import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { KpiCard } from "@/components/kpi-card";
@@ -128,6 +127,7 @@ export default function ArjunsEyePage() {
     sellQty: t.sellQty,
     side: t.side,
     importNotes: t.importNotes,
+    broker: t.broker,
     sequenceKey: seqKey(t.accountId),
   }));
   const chargesById = Object.fromEntries(trades.map((t) => [t.id, t.chargesTotal]));
@@ -276,6 +276,7 @@ export default function ArjunsEyePage() {
     capturedPct: maeById.get(t.id)?.capturedPct ?? null,
     buyDate: t.buyDate,
     sellDate: t.sellDate,
+    buyQty: t.buyQty, sellQty: t.sellQty, side: t.side, importNotes: t.importNotes, broker: t.broker,
   }));
   const clock = exitClock(exitRows);
   const holdingRep = holdingClock(exitRows, (t) => {
@@ -576,20 +577,21 @@ export default function ArjunsEyePage() {
 
   return (
     <>
-      <PageHeader
-        title="Arjun's Eye"
-        description="The Trade Craft cockpit — what kind of trader you are, and where your edge actually comes from."
-        actions={
-          <div className="flex items-center gap-2">
-            {rep.excludedUnpriced > 0 && (
-              <Badge variant="warning">{rep.excludedUnpriced} unpriced excluded</Badge>
-            )}
-            <Badge variant="secondary">{rep.closedTrades} closed trades</Badge>
-          </div>
-        }
-      />
-      <div className="space-y-5 p-6">
-        <ProGate>
+        <ProGate
+          header={{
+            title: "Arjun's Eye",
+            description: "The Trade Craft cockpit — what kind of trader you are, and where your edge actually comes from.",
+            actions: (
+              <div className="flex items-center gap-2">
+                {rep.excludedUnpriced > 0 && (
+                  <Badge variant="warning">{rep.excludedUnpriced} unpriced excluded</Badge>
+                )}
+                <Badge variant="secondary">{rep.closedTrades} closed trades</Badge>
+              </div>
+            ),
+          }}
+          bodyClassName="space-y-5 p-6"
+        >
           {/* Stated before any panel: these numbers are computed on a
               population, and the user is entitled to know which one. */}
           {rep.excludedUnpriced > 0 && (
@@ -630,7 +632,6 @@ export default function ArjunsEyePage() {
             />
           )}
         </ProGate>
-      </div>
     </>
   );
 }

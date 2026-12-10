@@ -296,7 +296,7 @@ export default function StrategiesPage() {
               {shortfall && (
                 <p className="rounded-md border border-border bg-card-hover/30 p-3 text-xs" data-testid="signal-shortfall">
                   {shortfallLine(shortfall, (n) => inr(n, { decimals: 0 }))}
-                  {shortfall.noLevel + shortfall.noFees > 0 && (
+                  {shortfall.noLevel > 0 && (
                     <span className="text-muted-foreground">
                       {" "}{shortfallExcludedLine(shortfall)}
                     </span>

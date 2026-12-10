@@ -1,4 +1,3 @@
-import { PageHeader } from "@/components/layout/page-header";
 import { ProGate } from "@/components/system/pro-gate";
 import { ProcessScorePanel, type ProcessRowView } from "@/components/review/process-score-panel";
 import { ReviewQueuePanel } from "@/components/review/review-queue-panel";
@@ -183,12 +182,13 @@ export default function ReviewPage() {
 
   return (
     <>
-      <PageHeader
-        title="Trade Review Desk"
-        description="The week's Process Score with its arithmetic, the trades still waiting to be read, and the ritual for the week just gone."
-      />
-      <div className="space-y-5 p-6">
-        <ProGate>
+        <ProGate
+          header={{
+            title: "Trade Review Desk",
+            description: "The week's Process Score with its arithmetic, the trades still waiting to be read, and the ritual for the week just gone.",
+          }}
+          bodyClassName="space-y-5 p-6"
+        >
           <ReviewQueuePanel
             rows={queue.rows}
             why={queue.why}
@@ -261,7 +261,6 @@ export default function ReviewPage() {
             accountLabel={accountLabel}
           />
         </ProGate>
-      </div>
     </>
   );
 }

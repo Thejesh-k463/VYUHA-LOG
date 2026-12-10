@@ -186,6 +186,8 @@ const CLINIC_FIELDS = [
   "id", "segment", "buyQty", "sellQty", "side", "buyDate", "sellDate", "entryTime", "exitTime", "isOpen",
   "grossPnl", "chargesTotal", "netPnl", "rMultiple", "riskAmount", "riskSource", "slPlanned", "trailingSl",
   "avgBuyPrice", "avgSellPrice", "setupTag", "setupGrade", "ruleViolations", "playbookId", "entryDte", "lotSize", "importNotes",
+  // v4.9.0 FX-PAIR (CC-F1): the behaviour-times guard refuses a side-blind writer's short stamps by broker.
+  "broker",
 ] as const satisfies readonly (keyof Trade)[];
 
 /**

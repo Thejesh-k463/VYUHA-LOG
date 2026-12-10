@@ -37,6 +37,8 @@ import type { Exchange } from "@/lib/domain/constants";
 import type { ApiImportSource, ParsedFile } from "@/lib/import/types";
 import { totp } from "@/lib/totp";
 import { currencyRefusalNote } from "@/lib/import/parsers/zerodha";
+import { timesBySide } from "@/lib/import/parsers/angelone-upstox";
+import { TIMES_BY_SIDE_NOTE } from "@/lib/analytics/behaviour-events";
 
 export interface AngelOneCredentials {
   /** SmartAPI app key (X-PrivateKey). */
@@ -331,6 +333,12 @@ export function normalizeAngelTrades(
     // is unknown — Dhan's M-3 shape. Undated and unflagged, it was stored as an
     // open short with no exit date.
     const sellOnly = a.sellQty > 0 && a.buyQty === 0;
+    const buyDate = a.buyQty > 0 ? today : null;
+    const sellDate = closed || sellOnly ? today : null;
+    // v4.9.0 FX-PAIR (CC-F1): stamps by SIDE in execution order, as the
+    // tradebook parser does; the note marks a short's stamps as by side.
+    const times = timesBySide(a.buyQty, a.sellQty, buyDate, sellDate, a.executions);
+    const notes = times.opening === "sell" && !a.notes.includes(TIMES_BY_SIDE_NOTE) ? [...a.notes, TIMES_BY_SIDE_NOTE] : a.notes;
     trades.push({
       broker: "angelone",
       tradingsymbol: a.symbol,
@@ -345,16 +353,16 @@ export function normalizeAngelTrades(
       grossPnl: closed ? r2(a.sellVal - a.buyVal) : 0,
       unrealisedPnl: 0,
       // The trade book is the CURRENT day's fills, so today is the honest date.
-      buyDate: a.buyQty > 0 ? today : null,
-      sellDate: closed || sellOnly ? today : null,
+      buyDate,
+      sellDate,
       ...(sellOnly ? { basisUnknown: true } : {}),
-      entryTime: a.executions.find((e) => e.side === "buy")?.time ?? null,
-      exitTime: [...a.executions].reverse().find((e) => e.side === "sell")?.time ?? null,
+      entryTime: times.entryTime,
+      exitTime: times.exitTime,
       productHint: productHintOf(a.product),
       exchangeHint: exchangeOf(a.exch),
       sourceFile: "angelone-api",
       executions: a.executions,
-      importNotes: a.notes.length ? a.notes : null,
+      importNotes: notes.length ? notes : null,
     });
   }
   return {

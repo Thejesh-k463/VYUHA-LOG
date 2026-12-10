@@ -10,8 +10,9 @@ import { recordAudit } from "@/lib/audit";
 export const runtime = "nodejs";
 
 // P2.4 — trade attachments (chart screenshots). Images only, bytes on disk
-// under <data-dir>/attachments/, rows in trade_attachments. Not part of the
-// JSON backup (stated on the Backup screen).
+// under <data-dir>/attachments/, rows in trade_attachments. The JSON backup
+// carries them (lib/backup.ts dumpDatabase(includeAttachments), on by default;
+// the Backup screen says so); a snapshot carries the rows only.
 
 const ALLOWED_MIME: Record<string, string> = {
   "image/png": ".png",
@@ -24,8 +25,12 @@ const MAX_BYTES = 8 * 1024 * 1024; // 8 MB
 function filePathFor(storedName: string): string {
   // storedName is generated server-side (hex + fixed extension), but never
   // trust a path from the DB blindly — resolve and confine to attachmentsDir.
-  const p = path.resolve(attachmentsDir, storedName);
-  if (!p.startsWith(path.resolve(attachmentsDir))) throw new Error("bad path");
+  // v4.9.0 FX-DATA (SCA-C23): the prefix compare includes the separator — a
+  // bare `startsWith(dir)` let a restored `../attachments.restoring/x` reach
+  // the SIBLING `attachments*` folders. The directory itself is no file either.
+  const root = path.resolve(attachmentsDir);
+  const p = path.resolve(root, storedName);
+  if (!p.startsWith(root + path.sep)) throw new Error("bad path");
   return p;
 }
 

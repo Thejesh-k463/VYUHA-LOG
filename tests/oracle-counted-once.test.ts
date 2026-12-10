@@ -153,9 +153,18 @@ let lots: typeof import("@/lib/import/close-open-lots");
 let taxScope: typeof import("@/lib/queries/tax-scope");
 let caPacket: typeof import("@/lib/queries/ca-packet");
 let taxItr: typeof import("@/lib/queries/tax-itr");
+let harvestPage: typeof import("@/app/reports/harvest/page");
+let advancePage: typeof import("@/app/reports/advance-tax/page");
+let harvestMod: typeof import("@/lib/analytics/harvest");
+let HarvestSim: unknown;
+let AdvanceTaxCalc: unknown;
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
+// Re-measured 2026-12-10 with the harvest + advance-tax consumers (FX-TAX MB-F5,
+// assertHarvestConsumers — both pages' element trees, three views per check):
+// "the oracle at rest" 558 ms, each op 323-547 ms, the slowest 1.45 s; wall clock
+// 15.0 s (vitest --reporter=verbose, other builders' runs on the machine).
 // Re-measured 2026-12-10 with the CA packet consumer (v4.9.0 W2, assertPacketHeads),
 // after the packet was given ONE tax-base read per model call (itrModelOf): a
 // packet model costs ~40 ms on this book (base 16 ms), three views per check:
@@ -185,6 +194,11 @@ beforeAll(async () => {
   taxScope = await import("@/lib/queries/tax-scope");
   caPacket = await import("@/lib/queries/ca-packet");
   taxItr = await import("@/lib/queries/tax-itr");
+  harvestPage = await import("@/app/reports/harvest/page");
+  advancePage = await import("@/app/reports/advance-tax/page");
+  harvestMod = await import("@/lib/analytics/harvest");
+  HarvestSim = (await import("@/components/reports/harvest-sim")).HarvestSim;
+  AdvanceTaxCalc = (await import("@/components/reports/advance-tax-calc")).AdvanceTaxCalc;
 }, 120_000);
 
 afterAll(() => t?.cleanup());
@@ -341,7 +355,63 @@ async function readAndCheck(label: string): Promise<OracleSnapshot> {
   assertAgreement(`${label} · All accounts`, snap.all);
   assertPersonAgreement(label, snap);
   assertPacketHeads(label, snap);
+  await assertHarvestConsumers(label, snap);
   return snap;
+}
+
+/** The first element of `type` anywhere in a server page's returned tree (props only — nothing renders). */
+function findElement(node: unknown, type: unknown): { props: Record<string, unknown> } | null {
+  if (node == null || typeof node !== "object") return null;
+  if (Array.isArray(node)) {
+    for (const n of node) { const hit = findElement(n, type); if (hit) return hit; }
+    return null;
+  }
+  const el = node as { type?: unknown; props?: Record<string, unknown> };
+  if (el.type === type && el.props) return el as { props: Record<string, unknown> };
+  return el.props ? findElement(el.props.children, type) ?? findElement(el.props.ledgerSlot, type) : null;
+}
+
+/**
+ * v4.9.0 fix wave FX-TAX (audit MB-F5) — the EIGHTH and NINTH consumers:
+ * /reports/harvest's realised capital-gains buckets (the `gains` HarvestSim is
+ * handed) and /reports/advance-tax's realised FY total (`initialGains`). Both
+ * pages build their realised rows from `getHarvestTrades` → `getFifoBook` and
+ * add the exited IPOs THE tax base files (`getTaxBase().ipoTaxRows`), whose
+ * counted-once exclusion is computed from a DIFFERENT read (`getTaxTrades` →
+ * `getRealisedRows`). They agree with the tax base only while those two reads
+ * name the same realised set — so each page is rendered (its element tree, as
+ * the server returns it) on a clock inside ${ORACLE_FY}, in every person view,
+ * after every operation:
+ *   harvest gains == the tax base's cgTrades bucketed by the SAME classifier;
+ *   advance-tax initialGains == /reports/tax's FY total (taxByFy, readOracle).
+ * A linked IPO exit counted twice moves the page and not the base, or vice versa.
+ */
+async function assertHarvestConsumers(label: string, snap: OracleSnapshot) {
+  const before = t.db.select({ id: t.schema.settings.selectedAccountId }).from(t.schema.settings).get()?.id ?? ORACLE_A1;
+  const fyStart = `${ORACLE_FY.slice(0, 4)}-04-01`;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(`${Number(ORACLE_FY.slice(0, 4)) + 1}-03-20T06:00:00Z`));
+  try {
+    for (const [name, id, view] of [["account 1", ORACLE_A1, snap.a1], ["account 2", ORACLE_A2, snap.a2], ["account 3", ORACLE_A3, snap.a3]] as const) {
+      selectOracleAccount(t, id);
+      const harvestTree = await harvestPage.default({ searchParams: Promise.resolve({}) });
+      const sim = findElement(harvestTree, HarvestSim);
+      const advanceTree = await advancePage.default({ searchParams: Promise.resolve({}) });
+      const calc = findElement(advanceTree, AdvanceTaxCalc);
+      // A merged-away / purged account resolves no person: its base is EMPTY, so
+      // the same identities hold over nothing (every bucket 0, the FY total 0).
+      const base = taxItr.getTaxBase();
+      const expected = harvestMod.realisedCgBucketsOf(
+        base.cgTrades.filter((r) => r.fyDate != null && r.fyDate >= fyStart),
+      ).gains;
+      expect(sim?.props.gains, `${label} · ${name}: /reports/harvest's realised buckets == the tax base's, every IPO once`).toEqual(expected);
+      const fyTotal = r2(sum(Object.entries(view.person.fyRealised).filter(([fy]) => fy >= ORACLE_FY).map(([, v]) => v)));
+      expect(r2(calc?.props.initialGains as number), `${label} · ${name}: /reports/advance-tax's realised FY == /reports/tax's`).toBe(fyTotal);
+    }
+  } finally {
+    vi.useRealTimers();
+    selectOracleAccount(t, before);
+  }
 }
 
 /**

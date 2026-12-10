@@ -33,12 +33,16 @@ import { getAtlasPageData } from "@/lib/queries/atlas";
 
 export const dynamic = "force-dynamic";
 
-const HEADER = (
-  <PageHeader
-    title="Market Atlas"
-    description="Breadth, rotation and coverage — computed from the end-of-day bhavcopy bars on this machine."
-  />
-);
+/**
+ * The header's props, ONE source for both paths. On the Pro path ProGate draws
+ * the header itself and puts the trial band in its one slot UNDER the bar
+ * (owner ruling C6, DECISIONS "one 32 px trial-banner slot under the header";
+ * FX-UI-a UA-F1) — the band used to sit ABOVE the title.
+ */
+const HEADER_PROPS = {
+  title: "Market Atlas",
+  description: "Breadth, rotation and coverage — computed from the end-of-day bhavcopy bars on this machine.",
+};
 
 export default function AtlasPage() {
   const data = getAtlasPageData();
@@ -46,7 +50,7 @@ export default function AtlasPage() {
   if (data.preview) {
     return (
       <>
-        {HEADER}
+        <PageHeader {...HEADER_PROPS} />
         {/* The lock itself: the upsell panel under "block", the honest banner
             under "banner". It wraps nothing, because the body it would wrap is
             the preview below — which must render in BOTH states. */}
@@ -59,8 +63,7 @@ export default function AtlasPage() {
   }
 
   return (
-    <ProGate>
-      {HEADER}
+    <ProGate header={HEADER_PROPS}>
       <div className="p-6">
         <AtlasPanel view={data.view!} />
       </div>

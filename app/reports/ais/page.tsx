@@ -1,4 +1,3 @@
-import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AisReconcile } from "@/components/reports/ais-reconcile";
 import { ProGate } from "@/components/system/pro-gate";
@@ -8,12 +7,13 @@ export const dynamic = "force-dynamic";
 export default function AisReconcilePage() {
   return (
     <>
-      <PageHeader
-        title="AIS / 26AS Reconciliation"
-        description="Reconcile the IT-department's Annual Information Statement against your journal before filing."
-      />
-      <div className="space-y-5 p-6">
-        <ProGate>
+        <ProGate
+          header={{
+            title: "AIS / 26AS Reconciliation",
+            description: "Reconcile the IT-department's Annual Information Statement against your journal before filing.",
+          }}
+          bodyClassName="space-y-5 p-6"
+        >
         <Card>
           <CardHeader>
             <CardTitle>Paste AIS / Form 26AS rows</CardTitle>
@@ -35,7 +35,6 @@ export default function AisReconcilePage() {
           </CardContent>
         </Card>
       </ProGate>
-      </div>
     </>
   );
 }

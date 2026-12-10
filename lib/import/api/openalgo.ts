@@ -202,7 +202,7 @@ export function openAlgoUnderlyingOf(id: string): string | null {
  *
  * A pull that silently succeeded against the wrong charge profile would
  * produce numbers that look right and are not — precisely the failure the
- * 0.69% accuracy claim exists to rule out.
+ * charges-accuracy claim (exchange + SEBI within ₹0.02, tests/lb14-statutory-claim.test.ts) exists to rule out.
  */
 export function assertOpenAlgoBroker(broker: Broker): void {
   const entry = OPENALGO_BROKERS.find((b) => b.broker === broker);

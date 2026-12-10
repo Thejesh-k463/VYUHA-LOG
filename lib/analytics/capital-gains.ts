@@ -231,14 +231,15 @@ export const STT_ADDED_BACK_NOTE =
   "STT is ADDED BACK into the capital-gains figures above: the proviso to S.48 (s.72(3)(b) of the 2025 Act) excludes securities transaction tax from cost and from transfer expenditure. The same rupees ARE an allowable expense for the speculative (intraday) and non-speculative (F&O) heads, which are unchanged.";
 
 /**
- * Aggregate classified trades into per-FY totals with a GAIN-WEIGHTED rate for
- * stcg/ltcg. Necessary because FY2024-25 straddles the 23-Jul-2024 cutover — a
- * single FY-end-based rate would wrongly tax pre-cutover gains at the new
- * (higher) rate. Each trade's tax uses ITS OWN sell-date rate; the FY-level
- * weighted rate lets set-off (which nets in ₹, not %) still produce a single
- * blended rate to apply to whatever net amount survives set-off. Not exact for
- * a straddling FY if set-off consumes a disproportionate share of one
- * sub-period's gains — flagged as an approximation in the UI for FY2024-25.
+ * Aggregate classified trades into per-FY totals. FY 2024-25 straddles the
+ * 23-Jul-2024 cut-over, so one FY-end rate would tax pre-cut-over gains at the
+ * new (higher) rate. Each rated bucket therefore keeps its GAINS per rate
+ * (`gainsByRate`; loss rows are pooled whatever their date, ruling F2), and
+ * the set-off taxes what survives from them: one rate → that rate; several and
+ * nothing reduced → each gain at its own rate; several and something reduced
+ * → the split is the taxpayer's, so no total (v4.9.0 fix wave, audit MA-F1).
+ * The weighted `stcgRate` / `ltcg…Rate` fields weight GAIN rows only and are a
+ * fallback for hand-built rows; a loss row never enters a weight.
  */
 export function aggregateTradesByFy(
   trades: CapitalGainsTrade[],
@@ -252,6 +253,8 @@ export function aggregateTradesByFy(
     l112ARateNum: number; l112ARateDen: number; l112RateNum: number; l112RateDen: number;
     l112ALoss: number; l112Loss: number;
     exemption: number; notDeductedMtf: number; sttAddedBack: number; blank: Set<string>;
+    /** MA-F1 — each rated bucket's GAINS per rate (rate → ₹). */
+    gains: Record<RatedBucket, Map<number, number>>;
   }
   const empty = (): Acc => ({
     stcg111A: 0, stcgOther: 0, ltcg112A: 0, ltcg112: 0, cgUndetermined: 0,
@@ -260,7 +263,10 @@ export function aggregateTradesByFy(
     l112ARateNum: 0, l112ARateDen: 0, l112RateNum: 0, l112RateDen: 0,
     l112ALoss: 0, l112Loss: 0,
     exemption: 0, notDeductedMtf: 0, sttAddedBack: 0, blank: new Set<string>(),
+    gains: { st: new Map(), A: new Map(), B: new Map() },
   });
+  const ratedBucket = (b: string): RatedBucket | null =>
+    b === "stcg111A" ? "st" : b === "ltcg112A" ? "A" : b === "ltcg112" ? "B" : null;
   const map = new Map<string, Acc>();
   for (const t of trades) {
     const g = classifyGain(t);
@@ -284,12 +290,17 @@ export function aggregateTradesByFy(
         if (g.bucket === "ltcg112A" && head.exemption != null) row.exemption = Math.max(row.exemption, head.exemption);
         // Weight ONLY the rows that carry a rate: a slab row has no rate to
         // average in, and averaging it in as 0 would understate the whole year.
+        // …and only GAIN rows (MA-F1): a loss row is pooled against the year's
+        // gains whatever its date, so it has no rate of its own to weigh in.
         if (head.ratePct != null) {
-          if (head.term === "LT") { row.ltcgRateNum += g.taxableGain * head.ratePct; row.ltcgRateDen += g.taxableGain; }
-          else { row.stcgRateNum += g.taxableGain * head.ratePct; row.stcgRateDen += g.taxableGain; }
+          const gain = Math.max(0, g.taxableGain);
+          if (head.term === "LT") { row.ltcgRateNum += gain * head.ratePct; row.ltcgRateDen += gain; }
+          else { row.stcgRateNum += gain * head.ratePct; row.stcgRateDen += gain; }
           // …and PER long-term bucket, so 112A and s.112 are each taxed at their own rate.
-          if (g.bucket === "ltcg112A") { row.l112ARateNum += g.taxableGain * head.ratePct; row.l112ARateDen += g.taxableGain; }
-          else if (g.bucket === "ltcg112") { row.l112RateNum += g.taxableGain * head.ratePct; row.l112RateDen += g.taxableGain; }
+          if (g.bucket === "ltcg112A") { row.l112ARateNum += gain * head.ratePct; row.l112ARateDen += gain; }
+          else if (g.bucket === "ltcg112") { row.l112RateNum += gain * head.ratePct; row.l112RateDen += gain; }
+          const rb = ratedBucket(g.bucket);
+          if (rb && gain > 0) row.gains[rb].set(head.ratePct, (row.gains[rb].get(head.ratePct) ?? 0) + gain);
         } else {
           // ONE blank rate blanks the YEAR's tax total — never a partial total
           // that reads as complete (invariant 6, owner answer T3).
@@ -329,9 +340,24 @@ export function aggregateTradesByFy(
         notDeductedMtf: r2(r.notDeductedMtf),
         sttAddedBack: r2(r.sttAddedBack),
         blankReasons: [...r.blank],
+        gainsByRate: {
+          st: rateGains(r.gains.st),
+          A: rateGains(r.gains.A),
+          B: rateGains(r.gains.B),
+        },
       };
     });
 }
+
+/** A bucket's gains per rate, highest rate first, rounded to the paisa. */
+function rateGains(m: Map<number, number>): RateGain[] {
+  return [...m.entries()].map(([ratePct, gain]) => ({ ratePct, gain: r2(gain) })).sort((a, b) => b.ratePct - a.ratePct);
+}
+
+/** The three buckets that carry a flat rate: s.111A, s.112A, s.112. */
+type RatedBucket = "st" | "A" | "B";
+/** One rate's share of a bucket's GAINS (loss rows excluded — MA-F1). */
+export interface RateGain { ratePct: number; gain: number }
 
 
 /** A representative date near the end of an FY, for rate lookups when no trade date applies. */
@@ -368,8 +394,8 @@ export interface FyGrossGains {
   sttAddedBack: number;
   /** Why this FY can state NO capital-gains tax total. Empty ⇒ a total is stated. */
   blankReasons: string[];
-  // Gain-weighted average rate for this FY (handles a straddling FY like 2024-25
-  // correctly — each trade already used its own date-based rate before weighting).
+  // Average rate over this FY's GAIN rows (loss rows never weigh in — MA-F1).
+  // The tax total reads `gainsByRate`; this is the fallback for a hand-built row.
   stcgRate: number;
   /** Gain-weighted over BOTH long-term buckets — kept for display only; the tax
    *  total reads the two per-bucket rates below (v4.9.0 D1). */
@@ -384,6 +410,10 @@ export interface FyGrossGains {
    *  set-off re-separates it. Absent on a hand-built row → 0 (net buckets). */
   ltcg112ALoss?: number;
   ltcg112Loss?: number;
+  /** v4.9.0 fix wave (MA-F1) — each rated bucket's GAINS per rate (s.111A
+   *  `st`, s.112A `A`, s.112 `B`). The set-off taxes a bucket from these, not
+   *  from a weighted rate. Absent on a hand-built row → the weighted rate. */
+  gainsByRate?: Record<"st" | "A" | "B", RateGain[]>;
   /** The s.112A exemption THIS year can claim: 0 when it holds no 112A gain.
    *  Applied to the 112A bucket only, after set-off — never to an s.112 gain. */
   ltcgExemption: number;
@@ -461,13 +491,19 @@ interface SetOffOrder {
   fno: CgTarget[];
   /** Which long-term bucket a capital loss meets first when both hold a gain (s.70). */
   ltFirst: "A" | "B";
+  /** MA-F1 — inside ONE bucket holding gains at two rates (FY 2024-25), which
+   *  rate's gains a reduction meets first. */
+  rateFirst: "high" | "low";
 }
-const DEFAULT_ORDER: SetOffOrder = { fno: ["st", "A", "B"], ltFirst: "A" };
+const DEFAULT_ORDER: SetOffOrder = { fno: ["st", "A", "B"], ltFirst: "A", rateFirst: "high" };
 const permutations = <T,>(xs: T[]): T[][] =>
   xs.length <= 1 ? [xs] : xs.flatMap((x, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]));
-const ALL_ORDERS: SetOffOrder[] = permutations<CgTarget>(["st", "A", "B"]).flatMap((fno) =>
-  (["A", "B"] as const).map((ltFirst) => ({ fno, ltFirst })),
-);
+const allOrders = (rates: readonly ("high" | "low")[]): SetOffOrder[] =>
+  permutations<CgTarget>(["st", "A", "B"]).flatMap((fno) =>
+    (["A", "B"] as const).flatMap((ltFirst) => rates.map((rateFirst) => ({ fno, ltFirst, rateFirst }))),
+  );
+/** The text ruling F2 gives a rate fork (MA-F1). */
+const RATE_FORK_REASON = "how the reduction splits between the pre- and post-23-Jul-2024 rates is yours, in the return";
 const TARGET_NAME: Record<CgTarget, string> = { st: "short-term gains", A: "S.112A gains", B: "S.112 gains" };
 
 /** One alternative result when a loss has more than one lawful target. */
@@ -495,11 +531,18 @@ export function computeFySetOff(
 ): FySetOffResult {
   const base = settleFy(gross, broughtForward, DEFAULT_ORDER);
   const none = { ...base.result, taxDueAlternatives: [], carryForwardBlankReason: null };
-  if (base.forks.length === 0) return none;
+  // MA-F1 — a rate fork can arise under ANY lawful head allocation (it never
+  // depends on the rate order itself, which moves the tax and nothing else).
+  const rateForked = base.rateForked
+    || (base.forks.length > 0 && allOrders(["high"]).some((o) => settleFy(gross, broughtForward, o).rateForked));
+  if (base.forks.length === 0 && !rateForked) return none;
   const fnoForked = base.forks.some((f) => f.includes("F&O"));
   const capForked = base.forks.some((f) => !f.includes("F&O"));
   const seen = new Map<string, SetOffAlternative>();
-  for (const order of ALL_ORDERS) {
+  const orders = base.forks.length === 0
+    ? (["high", "low"] as const).map((rateFirst) => ({ ...DEFAULT_ORDER, rateFirst }))
+    : allOrders(rateForked ? ["high", "low"] : ["high"]);
+  for (const order of orders) {
     const r = settleFy(gross, broughtForward, order).result;
     const key = `${r.taxDue}|${JSON.stringify(r.newCarryForward)}`;
     if (!seen.has(key)) {
@@ -507,6 +550,7 @@ export function computeFySetOff(
       const parts = [
         fnoForked ? `F&O loss against ${order.fno.map((t) => TARGET_NAME[t]).join(", then ")}` : "",
         capForked ? `capital losses against ${TARGET_NAME[order.ltFirst]} first` : "",
+        rateForked ? `reductions against the ${order.rateFirst === "high" ? "higher" : "lower"} rate's gains first` : "",
       ].filter(Boolean);
       seen.set(key, {
         label: parts.join("; "),
@@ -520,12 +564,19 @@ export function computeFySetOff(
   const alternatives = [...seen.values()];
   const money = (n: number | null) => (n == null ? "no total" : `₹${n.toLocaleString("en-IN")}`);
   const carryDiffers = new Set(alternatives.map((a) => JSON.stringify(a.newCarryForward))).size > 1;
+  const listed = `No total is stated; the alternatives are: ${alternatives.map((a) => `${a.label} → ${money(a.taxDue)}`).join(" · ")}.`;
+  const headFork = base.forks.length > 0
+    ? `${base.forks.join("; ")} could be set off against more than one capital-gains head, and the choice — yours, in the return — changes the tax.`
+    : "";
+  const rateFork = rateForked
+    ? `the year's gains sit at two rates and something reduces them: ${RATE_FORK_REASON}, and it changes the tax.`
+    : "";
   return {
     ...base.result,
     taxDue: null,
     taxDueBlankReasons: [
       ...base.result.taxDueBlankReasons,
-      `FY ${gross.fy}: ${base.forks.join("; ")} could be set off against more than one capital-gains head, and the choice — yours, in the return — changes the tax. No total is stated; the alternatives are: ${alternatives.map((a) => `${a.label} → ${money(a.taxDue)}`).join(" · ")}.`,
+      `FY ${gross.fy}: ${[headFork, rateFork].filter(Boolean).join(" Also, ")} ${listed}`,
     ],
     taxDueAlternatives: alternatives,
     carryForwardBlankReason: carryDiffers
@@ -538,9 +589,9 @@ function settleFy(
   gross: FyGrossGains,
   broughtForward: CarryForwardLot[],
   order: SetOffOrder,
-): { result: Omit<FySetOffResult, "taxDueAlternatives" | "carryForwardBlankReason">; forks: string[] } {
-  // Gain-weighted rates from the FY aggregation (correct for a straddling FY —
-  // see aggregateTradesByFy). Exemption is the single FY-level annual threshold.
+): { result: Omit<FySetOffResult, "taxDueAlternatives" | "carryForwardBlankReason">; forks: string[]; rateForked: boolean } {
+  // Gain-weighted rates from the FY aggregation — the fallback for a hand-built
+  // row without `gainsByRate`. Exemption is the single FY-level annual threshold.
   const fallback = capitalGainsRatesFor(`${fyYearStart(gross.fy) + 1}-03-31`);
   const rates: CapitalGainsRates = {
     stcgPct: gross.stcgRate,
@@ -705,9 +756,37 @@ function settleFy(
     taxDueBlankReasons.push(`FY ${gross.fy} holds an S.112 long-term gain whose rate this release cannot cite.`);
   }
 
+  // MA-F1 — each bucket is taxed from its GAINS per rate. R = Σ gains − the
+  // bucket's post-set-off taxable (for 112A, after the exemption) is everything
+  // that reduced it: this year's losses, b/f losses, the F&O loss, the
+  // exemption. Gains at ONE rate → taxable × that rate. Several rates and R = 0
+  // → each gain at its own rate. Several and R > 0 → which rate's gains R met
+  // is the taxpayer's (F2): the order decides, and the caller forks on it.
+  let rateForked = false;
+  function bucketTax(rows: RateGain[] | undefined, taxable: number, fallbackRate: number): number {
+    const held = (rows ?? []).filter((r) => r.gain > 0);
+    if (held.length === 0) return taxable * fallbackRate;
+    if (held.length === 1) return taxable * held[0].ratePct;
+    let reduction = held.reduce((s, r) => s + r.gain, 0) - taxable;
+    if (reduction <= 0.005) return held.reduce((s, r) => s + r.gain * r.ratePct, 0);
+    rateForked = true;
+    const ordered = [...held].sort((a, b) => (order.rateFirst === "high" ? b.ratePct - a.ratePct : a.ratePct - b.ratePct));
+    let tax = 0;
+    for (const r of ordered) {
+      const cut = Math.min(r.gain, reduction);
+      reduction -= cut;
+      tax += (r.gain - cut) * r.ratePct;
+    }
+    return tax;
+  }
+  const byRate = gross.gainsByRate;
+  const taxStcg = bucketTax(byRate?.st, taxableStcg, rates.stcgPct);
+  const tax112A = bucketTax(byRate?.A, taxable112AAfterExemption, rate112A);
+  const tax112 = bucketTax(byRate?.B, taxable112, rate112 ?? 0);
+
   const taxDue = taxDueBlankReasons.length > 0
     ? null
-    : rupee(taxableStcg * rates.stcgPct + taxable112AAfterExemption * rate112A + taxable112 * (rate112 ?? 0));
+    : rupee(taxStcg + tax112A + tax112);
 
   return {
     result: {
@@ -724,6 +803,8 @@ function settleFy(
       usedCarryForward,
     },
     forks: [...forks],
+    // A rate fork only matters when the year states a total at all.
+    rateForked: rateForked && taxDueBlankReasons.length === 0,
   };
 }
 

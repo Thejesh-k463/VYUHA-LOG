@@ -1222,8 +1222,11 @@ export function TrackerClient({ data, pro }: { data: LiveDeskData; pro: boolean 
                   Pro, because the whole heat tile is (Q55) — this branch only
                   runs inside `pro && heat !== null`. */}
               <p className="text-[11px] text-muted-foreground">{lockedInAtStop(fmt.money(heat.lockedInProfitP))}</p>
-              {heat.basis === "lower-bound" && (
+              {heat.basis === "lower-bound" && heat.rowsWithoutStop > 0 && (
                 <p className="text-[11px] text-muted-foreground">{DESK_COPY.heatNoStop(heat.rowsWithoutStop)}</p>
+              )}
+              {heat.basis === "lower-bound" && (heat.partialRows ?? 0) > 0 && (
+                <p className="text-[11px] text-muted-foreground">{DESK_COPY.heatPartial(heat.partialRows)}</p>
               )}
               {heat.ceilingPpm !== null && (
                 <p className="text-[11px] text-muted-foreground">Your ceiling is {fmt.pct(heat.ceilingPpm)}.</p>

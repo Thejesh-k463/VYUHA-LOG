@@ -80,13 +80,16 @@ describe("exitClock", () => {
 
 describe("holdingClock", () => {
   const sameDay = () => true;
+  // v4.9.0 FX-PAIR: the minutes are the event model's hold, which needs the
+  // shared date the caller's predicate asserts (undated = unknown, by rule).
+  const d = (o: Partial<ExitTrade>) => t({ buyDate: "2026-08-03", sellDate: "2026-08-03", ...o });
 
   it("buckets time in trade", () => {
     const r = holdingClock(
       [
-        t({ entryTime: "09:15", exitTime: "09:18", netPnl: -10 }), // 3 min
-        t({ entryTime: "09:15", exitTime: "09:40", netPnl: 50 }), // 25 min
-        t({ entryTime: "09:15", exitTime: "12:00", netPnl: 500 }), // 165 min
+        d({ entryTime: "09:15", exitTime: "09:18", netPnl: -10 }), // 3 min
+        d({ entryTime: "09:15", exitTime: "09:40", netPnl: 50 }), // 25 min
+        d({ entryTime: "09:15", exitTime: "12:00", netPnl: 500 }), // 165 min
       ],
       sameDay,
     );
@@ -97,15 +100,40 @@ describe("holdingClock", () => {
   });
 
   it("refuses an exit that precedes its entry rather than reporting negative time", () => {
-    const r = holdingClock([t({ entryTime: "14:00", exitTime: "09:20" })], sameDay);
+    const r = holdingClock([d({ entryTime: "14:00", exitTime: "09:20" })], sameDay);
     expect(r.measured).toBe(0);
     expect(r.unmeasurable).toBe(1);
   });
 
   it("counts positions missing either time", () => {
-    const r = holdingClock([t({ entryTime: "09:15", exitTime: null }), t({ entryTime: null, exitTime: "10:00" })], sameDay);
+    const r = holdingClock([d({ entryTime: "09:15", exitTime: null }), d({ entryTime: null, exitTime: "10:00" })], sameDay);
     expect(r.measured).toBe(0);
     expect(r.unmeasurable).toBe(2);
+  });
+
+  // FX-PAIR item 4: the hold is the event model's — a 0-minute same-day round
+  // trip is measured (under 5 min), and a pre-note Angel One short's swapped
+  // stamps are refused, not read as a positive hold.
+  it("reads the hold from the event model: 0 minutes measured; a side-blind short refused", () => {
+    const zero = holdingClock([d({ entryTime: "10:05", exitTime: "10:05" })], sameDay);
+    expect(zero.measured).toBe(1);
+    expect(zero.buckets.find((b) => b.key === "under 5 min")!.count).toBe(1);
+    // A closed SHORT (stated side) from Angel One without the times-by-side
+    // note: entry 09:20 / exit 14:05 here are the OLD buy/sell stamps, i.e. the
+    // cover and the sale — not a 285-minute hold.
+    const short = d({ entryTime: "09:20", exitTime: "14:05", buyQty: 10, sellQty: 10, side: "short", broker: "angelone" });
+    const r = holdingClock([short], sameDay);
+    expect(r.measured).toBe(0);
+    expect(r.unmeasurable).toBe(1);
+  });
+});
+
+describe("exitClock — FX-PAIR time guard", () => {
+  it("a side-blind short's exit stamp is untimed, not bucketed", () => {
+    const short = t({ exitTime: "14:05", buyDate: "2026-08-03", sellDate: "2026-08-03", buyQty: 5, sellQty: 5, side: "short", broker: "upstox" });
+    const r = exitClock([short]);
+    expect(r.withTime).toBe(0);
+    expect(r.withoutTime).toBe(1);
   });
 });
 

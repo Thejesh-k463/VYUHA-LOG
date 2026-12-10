@@ -68,7 +68,7 @@ describe("getRulebookToday (temp DB): account-scoped, All view asks for an accou
     t.db.insert(t.schema.tradingSessions).values({ accountId: 1, sessionDate: TODAY, maxTrades: 2 }).run();
     const tr = (accountId: number) => tradeRow({ accountId, buyQty: 1, sellQty: 1, avgBuyPrice: 100, avgSellPrice: 99, side: "long", buyDate: TODAY, sellDate: TODAY, entryTime: "10:00", isOpen: false, netPnl: -1 });
     t.db.insert(t.schema.trades).values([tr(1), tr(2), tr(2), tr(2)]).run();
-  }, 30_000);
+  }, 30_000); // measured 1.1 s locally 2026-12-10 (one sequential run of the 13 files, other builders' vitest runs on the machine); CI is >15x slower
   afterAll(() => t?.cleanup());
 
   it("the All view (0) gets no figure", () => {

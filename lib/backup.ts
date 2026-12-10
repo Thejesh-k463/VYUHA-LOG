@@ -364,6 +364,13 @@ export function restoreDatabase(dump: unknown): { ok: boolean; message: string; 
         if (restored0) {
           const keep: Record<string, unknown> = {};
           for (const col of SETTINGS_MACHINE_COLUMNS) keep[col] = machineSettings?.[col] ?? settingsMachineBlank(col);
+          // v4.9.0 release audit D6 (SA-F4 / SB2-F1): `last_fo_marks_date` is the
+          // bhavcopy job's once-a-session stamp, and it describes THIS machine's
+          // `fo_contract_marks` — which an envelope carrying that table has just
+          // replaced. Kept, the job would skip today's session and the donor's
+          // newest marks would be priced as current. Cleared here, so the next
+          // run fetches; an envelope without the table leaves the stamp alone.
+          if (tables.fo_contract_marks !== undefined) keep.lastFoMarksDate = null;
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           tx.update(schema.settings).set(keep as any).run();
         }
@@ -397,6 +404,21 @@ export function restoreDatabase(dump: unknown): { ok: boolean; message: string; 
       if (tables.trades !== undefined && tables.trade_tickets === undefined) {
         tx.update(schema.tradeTickets).set({ matchedTradeId: null, matchSource: null, matchedAt: null }).run();
       }
+      // v4.9.0 release audit SA-F1 / SB2-F2 — the S-B1 rule (clinic experiments
+      // above) for tickets: `accounts` may have been replaced while this
+      // machine's tickets stayed (a pre-v4.9.0 envelope), so an OPEN ticket on
+      // an account the restored book does not hold sits in no account's view,
+      // can never be cancelled or graded, and joins another book if the id is
+      // reused. Set aside — `cancelled_at` stamped, never deleted (the thesis is
+      // the user's own text), account_id kept. AFTER the link-clear above, which
+      // turns every matched ticket back into an open one. Unconditional: a ticket
+      // on a missing account is orphaned whatever the envelope carried.
+      tx.update(schema.tradeTickets)
+        .set({ cancelledAt: sql`datetime('now')`, updatedAt: sql`datetime('now')` })
+        .where(
+          sql`${schema.tradeTickets.cancelledAt} IS NULL AND ${schema.tradeTickets.matchedTradeId} IS NULL AND ${schema.tradeTickets.accountId} NOT IN (SELECT id FROM accounts)`,
+        )
+        .run();
       // v4.7.0 C2 — the Edge Clinic's cached reports are DERIVED from the book
       // that was just replaced (migration 0079; not in BACKUP_TABLES). A cached
       // row could never be served as fresh — its digest hashes the old input —

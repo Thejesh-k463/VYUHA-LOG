@@ -20,7 +20,6 @@ import {
   type ResolvedLiveDeskRisk,
 } from "@/components/sizing/lab-config";
 import { LabClient, type LabSchedule } from "@/components/sizing/lab-client";
-import { PageHeader } from "@/components/layout/page-header";
 
 /** Reads the DB on every request, like every other data page in the app. */
 export const dynamic = "force-dynamic";
@@ -206,11 +205,14 @@ export default async function SizingLabPage({ searchParams }: { searchParams: Pr
   // v4.9.0 UX-13: the shared PageHeader (title, back, help) and the page
   // padding every other route has. Without them the title sat flush on the
   // sidebar edge and "Use this in Live Desk" clipped at the window's right edge.
+  // FX-UI-c (owner ruling C6): ProGate draws that header, so the trial band
+  // sits in its one slot under the title; the padding is its bodyClassName.
   return (
     <>
-      <PageHeader title="Sizing Lab" description="One trade, seven rulebooks for how many shares." />
-      <div className="p-6">
-        <ProGate>
+        <ProGate
+          header={{ title: "Sizing Lab", description: "One trade, seven rulebooks for how many shares." }}
+          bodyClassName="p-6"
+        >
           <LabClient
             capitalRupees={data.capitalRupees}
             risk={data.risk}
@@ -221,7 +223,6 @@ export default async function SizingLabPage({ searchParams }: { searchParams: Pr
             accountId={data.accountId}
           />
         </ProGate>
-      </div>
     </>
   );
 }

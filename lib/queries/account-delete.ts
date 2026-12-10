@@ -23,6 +23,7 @@ import {
   clinicExperiments,
   tradeTickets,
   clinicCache,
+  caPackets,
 } from "@/lib/db/schema";
 import { recordAudit, recordAuditMany } from "@/lib/audit";
 import { carryUnfetchedOnMerge } from "@/lib/import/dhan-unfetched";
@@ -812,6 +813,39 @@ const fail = (mode: AccountDeleteMode, message: string): AccountDeleteResult => 
   movedConnections: 0, skippedConnections: [], orphanedFiles: [],
 });
 
+/**
+ * v4.9.0 release audit SA-F2: the CA packets (`ca_packets`, person-keyed, no
+ * account_id) a purge of `account` leaves with no owner. A packet is the
+ * account's when it names the account's tax person (`taxPersonKey`) or lists
+ * the account in its set — the two-way match lib/queries/ca-packet.ts reads
+ * packets by. It is orphaned only when NO other account (archived included)
+ * shares its person key or an id in its set; otherwise the person still files
+ * and the packet stays.
+ */
+function packetsOrphanedBy(account: { id: number; taxIdentity: string | null }): (typeof caPackets.$inferSelect)[] {
+  const ids = (json: string): number[] => {
+    try {
+      const v: unknown = JSON.parse(json);
+      return Array.isArray(v) ? v.filter((x): x is number => typeof x === "number") : [];
+    } catch {
+      return [];
+    }
+  };
+  const key = taxPersonKey(account);
+  const others = db.select({ id: accounts.id, taxIdentity: accounts.taxIdentity }).from(accounts).all().filter((a) => a.id !== account.id);
+  const otherKeys = new Set(others.map(taxPersonKey));
+  const otherIds = new Set(others.map((a) => a.id));
+  return db
+    .select()
+    .from(caPackets)
+    .all()
+    .filter((p) => {
+      const set = ids(p.accountIdsJson);
+      if (p.personKey !== key && !set.includes(account.id)) return false;
+      return !otherKeys.has(p.personKey) && !set.some((id) => otherIds.has(id));
+    });
+}
+
 export function deleteAccount(opts: {
   accountId: number;
   mode: AccountDeleteMode;
@@ -967,6 +1001,7 @@ export function deleteAccount(opts: {
   // broker_connections are deliberately NEVER snapshotted (credentials must
   // not enter trash files) and panel_dismissals are regenerable UI state.
   const asRows = (x: unknown) => x as Record<string, unknown>[];
+  const orphanPackets = mode === "purge" ? packetsOrphanedBy(account) : [];
   const destroyedRows = {
     // purge: every IPO row of the book. merge: the IPO rows move with the
     // trades, so only the ones L7 SKIPS (a record the survivor does not need)
@@ -1003,6 +1038,10 @@ export function deleteAccount(opts: {
     // v4.9.0 W2 (FE-01) — the user's own plans: a purge snapshots every ticket;
     // a merge destroys none (they MOVE).
     tradeTickets: asRows(mode === "purge" ? db.select().from(tradeTickets).where(eq(tradeTickets.accountId, accountId)).all() : []),
+    // v4.9.0 release audit SA-F2 — purge only: the person's CA packets when
+    // this was the person's last account (`packetsOrphanedBy`). Snapshotted
+    // here, deleted below, restored by the Trash under their original ids.
+    caPackets: asRows(orphanPackets),
   };
 
   // ── Broker-stated figures (v3.9 `broker_reference`) ──────────────────────
@@ -1121,6 +1160,8 @@ export function deleteAccount(opts: {
         tx.delete(clinicExperiments).where(eq(clinicExperiments.accountId, accountId)).run();
         // v4.9.0 W2 — snapshotted above (destroyedRows.tradeTickets).
         tx.delete(tradeTickets).where(eq(tradeTickets.accountId, accountId)).run();
+        // SA-F2 — snapshotted above (destroyedRows.caPackets).
+        forEachIdChunk(orphanPackets.map((p) => p.id), (chunk) => tx.delete(caPackets).where(inArray(caPackets.id, chunk)).run());
       } else {
         const targetId = r.target!.id;
         // K1: first, the IPO links that follow the target's surviving copy of a

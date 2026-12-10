@@ -62,7 +62,7 @@ beforeAll(async () => {
   proxy = (await import("@/proxy")).proxy;
   snapRoute = await import("@/app/api/snapshots/route");
   healthRoute = await import("@/app/api/health/route");
-}, 60_000);
+}, 90_000); // measured 4.5 s locally 2026-12-10 (x15 Windows CI = ~68 s, so 90 s, not 60) (one sequential run of the 13 files, other builders' vitest runs on the machine); CI is >15x slower
 afterAll(() => {
   vi.unstubAllGlobals();
   t?.cleanup();
@@ -232,7 +232,7 @@ describe("S1 broker route: save never stamps, the first adding pull stamps once,
     expect((await postBroker({ action: "save", broker: "zerodha", apiKey: "", apiSecret: "secret-3" })).status).toBe(200);
     expect(zerodhaAuth()).toEqual({ apiSecret: "secret-3", kiteUserId: "AB1234" });
     expect(stamp(), "never twice").toBe(NOW.toISOString());
-  }, 20_000);
+  }); // default timeout: measured 111 ms locally 2026-12-10 (one sequential run of the 13 files, other builders' vitest runs on the machine) — x15 still clears the default
 });
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -266,11 +266,12 @@ describe("S2 dividend TDS: a row written by today's applyCorporateAction is neve
     select(1);
   });
 
-  // DEFECT (pre-existing since 94564d5, surfaced by this seam): lib/corporate-actions-apply.ts:170 and
-  // :196 insert the dividend and dividend_tds ledger rows with NO accountId, so they take the column
-  // default 1 (lib/db/schema.ts:1120) whatever account holds the position — the W1 DQ feed
-  // (lib/queries/data-quality.ts:224, scoped by getSelectedAccountId) then counts another account's TDS
-  // row under account 1 and never under the holder's account. Right value: accountId = t.accountId.
+  // FIXED (was a pre-existing defect since 94564d5, surfaced by this seam): lib/corporate-actions-apply.ts
+  // inserted the dividend and dividend_tds ledger rows with NO accountId, so they took the column default 1
+  // whatever account held the position. The writer now posts both rows with `accountId: t.accountId` (the
+  // holding's account), so the W1 DQ feed (scoped by getSelectedAccountId) counts a TDS row under its
+  // holder. This `it` pins that. (The s.194 running total itself is per TAX PERSON since the v4.9.0 fix
+  // wave, MB-F2 — tests/dividend-tds-person.test.ts.)
   it("the writer's TDS row lands in the HOLDING's account, so the holder's view sees it", () => {
     const acct = t.sqlite.prepare("SELECT DISTINCT account_id AS a FROM ledger_entries WHERE symbol = 'SEAMDIV' AND type IN ('dividend', 'dividend_tds') AND note NOT LIKE '%₹5,000%'").all() as { a: number }[];
     expect(acct.map((r) => r.a)).toEqual([A_DIV]);

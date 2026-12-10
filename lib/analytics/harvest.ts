@@ -19,8 +19,9 @@
 // ownership never really changed. NEVER tell the user to wait N days before
 // re-buying: that implies a rule India does not have.
 
-import { capitalGainsRatesFor } from "./capital-gains";
+import { capitalGainsRatesFor, classifyGain, type CapitalGainsTrade } from "./capital-gains";
 import { resolveCgHead } from "./cg-heads";
+import { normalizeDate } from "@/lib/domain/trading-day";
 
 export type Term = "ST" | "LT";
 
@@ -29,9 +30,13 @@ export interface OpenLot {
   symbol: string;
   qty: number;
   entry: number;
-  mtm: number;
+  /** The mark — null when the trade has none (no live mark, no closing price). */
+  mtm: number | null;
   term: Term;
-  unrealised: number; // (mtm − entry) × qty ; negative = loss
+  /** (mtm − entry) × qty; negative = loss. NULL when the lot has no mark: it is
+   *  shown "—" and is never a candidate, a loss or a saving (v4.9.0 fix wave,
+   *  audit MB-F1 — the old average-price fallback fabricated a tranche's loss). */
+  unrealised: number | null;
 }
 
 export interface HarvestRates {
@@ -54,6 +59,43 @@ export interface RealisedCgBuckets {
   stcgOther: number;
   ltcg112A: number;
   ltcg112: number;
+  /** v4.9.0 fix wave (MB-F1 fork) — the magnitude of the LOSS rows already
+   *  netted into `ltcg112A` / `ltcg112`, exactly as `aggregateTradesByFy` keeps
+   *  them: such a loss may meet either bucket's gain, so where both hold a gain
+   *  the starting position is itself the taxpayer's choice (ruling F2). Absent → 0. */
+  ltcg112ALoss?: number;
+  ltcg112Loss?: number;
+}
+
+/** The exited-IPO tax rows (`getTaxBase().ipoTaxRows`) filed on or after
+ *  `fromIso` — an IPO is a long, so its filing day is the exit (`fyDate`). */
+export function ipoRowsClosedSince<T extends { fyDate: string | null }>(rows: readonly T[], fromIso: string): T[] {
+  return rows.filter((r) => {
+    const d = normalizeDate(r.fyDate);
+    return d != null && d >= fromIso;
+  });
+}
+
+/**
+ * This FY's realised capital-gains rows → the four buckets (plus the two
+ * long-term loss magnitudes) and the gain whose head is undetermined. THE one
+ * bucketing both /reports/harvest and /reports/advance-tax read, so the two
+ * pages state one figure; the rows are classified by `classifyGain`, exactly
+ * as `aggregateTradesByFy` classifies them for the set-off engine.
+ */
+export function realisedCgBucketsOf(rows: readonly CapitalGainsTrade[]): { gains: RealisedCgBuckets; undetermined: number } {
+  const gains: RealisedCgBuckets = { stcg111A: 0, stcgOther: 0, ltcg112A: 0, ltcg112: 0, ltcg112ALoss: 0, ltcg112Loss: 0 };
+  let undetermined = 0;
+  for (const t of rows) {
+    const g = classifyGain(t);
+    if (!g) continue;
+    if (g.bucket === "cgUndetermined") { undetermined += g.taxableGain; continue; }
+    if (g.bucket === "speculative" || g.bucket === "nonSpeculative") continue;
+    gains[g.bucket] += g.taxableGain;
+    if (g.taxableGain < 0 && g.bucket === "ltcg112A") gains.ltcg112ALoss = (gains.ltcg112ALoss ?? 0) - g.taxableGain;
+    else if (g.taxableGain < 0 && g.bucket === "ltcg112") gains.ltcg112Loss = (gains.ltcg112Loss ?? 0) - g.taxableGain;
+  }
+  return { gains, undetermined };
 }
 
 /** Per-bucket rates in force on `date`, from the ONE band table (cg-heads). */
@@ -163,7 +205,9 @@ export interface OpenLotSource {
 export function openLotsOf<T extends OpenLotSource>(
   trades: readonly T[],
   openTranches: ReadonlyMap<number, readonly { legId: number; tradeDate: string; price: number; openQty: number }[]>,
-  markOf: (t: T) => number,
+  /** The trade's mark, or null when it has none — never a fallback to cost
+   *  (MB-F1): an unmarked lot's unrealised figure is unknown, not zero. */
+  markOf: (t: T) => number | null,
   termOf: (t: T, acquiredOn: string | null) => Term,
 ): OpenLot[] {
   return trades.flatMap((t) => {
@@ -172,12 +216,17 @@ export function openLotsOf<T extends OpenLotSource>(
     if (tranches && tranches.length > 0) {
       return tranches.map((tr) => ({
         id: -tr.legId, symbol: t.symbol, qty: tr.openQty, entry: tr.price, mtm,
-        term: termOf(t, tr.tradeDate), unrealised: (mtm - tr.price) * tr.openQty,
+        term: termOf(t, tr.tradeDate), unrealised: unrealisedAt(mtm, tr.price, tr.openQty),
       }));
     }
     const qty = Math.max(t.buyQty - t.sellQty, 0) || t.buyQty;
-    return [{ id: t.id, symbol: t.symbol, qty, entry: t.avgBuyPrice, mtm, term: termOf(t, t.buyDate), unrealised: (mtm - t.avgBuyPrice) * qty }];
+    return [{ id: t.id, symbol: t.symbol, qty, entry: t.avgBuyPrice, mtm, term: termOf(t, t.buyDate), unrealised: unrealisedAt(mtm, t.avgBuyPrice, qty) }];
   });
+}
+
+/** (mark − entry) × qty, or null with no mark. */
+function unrealisedAt(mtm: number | null, entry: number, qty: number): number | null {
+  return mtm == null ? null : (mtm - entry) * qty;
 }
 
 /**
@@ -191,18 +240,18 @@ export function openLotsOf<T extends OpenLotSource>(
 export function runwayLotsOf<T extends OpenLotSource>(
   trades: readonly T[],
   openTranches: ReadonlyMap<number, readonly { legId: number; tradeDate: string; price: number; openQty: number }[]>,
-  markOf: (t: T) => number,
-): { id: number; symbol: string; segment: string; buyDate: string | null; unrealised: number }[] {
+  markOf: (t: T) => number | null,
+): { id: number; symbol: string; segment: string; buyDate: string | null; unrealised: number | null }[] {
   return trades.flatMap((t) => {
     const mtm = markOf(t);
     const tranches = openTranches.get(t.id);
     if (tranches && tranches.length > 0) {
       return tranches.map((tr) => ({
-        id: -tr.legId, symbol: t.symbol, segment: t.segment, buyDate: tr.tradeDate, unrealised: (mtm - tr.price) * tr.openQty,
+        id: -tr.legId, symbol: t.symbol, segment: t.segment, buyDate: tr.tradeDate, unrealised: unrealisedAt(mtm, tr.price, tr.openQty),
       }));
     }
     const qty = Math.max(t.buyQty - t.sellQty, 0) || t.buyQty;
-    return [{ id: t.id, symbol: t.symbol, segment: t.segment, buyDate: t.buyDate, unrealised: (mtm - t.avgBuyPrice) * qty }];
+    return [{ id: t.id, symbol: t.symbol, segment: t.segment, buyDate: t.buyDate, unrealised: unrealisedAt(mtm, t.avgBuyPrice, qty) }];
   });
 }
 
@@ -222,6 +271,13 @@ export function ltcgExemptionHeadroom(realisedLtcg: number, exemption: number): 
   return rupee(Math.max(0, exemption - Math.max(0, realisedLtcg)));
 }
 
+/** The /reports/harvest headroom KPI: null ("—") when the realised position is
+ *  itself a set-off fork (`startsForked`) — the netted 112A figure would state
+ *  one lawful order as fact (v4.9.0 fix wave, F2). */
+export function harvestHeadroom(gains: RealisedCgBuckets, exemption: number): number | null {
+  return startsForked(gains) ? null : ltcgExemptionHeadroom(gains.ltcg112A, exemption);
+}
+
 // ── Partial-lot simulation ──────────────────────────────────────────────────
 
 /**
@@ -233,12 +289,27 @@ export function ltcgExemptionHeadroom(realisedLtcg: number, exemption: number): 
 export function partialLot(lot: OpenLot, qty: number): OpenLot {
   const q = Math.min(Math.max(0, Math.floor(qty)), lot.qty);
   const frac = lot.qty > 0 ? q / lot.qty : 0;
-  // `|| 0` normalises the -0 a loss × 0-fraction produces.
-  return { ...lot, qty: q, unrealised: lot.unrealised * frac || 0 };
+  // `|| 0` normalises the -0 a loss × 0-fraction produces. No mark stays no mark.
+  return { ...lot, qty: q, unrealised: lot.unrealised == null ? null : lot.unrealised * frac || 0 };
 }
 
 /** Walk loss lots (largest first), allocating up to `offsettable` and tagging status. */
-function allocate(lots: OpenLot[], offsettable: number): HarvestCandidate[] {
+type MarkedLot = OpenLot & { unrealised: number };
+
+/**
+ * True when this FY's realised position is ITSELF a set-off fork (ruling F2,
+ * the engine's rule — capital-gains.ts settleFy): a long-term loss row already
+ * realised, or a net short-term loss, could meet BOTH a 112A and an s.112 gain.
+ * Then neither the saving nor the 112A exemption headroom can be stated: how
+ * much of the 112A gain survives is the taxpayer's choice.
+ */
+export function startsForked(gains: RealisedCgBuckets): boolean {
+  const lossA = gains.ltcg112ALoss ?? 0;
+  const lossB = gains.ltcg112Loss ?? 0;
+  return gains.ltcg112A + lossA > 0 && gains.ltcg112 + lossB > 0 && (lossA + lossB > 0 || gains.stcg111A + gains.stcgOther < 0);
+}
+
+function allocate(lots: MarkedLot[], offsettable: number): HarvestCandidate[] {
   let remaining = offsettable;
   return lots
     .slice()
@@ -261,8 +332,11 @@ export function computeHarvest(
   // Resolved from the date the loss would be booked, matching capital-gains.ts.
   rates: HarvestRates = harvestRatesFor(today),
 ): HarvestReport {
-  const stLots = lots.filter((l) => l.term === "ST" && l.unrealised < 0);
-  const ltLots = lots.filter((l) => l.term === "LT" && l.unrealised < 0);
+  // MB-F1 — an unmarked lot has no unrealised figure: it is no candidate, no
+  // loss and no saving (never its cost read as a mark).
+  const marked = lots.filter((l): l is MarkedLot => l.unrealised != null);
+  const stLots = marked.filter((l) => l.term === "ST" && l.unrealised < 0);
+  const ltLots = marked.filter((l) => l.term === "LT" && l.unrealised < 0);
   const stLoss = stLots.reduce((s, l) => s + Math.abs(l.unrealised), 0);
   const ltLoss = ltLots.reduce((s, l) => s + Math.abs(l.unrealised), 0);
 
@@ -293,8 +367,14 @@ export function computeHarvest(
   // 112A gain net of the exemption at its rate, an s.112 gain from the first
   // rupee at ITS rate — or no figure at all where one cannot be stated.
   const ltUsed = stclVsLtcg + ltclVsLtcg;
+  // The STARTING position is itself a fork (ruling F2, the set-off engine's
+  // rule — capital-gains.ts settleFy): a long-term loss row already realised,
+  // or a net short-term loss, could meet BOTH a 112A and an s.112 gain. Summing
+  // it into its own bucket picked the order silently; the saving is then blank.
+  const startForked = startsForked(gains);
   let taxSaved: number | null;
-  if (stclVsStcg > 0 && gains.stcgOther > 0) taxSaved = null; // slab-rate: unknown rate (T3)
+  if (startForked) taxSaved = null;
+  else if (stclVsStcg > 0 && gains.stcgOther > 0) taxSaved = null; // slab-rate: unknown rate (T3)
   else if (ltUsed > 0 && ltA > 0 && ltB > 0) taxSaved = null; // two lawful targets (F2)
   else if (ltUsed > 0 && ltB > 0 && rates.ltcg112Pct == null) taxSaved = null; // s.197 uncited
   else {

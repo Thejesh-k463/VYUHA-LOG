@@ -272,11 +272,13 @@ export function getFySummaries(personParam?: string | null, base?: TaxBase): FyS
  */
 export function getDividendSummaries(personParam?: string | null, base?: TaxBase) {
   const { scope } = base ?? getTaxBase(personParam);
-  const fyStartMonth = getSettings()?.fyStartMonth ?? 4;
-  const currentFy = deriveCurrentFy(fyStartMonth);
+  // v4.9.0 fix wave (audit MB-F3) — s.194's threshold is judged per APRIL-March
+  // financial year by statute, as the writer (corporate-actions-apply.ts) and
+  // the Data Quality feed bucket it — never the user's display FY start.
+  const currentFy = deriveCurrentFy(4);
   const events: DividendEvent[] = getDividendLedgerEntries(scope.accountIds).map((e) => ({
     symbol: e.symbol,
-    fy: fyOf(e.date, fyStartMonth, currentFy),
+    fy: fyOf(e.date, 4, currentFy),
     date: e.date,
     grossAmount: e.amountPaise / 100,
   }));

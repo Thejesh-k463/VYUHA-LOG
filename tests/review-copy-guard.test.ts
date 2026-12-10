@@ -176,7 +176,7 @@ describe("the review desk describes, it never prescribes", () => {
 
 describe("/review is gated in BOTH places", () => {
   it("the page body is wrapped in <ProGate>", () => {
-    expect(fs.readFileSync(PAGE, "utf8")).toContain("<ProGate>");
+    expect(fs.readFileSync(PAGE, "utf8")).toMatch(/<ProGate[\s>]/);
   });
 
   it("and the desk is advertised in PRO_FEATURES", () => {

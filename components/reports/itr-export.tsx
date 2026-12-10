@@ -18,6 +18,16 @@ import type { ItrPrefill } from "@/lib/analytics/itr-prefill";
  * from (lib/queries/tax-itr.ts). Pattern copied from the /cash ledger export.
  */
 
+/**
+ * What the CA packet panel says when generation throws (CC-F2). After the
+ * server answered ok the packet IS recorded, so the words say exactly that.
+ */
+export function caPacketFailureMessage(recorded: boolean): string {
+  return recorded
+    ? "The packet was generated and recorded, but the file could not be written — generate again."
+    : "The packet could not be generated — the journal did not answer. Try again.";
+}
+
 const COLS: ExportColumn<ItrExportRow>[] = [
   { key: "scrip", label: "Scrip" }, { key: "acquired", label: "Date of acquisition" },
   { key: "sold", label: "Date of sale" }, { key: "cost", label: "Cost of acquisition" },
@@ -127,6 +137,9 @@ export function CaPacketPanel({ person, fys, packets }: { person?: string; fys: 
     if (!fy) return;
     setBusy(true);
     setMessage(null);
+    // CC-F2 (FX-UI-a): a rejection anywhere below used to escape unhandled — the
+    // packet row could be recorded on the server while no file ever arrived.
+    let recorded = false;
     try {
       const res = await fetch("/api/ca-packet", {
         method: "POST",
@@ -138,6 +151,7 @@ export function CaPacketPanel({ person, fys, packets }: { person?: string; fys: 
         setMessage(json?.message ?? "The packet could not be generated.");
         return;
       }
+      recorded = true;
       const model = json.model as CaPacketModel;
       const prefill = json.prefill as ItrPrefill | null;
       const sheets = packetWorksheets(
@@ -158,6 +172,10 @@ export function CaPacketPanel({ person, fys, packets }: { person?: string; fys: 
         setMessage(prefill.gate.reason);
       }
       router.refresh();
+    } catch {
+      setMessage(caPacketFailureMessage(recorded));
+      // The server may hold a new packet row even though the file failed.
+      if (recorded) router.refresh();
     } finally {
       setBusy(false);
     }

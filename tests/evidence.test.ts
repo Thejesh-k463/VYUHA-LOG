@@ -134,3 +134,28 @@ describe("entrySessionOf", () => {
     expect(entrySessionOf({ buyDate: null, sellDate: null })).toBeNull();
   });
 });
+
+// v4.9.0 release-audit fix lane FX-MKT — two survivors of the targeted mutation
+// pass (AUDIT/mutation.md E2, E3): both rules were right, nothing pinned them.
+describe("mutation survivors E2 / E3", () => {
+  it("E2: deff is FLOORED at 1 — 12 days of one win + one loss is no tighter than i.i.d. Wilson", () => {
+    // Every day's deviations cancel, so the cluster variance is 0 and variance/iid = 0.
+    // Without the floor nEff = n/0 = ∞ and the interval collapses to a point.
+    const rows: AnalyticsTrade[] = [];
+    for (let d = 0; d < 12; d++) rows.push(trade(100, day(d)), trade(-100, day(d)));
+    const e = kpiEvidence(rows).winRate;
+    if (!isEvidence(e)) throw new Error("expected a chip");
+    const iid = wilsonInterval(12, 24);
+    expect(e.lo).toBeCloseTo(iid.lo, 12);
+    expect(e.hi).toBeCloseTo(iid.hi, 12);
+    expect(e.hi - e.lo).toBeGreaterThan(0.3);
+  });
+
+  it("E3: a netPnl of exactly 0 is NOT a win (a scratch trade counts against the rate)", () => {
+    const rows = Array.from({ length: 20 }, (_, i) => trade(0, day(i % 10)));
+    const e = kpiEvidence(rows).winRate;
+    if (!isEvidence(e)) throw new Error("expected a chip");
+    expect(e.lo).toBeCloseTo(0, 12); // Wilson at p = 0 (float residue ~1e-17)
+    expect(e.hi).toBeLessThan(0.5);
+  });
+});

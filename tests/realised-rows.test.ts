@@ -376,6 +376,21 @@ describe("a short ladder mirrors the two dates and keeps the gross sign", () => 
     expect(reconcileStagedSplit(parent, rows).map((d) => d.diff)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
   });
 
+  /**
+   * v4.9.0 fix wave (audit TB-S2) — the SHORT branch of the FIFO tax basis had
+   * no test: flipping its sign survived. Under "fifo" each tranche is priced at
+   * its OWN sale price (s.45(2A)): e1 60 × (50 − 40) = 600, e2 40 × (55 − 40)
+   * = 600 — the same 1,200 as the parent, split by tranche, not 720 / 480.
+   */
+  it("TB-S2: under the FIFO tax basis each short tranche books its own price: [600, 600], summing to the parent", () => {
+    const fifo = splitStagedRow(parent, legs, summarise(legs, "short"), "fifo");
+    expect(fifo.map((r) => [r.realisedQty, r.sellValue, r.buyValue, r.grossPnl])).toEqual([
+      [60, 3000, 2400, 600],
+      [40, 2200, 1600, 600],
+    ]);
+    expect(sum(fifo.map((r) => r.grossPnl!))).toBe(parent.grossPnl);
+  });
+
   it("a short covered HIGHER books a loss on every row", () => {
     const losing = ladder(entry(100, 40, "2025-05-02", 5), exit(100, 50, "2025-08-04", 5));
     const { parent: p, rows: rs } = build(losing, "short");

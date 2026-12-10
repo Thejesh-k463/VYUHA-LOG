@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { KpiCard } from "@/components/kpi-card";
 import {
   computeHarvest,
-  ltcgExemptionHeadroom,
+  harvestHeadroom,
   partialLot,
   type OpenLot,
   type RealisedCgBuckets,
@@ -81,8 +81,11 @@ export function HarvestSim({
   const simOffsets = sim.stclVsStcg + sim.stclVsLtcg + sim.ltclVsLtcg;
 
   // The exemption is s.112A's: an s.112 (gold/silver/international) gain never spends it.
-  const headroom = ltcgExemptionHeadroom(gains.ltcg112A, full.rates.ltcgExemption);
+  // Null under a starting set-off fork (F2): shown "—", never one order as fact.
+  const headroom = harvestHeadroom(gains, full.rates.ltcgExemption);
   const lossCandidates = full.candidates;
+  // MB-F1 — lots with no mark carry no unrealised figure; say how many.
+  const unmarked = lots.filter((l) => l.unrealised == null).length;
 
   const toggle = (id: number, checked: boolean) => {
     setSelQty((s) => {
@@ -105,12 +108,23 @@ export function HarvestSim({
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <KpiCard label="Realised STCG (FY)" valueNum={full.realisedStcg} format="inr0" valueClassName={full.realisedStcg >= 0 ? "text-profit" : "text-loss"} sub="short-term" />
         <KpiCard label="Realised LTCG (FY)" valueNum={full.realisedLtcg} format="inr0" valueClassName={full.realisedLtcg >= 0 ? "text-profit" : "text-loss"} sub={`${inr(full.rates.ltcgExemption, { decimals: 0 })} exempt (S.112A gains only)`} />
-        <KpiCard label="LTCG exemption headroom" valueNum={headroom} format="inr0" valueClassName={headroom > 0 ? "text-profit" : "text-muted-foreground"} sub="upper bound — see the note below" />
+        {headroom == null ? (
+          <KpiCard label="LTCG exemption headroom" value="—" valueClassName="text-muted-foreground" sub="a realised loss could meet either long-term head — see the Tax Summary" />
+        ) : (
+          <KpiCard label="LTCG exemption headroom" valueNum={headroom} format="inr0" valueClassName={headroom > 0 ? "text-profit" : "text-muted-foreground"} sub="upper bound — see the note below" />
+        )}
         <KpiCard label="Harvestable loss" valueNum={full.stLoss + full.ltLoss} format="inr0" valueClassName="text-loss" sub={`ST ${inr(full.stLoss, { decimals: 0 })} · LT ${inr(full.ltLoss, { decimals: 0 })}`} />
         <TaxSavedCard saved={full.taxSaved} sub="if every loss were harvested now" />
         <KpiCard label="Carries forward" valueNum={full.carryForward} format="inr0" sub="beyond this year's gains" />
       </section>
       <p className="text-[0.6875rem] text-muted-foreground">{LTCG_THRESHOLD_CAVEAT}</p>
+      {unmarked > 0 && (
+        <p className="text-[0.6875rem] text-muted-foreground">
+          {unmarked} open lot{unmarked === 1 ? " has" : "s have"} no mark (no live price and no closing price), so
+          {unmarked === 1 ? " its" : " their"} unrealised figure is &ldquo;—&rdquo;: left out of the harvestable loss,
+          the candidates and the saving rather than priced at cost.
+        </p>
+      )}
 
       <Card className="p-0">
         <CardHeader className="flex-row items-center justify-between">

@@ -11,10 +11,15 @@
  *    lib/domain/signal.ts — the column's one reader); the expected exit per
  *    status is block A's (`ruleAdherence`): T1_HIT → t1, T2_HIT → (t1 + t2) / 2
  *    (the scale-out ruling), SL_HIT → sl;
- *  * fees are the row's STORED charges, never recomputed (invariant 3's reader);
+ *  * fees are the row's STORED charges (`trades.charges_total`), read AS STATED
+ *    and never recomputed (invariant 3's reader). The column is NOT NULL
+ *    DEFAULT 0, so a row whose charges were never recorded reads ₹0 and is
+ *    measured with ₹0 of fees — this ledger cannot tell that 0 from a genuine
+ *    one, and does not pretend to (v4.9.0 fix wave, audit MA-F4: the old
+ *    "no stored charges — excluded and counted" branch tested for a null the
+ *    column never holds, so it could never fire, and its claim is gone);
  *  * a trade with no level to compare (no status, an EOD status, the level
- *    missing, no price) is EXCLUDED AND COUNTED — never a zero slip; a row with
- *    no stored charges is excluded and counted the same way;
+ *    missing, no price) is EXCLUDED AND COUNTED — never a zero slip;
  *  * long only, like block A: a short's exit is a buy-back and the signal
  *    ladder is written for longs; shorts are counted, not judged.
  *
@@ -27,12 +32,12 @@ import { normalizeDate } from "@/lib/domain/trading-day";
 import type { SignalTradeRow } from "@/lib/analytics/signal-book";
 
 export type ShortfallRow = SignalTradeRow & {
-  /** The row's STORED charges total (rupees); null when the projection has none. */
-  chargesTotal: number | null;
+  /** The row's STORED charges total (rupees) — the column defaults to 0. */
+  chargesTotal: number;
 };
 
 export interface ShortfallLedger {
-  /** Trades with a level, a fill and stored charges. */
+  /** Trades with a level and a fill. */
   measured: number;
   /** Σ (fill − level) × qty over `measured`, rupees. */
   slip: number;
@@ -40,8 +45,6 @@ export interface ShortfallLedger {
   fees: number;
   /** Closed long signal trades with no level to compare (EOD status, missing level or price). */
   noLevel: number;
-  /** Closed long signal trades whose stored charges are absent. */
-  noFees: number;
   /** Closed short signal trades — counted, not judged. */
   excludedShort: number;
 }
@@ -68,13 +71,12 @@ export function signalExitLevel(t: Pick<SignalTradeRow, "signal">): number | nul
 }
 
 export function shortfallLedger(rows: readonly ShortfallRow[]): ShortfallLedger {
-  const out: ShortfallLedger = { measured: 0, slip: 0, fees: 0, noLevel: 0, noFees: 0, excludedShort: 0 };
+  const out: ShortfallLedger = { measured: 0, slip: 0, fees: 0, noLevel: 0, excludedShort: 0 };
   for (const t of rows) {
     if (t.isOpen) continue;
     if (side(t) === "short") { out.excludedShort++; continue; }
     const level = signalExitLevel(t);
     if (level == null || !(t.avgSellPrice > 0) || !(t.sellQty > 0)) { out.noLevel++; continue; }
-    if (t.chargesTotal == null) { out.noFees++; continue; }
     out.measured++;
     out.slip = r2(out.slip + (t.avgSellPrice - level) * t.sellQty);
     out.fees = r2(out.fees + t.chargesTotal);
@@ -86,7 +88,6 @@ export function shortfallLedger(rows: readonly ShortfallRow[]): ShortfallLedger 
 export function shortfallExcludedLine(l: ShortfallLedger): string {
   const parts: string[] = [];
   if (l.noLevel > 0) parts.push(`${l.noLevel} without a T1/T2/SL level to compare`);
-  if (l.noFees > 0) parts.push(`${l.noFees} without stored charges`);
   return parts.length ? `Not measured: ${parts.join("; ")}.` : "";
 }
 

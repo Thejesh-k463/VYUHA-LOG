@@ -42,6 +42,7 @@ import {
   type TrackerContext,
   type TrackerRow,
 } from "./types";
+import type { StagedGapPart } from "@/lib/risk/staged-risk";
 
 /** Sessions required before a distance may be labelled "52w" rather than "{n}d". */
 export const FULL_YEAR_SESSIONS = 252;
@@ -245,7 +246,26 @@ function distance(side: Side, markP: Paise, levelP: Paise): Paise {
  * not an error: the row still renders identity, quantity and entry, and every
  * mark-derived figure is null with a staleness badge saying why.
  */
-export function computeTrackerRow(position: LivePosition, mark: Mark, ctx: TrackerContext): TrackerRow {
+/**
+ * One staged tranche's signed loss at its stop, in paise: `investedP − qty × stop`
+ * for a long, mirrored for a short (negative = locked-in profit). The SAME formula
+ * `gapHeat` applies to the same part, so the desk's heat and gap figures agree.
+ */
+export function stagedPartRiskP(side: Side, part: StagedGapPart): Paise {
+  const stopP = part.stopP as number;
+  return side === "short" ? part.qty * stopP - part.investedP : part.investedP - part.qty * stopP;
+}
+
+/**
+ * @param staged a STAGED position's tranches as paise parts (`stagedGapParts`);
+ *               absent / null for an ordinary position.
+ */
+export function computeTrackerRow(
+  position: LivePosition,
+  mark: Mark,
+  ctx: TrackerContext,
+  staged: readonly StagedGapPart[] | null = null,
+): TrackerRow {
   const bars = ctx.bars ?? [];
   const atrLength = ctx.atrLength ?? DEFAULT_ATR_LENGTH;
   const { side, qty, avgEntryP } = position;
@@ -285,8 +305,20 @@ export function computeTrackerRow(position: LivePosition, mark: Mark, ctx: Track
   // position loses if the stop fills, and it exists before the first quote.
   // Measured from `investedP` for the same reason as the P&L above: the entry
   // side of this subtraction is the same entry value the row reports.
-  const riskAtStopP =
-    effectiveStopP === null ? null : side === "short" ? qty * effectiveStopP - investedP : investedP - qty * effectiveStopP;
+  //
+  // A STAGED position (fix lane FX-MKT, K2 / D7) is measured tranche by tranche:
+  // each stopped tranche at its own fill against its own stop, an unstopped one
+  // not measured, none stopped = null — never one position stop × the whole qty.
+  const stoppedParts = staged ? staged.filter((s) => s.stopP !== null) : null;
+  const riskAtStopP = stoppedParts
+    ? stoppedParts.length === 0
+      ? null
+      : stoppedParts.reduce((s, part) => s + stagedPartRiskP(side, part), 0)
+    : effectiveStopP === null
+      ? null
+      : side === "short"
+        ? qty * effectiveStopP - investedP
+        : investedP - qty * effectiveStopP;
 
   // R is frozen at first entry (invariant 4). If `riskAmount` was never
   // recorded, open-R is NULL — it cannot be re-derived from today's stop

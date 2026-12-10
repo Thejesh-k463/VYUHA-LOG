@@ -26,7 +26,7 @@ import type {
   TimeEdge,
 } from "@/lib/analytics/cockpit";
 import { wilsonInterval, type Interval } from "@/lib/analytics/inference";
-import { behaviourEvents, priorOutcomes, priorCoverage, sameDayReentries } from "@/lib/analytics/behaviour-events";
+import { behaviourEvents, priorOutcomes, priorCoverage, sameDayReentries, trustedTimes } from "@/lib/analytics/behaviour-events";
 import type { Insight, InsightRule } from "@/lib/intelligence/insight";
 
 /** Everything cockpitReport already computes, plus the trade rows the
@@ -115,7 +115,12 @@ interface ReentryPair {
  */
 function reentryPairs(trades: CockpitTrade[]): { pairs: ReentryPair[]; timed: number; closed: number } {
   const closed = trades.filter((t) => !t.isOpen);
-  const timed = closed.filter((t) => t.entryTime && t.exitTime && (t.sellDate ?? t.buyDate));
+  // FX-PAIR (D8): coverage counts the stamps the event model trusts — a refused
+  // pair is untimed here exactly as it is in the re-entry pairs below.
+  const timed = closed.filter((t) => {
+    const x = trustedTimes(t);
+    return x.entryTime && x.exitTime && (t.sellDate ?? t.buyDate);
+  });
   const pairs = sameDayReentries(behaviourEvents(closed)).map((r) => ({ gapMin: r.gapMin, trade: r.reentry.trade }));
   return { pairs, timed: timed.length, closed: closed.length };
 }

@@ -69,8 +69,9 @@ export async function openPositionKeys(): Promise<QuoteKey[]> {
  * K3 (owner, 2026-09-24; v4.6.0 W1) — minutes past IST midnight from which a
  * mark may be persisted, FROM THE MARKET CALENDAR: the official close plus its
  * margin. Since SEBI's Closing Auction Session (2026-08-03) an F&O stock's
- * close is struck in an auction that ends 15:35, so its mark waits to 15:36; a
- * non-CAS stock's close is 15:30, so 15:31. Before the calendar existed this was
+ * close is struck in an auction: it ended 15:35 to 2026-12-06 (mark from
+ * 15:36), and from 2026-12-07 its matching ends 15:45 (mark from 15:46). A
+ * non-CAS stock's close is 15:30, so 15:31, on both sides. Before the calendar existed this was
  * one constant, 15:30, and every F&O stock's "day's close" was the PRE-AUCTION
  * last price (R4 "the worst three", 1).
  *
@@ -120,8 +121,8 @@ export interface PersistMarkDecision {
  *
  * Refuses four cases, each for its own reason: a weekend (no session to
  * close — a special Sunday session is NOT a weekend), a LISTED EXCHANGE
- * HOLIDAY, before the official close is in (`markAfterIstMin`: 15:31, or 15:36
- * for a CAS stock when `key` is given — a mid-session price is not the day's
+ * HOLIDAY, before the official close is in (`markAfterIstMin`: 15:31, or for a
+ * CAS stock when `key` is given 15:36 to 2026-12-06 and 15:46 from 2026-12-07 — a mid-session price is not the day's
  * close, and persisting one would make "yesterday's close" mean 11:04), and a
  * day that already has its mark.
  *
@@ -263,7 +264,8 @@ export async function persistDailyMarks(
 
   // K3, PER KEY (v4.6.0 W1). The day's door above opens at the EARLIEST cash
   // close (15:31); an F&O stock's close is struck in the closing auction and is
-  // not in until 15:35, so its row waits for its own minute (15:36). A key held
+  // not in until 15:35 (15:45 from 2026-12-07), so its row waits for its own
+  // minute (15:36; 15:46 from 2026-12-07). A key held
   // back here is written by the next door after its minute — the desk's
   // reconnect is timed to the LATEST cash minute (`cashMarkMinute`). The button
   // waives the clock for every key, exactly as it waives the day's clock.

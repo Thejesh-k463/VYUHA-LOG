@@ -3,6 +3,8 @@
 // side: "short" for a sell-to-open position (e.g. a written CE/PE) — profit runs
 // the opposite way (price falling is favorable), which flips the P&L/risk signs.
 
+import { stagedRiskOf } from "@/lib/risk/staged-risk";
+
 export interface ExposureInput {
   id: number;
   symbol: string;
@@ -39,6 +41,12 @@ export interface ExposureInput {
   tranches?: Array<{ qty: number; price: number; stop: number | null }> | null;
   impliedVol?: number | null; // user-entered IV % for option Greeks; null = use a flat default
   spot?: number | null; // underlying spot (for options, distinct from mtm which is the premium)
+  /**
+   * MA-F3 (FX-MKT): false when `mtm` is the ENTRY fallback — no stored mark and no
+   * recorded close. The P&L figures here still read `mtm`; the /risk gap view reads
+   * this flag and hands `gapHeat` a null mark, as the Live Desk does. Absent = marked.
+   */
+  marked?: boolean;
 }
 
 export interface ExposurePosition extends ExposureInput {
@@ -52,6 +60,8 @@ export interface ExposurePosition extends ExposureInput {
   hasStop: boolean;
   openRiskAmt: number | null; // give-back if stopped (sign-adjusted for side)
   openRiskPct: number | null;
+  /** True when a staged ladder has some stopped and some unstopped tranches: openRiskAmt is AT LEAST this (K1). */
+  openRiskLowerBound: boolean;
   initialRiskAmt: number | null; // risk taken at entry (sign-adjusted for side)
   initialRiskPct: number | null;
   capitalAtRiskAmt: number; // loss below cost if stopped (sign-adjusted for side)
@@ -282,17 +292,11 @@ export function computeExposure(inputs: ExposureInput[], capital: number): Expos
 
     // v4.9.0 W0 seam B4b: a ladder with NO stopped tranche is UNMEASURED (null), exactly like the unstaged
     // no-stop branch below and the Live Desk's "no-stops" basis (lib/live/heat.ts), never its whole value.
-    const openRiskAmt = tr && tr.every((t) => t.stop == null)
-      ? null
-      : tr
-      ? tr.reduce(
-          (acc, t) =>
-            acc +
-            (t.stop == null
-              ? p.mtm * t.qty // unstopped: the whole position is the risk
-              : Math.max(0, (p.mtm - t.stop) * t.qty * sign)),
-          0,
-        )
+    // Fix lane FX-MKT (K1, D7): an unstopped tranche of a MIXED ladder is NOT MEASURED either — it makes
+    // the figure a lower bound (`openRiskLowerBound`), never `mtm × qty` (`lib/risk/staged-risk.ts`).
+    const staged = tr ? stagedRiskOf(tr, p.mtm, p.side ?? "long") : null;
+    const openRiskAmt = staged
+      ? staged.openRiskFromMark
       : hasStop
         ? // floor at 0: a stop beyond mtm (e.g. trailed above entry on a long) means
           // risk already eliminated, not negative risk
@@ -333,6 +337,7 @@ export function computeExposure(inputs: ExposureInput[], capital: number): Expos
       hasStop: tr ? tr.every((t) => t.stop != null) : hasStop,
       openRiskAmt: openRiskAmt == null ? null : r2(openRiskAmt),
       openRiskPct: openRiskAmt == null ? null : r2((openRiskAmt / cap) * 100),
+      openRiskLowerBound: staged?.basis === "lower-bound",
       initialRiskAmt: initialRiskAmt == null ? null : r2(initialRiskAmt),
       initialRiskPct: initialRiskAmt == null ? null : r2((initialRiskAmt / cap) * 100),
       capitalAtRiskAmt: r2(capitalAtRiskAmt),
@@ -349,7 +354,8 @@ export function computeExposure(inputs: ExposureInput[], capital: number): Expos
   const openPnlPct = r2(sum((p) => p.runningImpactPct));
   const unmeasured = positions.filter((p) => p.openRiskAmt == null).length;
   const openRiskPct = positions.length > 0 && unmeasured === positions.length ? null : r2(sum((p) => p.openRiskPct ?? 0));
-  const openRiskLowerBound = unmeasured > 0 && unmeasured < positions.length;
+  // A lower bound when some positions are unmeasured OR some ladder has an unmeasured tranche (K1).
+  const openRiskLowerBound = (unmeasured > 0 && unmeasured < positions.length) || positions.some((p) => p.openRiskLowerBound);
   const initialRiskPct = r2(sum((p) => p.initialRiskPct ?? 0));
   const capitalAtRiskPct = r2(sum((p) => p.capitalAtRiskPct));
   const unstoppedCount = positions.filter((p) => !p.hasStop).length;

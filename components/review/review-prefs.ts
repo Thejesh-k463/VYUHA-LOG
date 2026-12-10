@@ -29,8 +29,14 @@ export const REVIEW_PREFS_KEY = "vyuha-review-prefs";
 export const REVIEW_SCOPES = ["all", "week"] as const;
 export type ReviewScope = (typeof REVIEW_SCOPES)[number];
 
-/** Row order inside the queue. */
-export const REVIEW_SORTS = ["recent", "oldest", "worst"] as const;
+/**
+ * Row order inside the queue. "informative" (v4.9.0 FX-UI-a, UB-F3) is the
+ * SERVER's order — `rankReviewQueue` (lib/analytics/review-order.ts) — kept
+ * as it arrives, and is the default: the panel used to re-sort every list, so
+ * nobody ever saw the ranking. A stored v1 choice of another order is still
+ * honoured (no envelope bump); only an absent preference gets the new default.
+ */
+export const REVIEW_SORTS = ["informative", "recent", "oldest", "worst"] as const;
 export type ReviewSort = (typeof REVIEW_SORTS)[number];
 
 export const REVIEW_SCOPE_LABELS: Record<ReviewScope, string> = {
@@ -39,6 +45,7 @@ export const REVIEW_SCOPE_LABELS: Record<ReviewScope, string> = {
 };
 
 export const REVIEW_SORT_LABELS: Record<ReviewSort, string> = {
+  informative: "Most informative first",
   recent: "Newest close first",
   oldest: "Oldest close first",
   worst: "Largest loss first",
@@ -58,7 +65,7 @@ export interface ReviewPrefs {
 export const DEFAULT_REVIEW_PREFS: ReviewPrefs = {
   v: 1,
   scope: "all",
-  sort: "recent",
+  sort: "informative",
   tag: "",
   hideReviewed: false,
 };

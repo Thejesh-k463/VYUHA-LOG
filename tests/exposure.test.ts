@@ -232,7 +232,10 @@ describe("staged positions — risk summed across tranches", () => {
     expect(e.positions[0].initialRiskAmt).toBe(700);
   });
 
-  it("treats an unstopped tranche as fully at risk and marks the position unstopped", () => {
+  it("measures only the stopped tranches of a mixed ladder, as a LOWER BOUND (K1)", () => {
+    // Release audit K1 (money-B.md, design review D7): the unstopped add used to be
+    // priced as mtm × qty = 11,000 and summed in (12,500). An unstopped tranche is NOT
+    // MEASURED — it makes the figure a lower bound, never its market value.
     const e = computeExposure(
       [pos({ qty: 200, entry: 105, mtm: 110, originalSl: 95, tranches: [
         { qty: 100, price: 100, stop: 95 },
@@ -241,8 +244,24 @@ describe("staged positions — risk summed across tranches", () => {
       100000,
     );
     expect(e.positions[0].hasStop).toBe(false);
-    // (110-95)*100 = 1500 stopped, plus 110*100 = 11000 unstopped.
-    expect(e.positions[0].openRiskAmt).toBe(12500);
+    // (110-95)*100 = 1500 stopped; the unstopped 100 is not measured.
+    expect(e.positions[0].openRiskAmt).toBe(1500);
+    expect(e.positions[0].openRiskLowerBound).toBe(true);
+    // A lone mixed ladder is enough to make the book's figure a lower bound.
+    expect(e.openRiskLowerBound).toBe(true);
+    expect(e.openRiskPct).toBe(1.5);
+  });
+
+  it("a fully stopped ladder is a complete measurement", () => {
+    const e = computeExposure(
+      [pos({ qty: 200, entry: 105, mtm: 112, originalSl: 95, tranches: [
+        { qty: 100, price: 100, stop: 95 },
+        { qty: 100, price: 110, stop: 108 },
+      ] })],
+      100000,
+    );
+    expect(e.positions[0].openRiskLowerBound).toBe(false);
+    expect(e.openRiskLowerBound).toBe(false);
   });
 
   it("handles a short's tranches with stops ABOVE the fills", () => {

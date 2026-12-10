@@ -39,7 +39,7 @@ beforeAll(async () => {
   tax = await import("@/lib/analytics/tax");
   settingsQ = await import("@/lib/queries/settings");
   book = await seedOracleBook(t);
-}, 120_000);
+}, 120_000); // measured 1.9 s locally 2026-12-10 (one sequential run of the 13 files, other builders' vitest runs on the machine); CI is >15x slower
 afterAll(() => t?.cleanup());
 
 /** The page's composition BEFORE the extraction, from its own parts. */

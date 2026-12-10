@@ -88,8 +88,9 @@ export default function BackupPage() {
         <p className="text-[0.6875rem] text-muted-foreground">
           The portable backup includes every table and attachment and restores exactly after a preview.
           Wallpaper images are not included in backups. The SQLite download is the raw database file. <strong>Restore replaces all current data</strong> after validating
-          the file is a Vyuha backup. A pre-migration snapshot is also written to <code>data/backups/</code> automatically
-          before any schema migration.
+          the file is a Vyuha backup. The desktop app also writes a pre-migration copy to the <code>backups</code> folder inside
+          its data folder (<code>%APPDATA%\in.vyuha.tradejournal</code> on Windows, <code>~/Library/Application Support/in.vyuha.tradejournal</code> on
+          macOS) automatically before any schema migration; the daily verified snapshots live beside it in <code>snapshots</code>.
         </p>
       </div>
     </>

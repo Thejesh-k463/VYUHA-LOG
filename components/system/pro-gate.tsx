@@ -27,6 +27,7 @@ import { PageHeader } from "@/components/layout/page-header";
 export function ProGate({
   children,
   header,
+  bodyClassName,
 }: {
   children: React.ReactNode;
   /**
@@ -36,14 +37,23 @@ export function ProGate({
    * Without it, nothing changes — every existing call site renders as before.
    */
   header?: Omit<React.ComponentProps<typeof PageHeader>, "banner">;
+  /**
+   * v4.9.0 FX-UI-c (owner ruling C6): with `header`, the page's own body
+   * wrapper class (e.g. "space-y-5 p-6"). The gate content — the children, the
+   * upsell card or a warning banner — renders inside ONE div carrying it, so a
+   * page that moved its header into ProGate keeps its padding and spacing.
+   * Without it the header branch renders as before (no extra div).
+   */
+  bodyClassName?: string;
 }) {
   const ent = getEntitlement();
   if (header) {
     const band = trialBandFor(ent);
+    const body = band ? children : <GateBody ent={ent}>{children}</GateBody>;
     return (
       <>
         <PageHeader {...header} banner={band} />
-        {band ? children : <GateBody ent={ent}>{children}</GateBody>}
+        {bodyClassName === undefined ? body : <div className={bodyClassName}>{body}</div>}
       </>
     );
   }

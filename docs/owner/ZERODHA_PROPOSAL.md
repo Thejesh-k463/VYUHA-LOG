@@ -77,9 +77,9 @@ full contact map.
 >
 > **Why it is worth Zerodha's time.**
 > - Vyuha computes statutory charges — STT/CTT, stamp duty, GST, exchange and SEBI charges —
->   from configurable rate tables rather than copying them, and lands within **0.69% of a
->   real broker report across 92 verified rows** (brokerage excluded, because it is not
->   derivable from the file). Traders reconcile against Zerodha's numbers; the integration
+>   from configurable rate tables rather than copying them. On a real 92-row Dhan report its
+>   **exchange and SEBI charges land within ₹0.02 of the broker's**; STT and stamp duty still
+>   read higher, and we state that rather than hide it. Traders reconcile against Zerodha's numbers; the integration
 >   removes the copy-paste that makes them distrust both sides.
 > - The core journal is free forever and never metered — no trade caps, no account caps.
 >   Analytics are the paid part (₹9,999/yr or ₹29,999 once at launch pricing). Nothing in the
@@ -108,7 +108,7 @@ full contact map.
 >
 > I would welcome twenty minutes with whoever owns Kite Connect partnerships or the Console
 > data roadmap. Happy to demo on a call and to share the redacted reconciliation workbook
-> behind the 0.69% figure.
+> behind those figures.
 >
 > With regards,
 > [[YOUR NAME]]
@@ -129,7 +129,7 @@ image: `docs/screenshots/trades.png` or `dashboard.png` (synthetic data — neve
 
 **Tweet 2 (thread reply):**
 > Why it fits Zerodha's philosophy: statutory charges are computed from rate tables, not
-> copied — within 0.69% of a real broker report across 92 rows. Core journal free forever,
+> copied — exchange and SEBI charges within ₹0.02 of a real 92-row Dhan report. Core journal free forever,
 > no caps. Data moves Zerodha → trader's machine and nowhere else. We don't want a copy.
 
 **Tweet 3 (thread reply):**

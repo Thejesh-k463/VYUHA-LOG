@@ -7,11 +7,15 @@ import { computeCharges } from "@/lib/engine/charges";
 import { pricingDate, ratesForTrade, seedRatesMap } from "@/lib/engine/rates";
 
 /**
- * v4.9.0 W0 LB-14 (owner A7) — THE claim test for the public "within 0.69 % of a
- * real broker report across 92 verified rows" line (README.md:789,797,
- * lib/domain/pricing-comparison.ts:166, docs/sales/landing-page.html:299,506,
- * STATE §0:75). ONE claim, measured end to end on a NAMED file — never on engine
- * internals, so an engine change that moves the figure fails here and nowhere else.
+ * v4.9.0 W0 LB-14 (owner A7) — THE claim test for the public charges-accuracy
+ * line. Since W0 the claim is the one this file proves: exchange + SEBI within
+ * ₹0.02 of a real 92-row Dhan report, STT and stamp duty reading HIGHER (stated,
+ * never flattering). Copy sites: README.md (the "₹0.02" figure and its note),
+ * lib/domain/pricing-comparison.ts (the competitor table), lib/domain/pricing.ts
+ * (the annual plan's bullet). docs/sales/landing-page.html carries it on the
+ * v490-web branch and is NOT scanned here until that merges. ONE claim, measured
+ * end to end on a NAMED file — never on engine internals, so an engine change
+ * that moves the figure fails here and nowhere else.
  *
  * File: tests/fixtures/dhan-gtr-real.csv — Dhan's Global Transaction Report,
  * 01–29 Jul 2026, 92 bill rows, footer Total Charges ₹32,310.16 incl. Brokerage
@@ -29,11 +33,14 @@ import { pricingDate, ratesForTrade, seedRatesMap } from "@/lib/engine/rates";
  *   bills that mix intraday and delivery quantity as delivery (e.g. AVANTIFEED
  *   15 Jul: engine ₹1,083 STT, broker ₹297.86; PINELABS 28 Jul: ₹1,548 vs ₹464.93).
  *
- * So the published 0.69 % is NOT reproduced on this file. It is a v2.89-era
- * figure ("₹291 on ₹42,006", CHANGELOG) whose file is not named anywhere. The
- * case below is a RECORDED defect (`it.fails`): when the engine (or the claim)
- * is put right, it turns green — flip it to `it` and update the copy at the five
- * sites above IN THE SAME CHANGE, with the figure this test then prints.
+ * So the old "within 0.69 %" line (a v2.89-era figure, "₹291 on ₹42,006" in
+ * CHANGELOG, whose file is named nowhere) is NOT reproduced on this file, and
+ * the copy was restated (owner A7) to what IS: the third case below. The STT +
+ * stamp over-statement is the OPEN engine defect, pinned by the second case
+ * (+18.9 %); when the engine is put right that pin moves, and the copy at the
+ * sites above is re-stated IN THE SAME CHANGE with the figure this test prints.
+ * The last case fails on any copy site that still says "0.69" (v4.9.0 FX-COPY,
+ * X-069: the annual plan's bullet in pricing.ts outlived the W0 restatement).
  */
 
 const FILE = "dhan-gtr-real.csv";
@@ -88,5 +95,15 @@ describe("LB-14 — the published charges-accuracy claim, on dhan-gtr-real.csv",
   it(`the published claim: exchange + SEBI within ₹${CLAIM_EXCH_SEBI_RUPEES} of the broker's, and STT + stamp read HIGHER (never flattering)`, () => {
     expect(Math.abs(m.engineExchSebi - m.brokerExchSebi)).toBeLessThanOrEqual(CLAIM_EXCH_SEBI_RUPEES + 1e-9);
     expect(m.engineSttStamp).toBeGreaterThan(m.brokerSttStamp);
+  });
+
+  // X-069 (v4.9.0 FX-COPY): every in-repo copy site states the restated claim, none the unreproduced 0.69 %.
+  // docs/sales/landing-page.html is restated on v490-web and joins this list when that branch merges.
+  const COPY_SITES = ["lib/domain/pricing.ts", "lib/domain/pricing-comparison.ts", "README.md"] as const;
+  it.each(COPY_SITES)("%s never states the unreproduced 0.69 % figure, and states the ₹0.02 one", (rel) => {
+    const src = fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+    const stale = src.split(/\r?\n/).map((l, i) => `${rel}:${i + 1}: ${l.trim()}`).filter((l) => /0\.69\s*%/.test(l));
+    expect(stale).toEqual([]);
+    expect(src).toMatch(/₹\s?0\.02/);
   });
 });
