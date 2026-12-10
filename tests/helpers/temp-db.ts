@@ -50,6 +50,12 @@ export interface TempDb {
  *   anything that reads settings (account selection) or prices a trade.
  */
 export async function openTempDb(label: string, opts: { seed?: boolean } = {}): Promise<TempDb> {
+  // v5.0: a temp database is the DESKTOP edition's one book (lib/platform/storage/file-sqlite.ts,
+  // SingleFileStorage — the connection still lives on globalThis.__vyuhaSqlite). A web-edition
+  // test uses tests/helpers/two-tenants.ts instead; refuse rather than silently get proxies.
+  if (process.env.VYUHA_EDITION && process.env.VYUHA_EDITION !== "desktop") {
+    throw new Error(`temp-db: VYUHA_EDITION=${process.env.VYUHA_EDITION} leaked into a desktop test — restore the env in afterAll.`);
+  }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `vyuha-${label}-`));
   const dbPath = path.join(dir, "vyuha-test.sqlite");
   process.env.VYUHA_DB_PATH = dbPath;

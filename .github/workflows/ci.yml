@@ -1,9 +1,24 @@
 name: CI
 
+# A push that changes ONLY the records files below starts no run (owner, 2026-12-10: "Yes, docs-only pushes
+# skip CI (Recommended)"): with cancel-in-progress, each records push used to cancel the code run before it.
+# What reads these four files: scripts/state-drift-check.mjs, tests/state-drift.test.ts (copies STATE) and
+# tests/privacy-feed-disclosure.test.ts (reads a STATE section). `npm run drift:close-out` runs all three, and every
+# records commit runs it locally first (AGENTS.md). README and the other docs still trigger CI: copy tests read them.
 on:
   pull_request:
+    paths-ignore:
+      - VYUHA-STATE.md
+      - VYUHA-STATE-ARCHIVE.md
+      - docs/DECISIONS.md
+      - docs/LEDGER.md
   push:
     branches: [main]
+    paths-ignore:
+      - VYUHA-STATE.md
+      - VYUHA-STATE-ARCHIVE.md
+      - docs/DECISIONS.md
+      - docs/LEDGER.md
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}

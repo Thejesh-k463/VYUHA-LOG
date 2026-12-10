@@ -16,7 +16,8 @@ this is about catching it before the push, not instead of CI.
 # End-of-session drift check
 
 `npm run drift:close-out` (structural half: `npm run drift`, also run by `tests/state-drift.test.ts`
-in CI) re-derives from the tree what the hand-off docs CLAIM: the four version strings, the newest
+in CI — on code pushes only: since 2026-12-11 a push touching only STATE / its archive / DECISIONS / LEDGER starts no
+CI run, so close-out itself also runs `tests/state-drift.test.ts` and `tests/privacy-feed-disclosure.test.ts`) re-derives from the tree what the hand-off docs CLAIM: the four version strings, the newest
 migration vs `drizzle/meta/_journal.json` vs STATE §0, every backticked path and `npm run <name>`
 cited in AGENTS.md / README.md / STATE §0, the test-file / spec / flow counts on disk, README's test
 count against STATE §0's raw gate line, every cited sha, the archive's append-only-ness and

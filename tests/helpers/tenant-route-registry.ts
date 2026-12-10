@@ -143,6 +143,11 @@ const TENANT: string[] = [
   "app/data-quality/actions.ts",
   "app/equity/actions.ts",
   "app/trades/actions.ts",
+  // v5.0 W1 tenancy spike (R1 §3.4c): probes that 404 unless VYUHA_TENANT_PROBE=1; each reads the bound tenant's book.
+  "app/api/tenant-probe/route.ts",
+  "app/tenant-probe/page.tsx",
+  "app/tenant-probe/control/page.tsx",
+  "app/tenant-probe/actions.ts",
 ];
 
 /** No user data, with the reason. */
@@ -172,5 +177,5 @@ export const TENANT_ROUTE_REGISTRY: Record<string, RouteClass> = {
 /** Raw lists, so the test can prove no path sits in two classes (a spread would hide it). */
 export const ROUTE_CLASS_LISTS = { tenant: TENANT, public: Object.keys(PUBLIC), "desktop-only": Object.keys(DESKTOP_ONLY) };
 
-/** The counts at HEAD 459e3d9 (plan §2 + §7 MISSING 5). */
-export const EXPECTED_COUNTS = { routes: 76, pages: 52, actions: 3 } as const;
+/** The counts at HEAD 459e3d9 (plan §2 + §7 MISSING 5) = 76 / 52 / 3, plus the W1 spike's 1 route, 2 pages, 1 action file. */
+export const EXPECTED_COUNTS = { routes: 77, pages: 54, actions: 4 } as const;

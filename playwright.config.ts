@@ -5,6 +5,8 @@ import { E2E_DB_PATH as E2E_DB } from "./e2e/helpers";
 
 export default defineConfig({
   testDir: "./e2e",
+  // v5.0 W1: the tenancy spike runs only under playwright.tenant.config.ts (two standalone servers, web + desktop).
+  testIgnore: /z-tenant-context\.spec\.ts$/,
   // Dev-mode Next compiles routes on first hit, and these specs walk a book of
   // several hundred trades across a dozen pages. 60s was tight enough that a
   // cold route compile alone could fail a passing test.

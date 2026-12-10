@@ -63,9 +63,8 @@ export const TENANT_STATE_REGISTRY: TenantStateEntry[] = [
   // §2 row 3 / 3b — one DEK per process; the vault sweep runs once per process.
   W2("lib/vault.ts", "globalThis", "globalForVault", 3, "C-SECRETS", "KEK port, DEK per tenant"),
   W2("lib/vault.ts", "let", "sweptThisProcess", 3, "C-SECRETS", "3b: sweep once per tenant, not per process"),
-  // §2 row 5 — the module connection (dev globalThis slot + the connection opened at load).
-  W2("lib/db/index.ts", "globalThis", "globalForDb", 5, "B-PORT", "storage port + LRU of connections"),
-  W2("lib/db/index.ts", "connection", "sqlite", 5, "B-PORT", "storage port + LRU of connections"),
+  // §2 row 5 (lib/db/index.ts globalForDb + the load-time connection) — FIXED in W1 B-PORT (2026-12-11):
+  // lib/db now resolves through lib/platform/storage; its new slots are registered BENIGN below.
   // §2 row 6 — the cached live-feed provider's key lacks the tenant.
   W2("lib/quotes/registry.ts", "let", "cachedLiveFeedProvider", 6, "C-STATE", "add tenant to the key"),
   // §2 row 7 — process singletons (snapshots → C-DATA, the rest → C-STATE; §7 MISSING 8).
@@ -98,6 +97,15 @@ export const TENANT_STATE_REGISTRY: TenantStateEntry[] = [
   // §7 MISSING 7 — read 2026-12-10.
   OK("lib/intelligence/rules/cockpit.ts", "let", "fixtureId", "id counter for the rule's synthetic contract fixtures (fixTrade); never touches a user's trade"),
   OK("lib/intelligence/rules/group.ts", "let", "seq", "id counter for the rule's synthetic contract fixtures (fx); never touches a user's trade"),
+  // W1 B-PORT (2026-12-11) — the storage port's own process slots, each read by this session.
+  OK("lib/platform/edition.ts", "let", "memo", "the process's edition, read once from VYUHA_EDITION; the same for every user"),
+  OK("lib/platform/storage/file-sqlite.ts", "globalThis", "rcg", "Set of TenantIds whose rate cards were refreshed this process; holds ids only, no book data (review revision 4)"),
+  OK("lib/platform/storage/file-sqlite.ts", "globalThis", "desktopSlot", "the desktop connection's one slot (__vyuhaSqlite); desktop-only, one user"),
+  OK("lib/platform/storage/file-sqlite.ts", "let", "desktopPort", "the desktop SingleFileStorage; desktop-only, one user"),
+  OK("lib/platform/storage/file-sqlite.ts", "globalThis", "pg", "the web port; its handle cache is keyed by TenantId and every read resolves the current tenant"),
+  OK("lib/platform/storage/tenant-context.ts", "globalThis", "g", "the ONE AsyncLocalStorage instance; each scope carries its own tenant"),
+  OK("lib/platform/storage/tenant-context.ts", "let", "cellReader", "test-only injection point (__setCellReaderForTests); no product importer (grep 2026-12-11), production keeps the React cache() cell"),
+  OK("app/tenant-probe/probe-data.ts", "globalThis", "g@rawAlsTenant", "W1 spike probe: READS the one AsyncLocalStorage's current store (never writes); 404 unless VYUHA_TENANT_PROBE=1"),
   // Exported constant tables: seeded from literals, typed ReadonlySet, never mutated anywhere.
   OK("lib/analytics/audit-diff.ts", "set", "BOOK_WIDE_AUDIT_ENTITIES", "exported ReadonlySet of table names, seeded from a literal"),
   OK("lib/analytics/turnover.ts", "set", "FNO_SEGMENTS", "exported ReadonlySet of segment names, seeded from a literal"),

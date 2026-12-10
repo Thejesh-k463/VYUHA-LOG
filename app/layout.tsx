@@ -17,6 +17,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { getSettings } from "@/lib/queries/settings";
 import { cn } from "@/lib/utils";
 import { getAccounts, getSelectedAccountId } from "@/lib/queries/accounts";
+import { bindRequestTenant } from "@/lib/platform/storage/tenant-context";
 import { asWorkspace, type Workspace } from "@/lib/domain/workspace";
 import { asSkin, skinClass, type Skin } from "@/lib/domain/skin";
 import {
@@ -48,9 +49,13 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  // v5.0 W1 (R1-REVIEW revision 10): bind the request's tenant before any book read. A no-op on the desktop
+  // edition; on web it throws TENANT_MISSING without a valid tenant header (B-ENTRY moves pre-auth pages to
+  // their own root layout so they render without a book).
+  await bindRequestTenant();
   let colorblind = false;
   let theme = "dark";
   let density = "compact";

@@ -3,6 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { db, sqlite } from "./index";
 import { runDataFixes } from "./data-fixes";
+import { edition } from "@/lib/platform/edition";
+
+// v5.0: this is the desktop / dev migrate. The web edition migrates every tenant with
+// scripts/web-migrate-all.mjs before the service starts (and the storage port's open hook).
+if (edition() !== "desktop") {
+  throw new Error("lib/db/migrate.ts migrates the desktop book only — on web run scripts/web-migrate-all.mjs.");
+}
 
 // P0.4 — auto-backup the database before applying any migration.
 try {
@@ -13,6 +20,9 @@ try {
     } catch {
       /* ignore */
     }
+    // Under <cwd>/data/backups, NEVER beside the database: scripts/build-desktop.mjs migrates the
+    // seed inside desktop-dist and refuses a bundle with any extra entry (pinned by
+    // tests/storage-port.test.ts). Pre-existing join, unchanged since v4.x.
     const dir = path.join(process.cwd(), "data", "backups");
     fs.mkdirSync(dir, { recursive: true });
     const ts = new Date().toISOString().replace(/[:.]/g, "-");

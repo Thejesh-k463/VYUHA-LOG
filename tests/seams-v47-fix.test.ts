@@ -1040,7 +1040,8 @@ describe("S4 — a stored USDINR future beside RELIANCE: the real job asks the f
     Layout = (await import("@/app/layout")).default as typeof Layout;
   }, 30_000);
   async function runnerKey(): Promise<string | null> {
-    const el = findEl(Layout({ children: null }), (e) => e.type === runner.TelegramAlertRunner) as (El & { key?: string | null }) | undefined;
+    // v5.0 W1: the root layout is async (it awaits bindRequestTenant() first, R1-REVIEW revision 10).
+    const el = findEl(await Layout({ children: null }), (e) => e.type === runner.TelegramAlertRunner) as (El & { key?: string | null }) | undefined;
     return el ? (el.key ?? null) : null;
   }
 

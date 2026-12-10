@@ -45,7 +45,7 @@ describe("A-SCAN — tenant route registry", () => {
 
   it("finds the expected number of each entry point", () => {
     expect({ routes: routes.length, pages: pages.length, actions: actions.length }).toEqual(EXPECTED_COUNTS);
-    expect(actions).toEqual(["app/data-quality/actions.ts", "app/equity/actions.ts", "app/trades/actions.ts"]);
+    expect(actions).toEqual(["app/data-quality/actions.ts", "app/equity/actions.ts", "app/tenant-probe/actions.ts", "app/trades/actions.ts"]);
   });
 
   it("the USE_SERVER directive check sees the directive and only the directive", () => {

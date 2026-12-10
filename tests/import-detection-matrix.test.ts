@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { rankParsers, buildContext } from "@/lib/import/detect";
 import { detectZerodha } from "@/lib/import/parsers/zerodha";
@@ -134,6 +135,14 @@ const PRIVATE: { file: string; expect: string }[] = [
   { file: "Zerodha Console PnL Ravi (real).xlsx", expect: "zerodha" },
 ];
 const havePrivate = PRIVATE.every((p) => fs.existsSync(path.join(PRIVATE_DIR, p.file)));
+const sha256Of = (file: string): string => createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+// The schema-only private fixtures' digests (headers, zero data rows); empty when the private folder is absent.
+const SCHEMA_ONLY_SHA = new Set(
+  PRIVATE.filter((p) => p.expect === "generic-or-none")
+    .map((p) => path.join(PRIVATE_DIR, p.file))
+    .filter((f) => fs.existsSync(f))
+    .map(sha256Of),
+);
 
 // The 2026-08-20 batch is loaded under a NEUTRAL filename so that a claim can
 // only come from the file's content — the real exports name no broker.
@@ -529,6 +538,18 @@ describe("the owner's real Dhan and Angel One exports route to their own source"
       continue;
     }
     for (const file of found) {
+      // A byte-for-byte copy of a SCHEMA-ONLY private fixture (headers, zero data rows) is not a real export,
+      // whatever its filename: it gets that fixture's honest check (no broker parser claims it). Measured
+      // 2026-12-11: `ledger_20250719_To_20260820_…xlsx` was copied into the owner folder on 2026-12-10 23:17 and
+      // is identical (sha256 b0771c62…) to `Upstox ledger (schema-only).xlsx`; every detector scores it 0.
+      if (SCHEMA_ONLY_SHA.has(sha256Of(file))) {
+        it(`${path.basename(file).slice(0, 22)}… is a schema-only copy: no broker parser claims it`, () => {
+          const { filename, bytes } = ownerContext(file);
+          const top = rankParsers(buildContext(filename, bytes)).filter((r) => r.confidence > 0)[0];
+          if (top) expect(top.sourceId).toBe("generic-table");
+        });
+        continue;
+      }
       it(`${path.basename(file).slice(0, 22)}… → ${p.expect}`, () => {
         const { filename, bytes } = ownerContext(file);
         const ranked = rankParsers(buildContext(filename, bytes));
