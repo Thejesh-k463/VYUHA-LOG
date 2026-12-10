@@ -75,7 +75,9 @@ The release that follows SEBI's new closing-auction hours, corrects several tax 
 **Windows and macOS, one licence.** Vyuha Desktop is sold for **Windows 10/11 (64-bit)** and for **macOS 11 (Big Sur) or later**,
 under the same licence at the same price.
 
-**Not in this release, said plainly.** The Windows installer is still **not code-signed**, and the Mac app is still **not signed
+**Not in this release, said plainly.** **There is no build for Macs with an Intel processor in v4.9.0**: an Intel Mac keeps
+v4.8.0, which keeps working with your journal and licence, and is not offered this update; an Intel build follows in a
+later release. Windows and Apple-silicon Macs get v4.9.0. The Windows installer is still **not code-signed**, and the Mac app is still **not signed
 or notarised by Apple**; the first-launch steps in the v4.8.0 notes below still apply. The market calendar still ends on
 **31 December 2026**: NSE has not published the 2027 holiday list, so Telegram alerts still stop after that date until it is bundled. A broker file whose sale
 closes lots bought on both sides of the 12-month line still records one tax head for that sale, dated from its oldest

@@ -111,7 +111,8 @@
   full copy of the database is written first; no money figure already stored on a trade moves. If you use the
   OpenAlgo connection, its disclosure is shown once more after the update (it now states the new closing
   hours); read it and agree again to keep the connection on.
-- **Not in this release, said plainly:** a pair-legs sale that straddles the 12-month line still takes one tax
+- **Not in this release, said plainly:** no build for Macs with an Intel processor (an Intel Mac stays on v4.8.0,
+  which keeps working and is not offered this update; an Intel build follows in a later release); a pair-legs sale that straddles the 12-month line still takes one tax
   head dated from its oldest lot (a re-import would double-count; deferred); Muhurat 2026's hours are stated,
   not modelled as a session; per-expiry lot sizes are not read; the 2027 NSE holiday list is not issued yet, so
   the calendar and alerts stop after 31 December 2026.

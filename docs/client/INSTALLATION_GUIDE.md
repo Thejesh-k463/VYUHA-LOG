@@ -185,7 +185,8 @@ over your existing install; on a Mac, open the new DMG and drag Vyuha into Appli
 old copy. Your local data is preserved (and a backup is taken automatically before any
 database migration).
 
-**Upgrading from v4.8.x to v4.9.0.** On Windows the installer runs the v4.8.0 uninstaller once, as
+**Upgrading from v4.8.x to v4.9.0.** v4.9.0 is built for Windows and for Macs with Apple silicon only: a Mac with
+an Intel processor stays on v4.8.0, which keeps working and is not offered this update. On Windows the installer runs the v4.8.0 uninstaller once, as
 before: if its "Delete the application data" checkbox appears, ticking it still erases the whole data
 folder, but only after your journal database and licence key are copied to
 `Documents\Vyuha-backup-<date>`, and Cancel leaves everything as it is. On a Mac, drag the new copy into Applications. **Seven database upgrades (0082–0088)** are
