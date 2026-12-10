@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { unJoinStaleClose, type UnJoinCode } from "@/lib/import/commit";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -30,7 +31,7 @@ const STATUS: Record<UnJoinCode, number> = {
   FAILED: 409,
 };
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as { lotId?: unknown } | null;
   const lotId = Number(body?.lotId);
   if (!Number.isInteger(lotId) || lotId <= 0) {
@@ -53,4 +54,4 @@ export async function POST(req: Request) {
     for (const p of ["/trades", "/data-quality", "/equity", "/risk", "/active", "/backup", "/"]) revalidatePath(p);
   }
   return NextResponse.json(res, { status: res.ok ? 200 : STATUS[res.code ?? "SHAPE"] });
-}
+});

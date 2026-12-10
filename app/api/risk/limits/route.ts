@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { evaluateLimits, type ProspectiveOrder } from "@/lib/risk/limits";
 import { resolveRules, getPortfolioState, bucketForSegment } from "@/lib/queries/limits";
 import { parseFormNumber } from "@/lib/domain/signal";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -9,7 +10,7 @@ export const runtime = "nodejs";
  * Pre-trade limits check. POST a prospective order; returns pass/warn/block with
  * each rule's verdict. Shared by the Add-open-trade form and the /risk what-if panel.
  */
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body !== "object") {
     return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
@@ -51,4 +52,4 @@ export async function POST(req: Request) {
   const result = evaluateLimits(order, rules, state);
 
   return NextResponse.json({ ok: true, result, rules, state, bucket });
-}
+});

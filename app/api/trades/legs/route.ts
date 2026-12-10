@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getStagedView } from "@/lib/queries/staged";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -10,7 +11,7 @@ export const runtime = "nodejs";
  * legs yet, so the client can render the "turn on staged mode" empty state
  * without treating a normal trade as an error.
  */
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   const url = new URL(req.url);
   const tradeId = Number(url.searchParams.get("tradeId"));
   if (!Number.isFinite(tradeId)) {
@@ -18,4 +19,4 @@ export async function GET(req: Request) {
   }
   const view = getStagedView(tradeId);
   return NextResponse.json({ ok: true, view });
-}
+});

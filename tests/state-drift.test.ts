@@ -121,6 +121,20 @@ describe("the new drift checks are falsifiable (B7)", () => {
     }
   });
 
+  it("state-published-agrees: PASS on the tree as it stands, FAIL when the re-derive step names another Latest", () => {
+    const dir = plantTree();
+    try {
+      expect(lineFor(dir, "state-published-agrees"), "the copy itself is clean").toMatch(/^PASS /);
+      // The exact drift of 2026-12-10: §0 said published = v4.9.0 while the re-derive step said v4.8.0 Latest.
+      editOnce(path.join(dir, "VYUHA-STATE.md"), "(**v4.9.0 Latest**, published 2026-12-10)", "(**v4.8.0 Latest**, published 2026-11-20)");
+      const failed = lineFor(dir, "state-published-agrees");
+      expect(failed, "a second Latest version is not caught").toMatch(/^FAIL /);
+      expect(failed, "and the failure names both versions").toContain("v4.8.0");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("autoclose-comment-vs-callers: PASS on the tree as it stands, FAIL when the comment claims the W2a default again", () => {
     const dir = plantTree();
     try {

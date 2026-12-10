@@ -174,8 +174,8 @@ describe("the ban-day reader: a day with no row is UNKNOWN (/surveillance, /risk
 
   it("/surveillance prints the unknown line for today when no file was read", async () => {
     t.sqlite.prepare("UPDATE settings SET fo_ban_enabled = 1").run();
-    const page = (await import("@/app/surveillance/page")).default as () => unknown;
-    expect(text(page()).join("")).toMatch(/F&O ban list for \d{4}-\d{2}-\d{2}: unknown/);
+    const page = (await import("@/app/(app)/surveillance/page")).default as () => unknown;
+    expect(text((await page())).join("")).toMatch(/F&O ban list for \d{4}-\d{2}-\d{2}: unknown/);
   });
 });
 

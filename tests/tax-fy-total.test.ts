@@ -303,7 +303,7 @@ describe("harvest — no mark, no figure; the starting fork; the IPO rows (D2)",
   });
 
   it("MB-F5: both pages fold in getTaxBase(person).ipoTaxRows through ipoCgTrade, into the one bucketing", () => {
-    for (const f of ["app/reports/harvest/page.tsx", "app/reports/advance-tax/page.tsx"]) {
+    for (const f of ["app/(app)/reports/harvest/page.tsx", "app/(app)/reports/advance-tax/page.tsx"]) {
       const code = readFileSync(f, "utf8").replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, "");
       expect(code, f).toMatch(/const ipoRowsFy = ipoRowsClosedSince\(getTaxBase\(person\)\.ipoTaxRows, fyStart\);/);
       expect(code, f).toMatch(/for \(const r of ipoRowsFy\) cgRows\.push\(ipoCgTrade\(r\)\)/);

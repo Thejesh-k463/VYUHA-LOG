@@ -83,8 +83,8 @@ describe("FX-MKT D7 — the Live Desk loader reads the ladder tranche by tranche
   it("/risk prints the SAME at-stops and if-they-gap pair (MA-F3: the unmarked row is not measured there either)", async () => {
     const { GAP_HEAT_COPY } = await import("@/components/live/desk-copy");
     const { inr } = await import("@/lib/format");
-    const risk = (await import("@/app/risk/page")).default as () => unknown;
-    const text = flat(risk()).join("");
+    const risk = (await import("@/app/(app)/risk/page")).default as () => unknown;
+    const text = flat((await risk())).join("");
     expect(text).toContain(GAP_HEAT_COPY.pair(inr(600), inr(600)));
     expect(text).toContain(GAP_HEAT_COPY.lowerBound(3));
   }, 30_000); // measured ~2 s locally (first render of /risk)

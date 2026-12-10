@@ -15,6 +15,7 @@ import { detectGrowwLedger, parseGrowwLedger } from "@/lib/import/parsers/groww-
 import { persistReference } from "@/lib/import/commit";
 import type { ReferenceRow } from "@/lib/import/types";
 import { getSelectedAccountId, getWriteAccountId } from "@/lib/queries/accounts";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -180,7 +181,7 @@ function estimatedMtfInterest(from: string, to: string): number {
     .reduce((s, t) => s + (t.mtfInterest ?? 0), 0);
 }
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   // Invariant 9 FIRST, before the file is even read. A ledger import writes the
   // WHOLE statement, and `getWriteAccountId()` below had no selection to
   // resolve in the All-accounts view — its fallback is
@@ -356,4 +357,4 @@ export async function POST(req: Request) {
     mtf,
     warnings: parsed.warnings,
   });
-}
+});

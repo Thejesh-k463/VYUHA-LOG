@@ -1037,7 +1037,7 @@ describe("S4 — a stored USDINR future beside RELIANCE: the real job asks the f
   // The root layout's client graph (sidebar, palette, search) — measured ≈ 0.7 s locally on first
   // import, so it is paid here once rather than inside an `it`.
   beforeAll(async () => {
-    Layout = (await import("@/app/layout")).default as typeof Layout;
+    Layout = (await import("@/app/(app)/layout")).default as typeof Layout;
   }, 30_000);
   async function runnerKey(): Promise<string | null> {
     // v5.0 W1: the root layout is async (it awaits bindRequestTenant() first, R1-REVIEW revision 10).

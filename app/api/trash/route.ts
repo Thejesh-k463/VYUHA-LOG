@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { listTrashSnapshots, restoreTrashSnapshot, purgeTrashSnapshot } from "@/lib/trash";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 /**
  * Deleted-trade snapshots — list, restore, purge.
@@ -14,11 +15,11 @@ import { listTrashSnapshots, restoreTrashSnapshot, purgeTrashSnapshot } from "@/
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export const GET = tenantRoute(async function GET() {
   return NextResponse.json({ snapshots: listTrashSnapshots() });
-}
+});
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   let body: { action?: string; id?: string };
   try {
     body = await req.json();
@@ -47,4 +48,4 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ ok: false, message: "Unknown action." }, { status: 400 });
-}
+});

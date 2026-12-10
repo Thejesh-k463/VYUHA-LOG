@@ -8,6 +8,7 @@ import { isIsoDate } from "@/lib/live/results-date";
 import { parseInstrumentList } from "@/lib/analytics/instruments";
 import { parseInstrumentsFile, indexLabelFromFilename } from "@/lib/import/instruments-file";
 import nseIndexMap from "@/lib/data/nse-index-map.json";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -42,7 +43,7 @@ function upsert(symbol: string, f: Fields) {
     .run();
 }
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body !== "object") {
     return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
@@ -254,4 +255,4 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ ok: false, message: "Unknown action" }, { status: 400 });
-}
+});

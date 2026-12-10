@@ -377,13 +377,13 @@ beforeAll(async () => {
   ({ StaleLotFix } = await import("@/components/quality/stale-lot-fix"));
 }, 120_000);
 beforeAll(async () => {
-  strategiesPage = (await import("@/app/strategies/page")).default as () => unknown;
+  strategiesPage = (await import("@/app/(app)/strategies/page")).default as () => unknown;
   ({ StrategiesClient } = await import("@/components/strategies/strategies-client"));
   ({ StrategyCard } = await import("@/components/strategies/strategy-card"));
 }, 120_000);
-beforeAll(() => {
+beforeAll(async () => {
   selectAccount(G_FA);
-  renderToStaticMarkup(strategiesPage() as React.ReactElement);
+  renderToStaticMarkup((await strategiesPage()) as React.ReactElement);
   selectAccount(0);
 }, 120_000);
 
@@ -2057,9 +2057,9 @@ describe("E-g · /strategies on All accounts for the re-check's FA / FB / RA / R
     return findElem(node.props.children, pick);
   }
   /** The groups the page hands the client, and each one's card as StrategyCard renders it. */
-  function cardsOf(accountId: number) {
+  async function cardsOf(accountId: number) {
     selectAccount(accountId);
-    const el = findElem(strategiesPage(), (e) => e.type === StrategiesClient);
+    const el = findElem((await strategiesPage()), (e) => e.type === StrategiesClient);
     if (!el) throw new Error("the strategies page no longer renders <StrategiesClient>");
     const groups = el.props.groups as Group[];
     return groups.map((g) => {
@@ -2069,7 +2069,7 @@ describe("E-g · /strategies on All accounts for the re-check's FA / FB / RA / R
     });
   }
 
-  it("each account alone: FA and RA show no card, FB and RB a naked call, RC a covered call", () => {
+  it("each account alone: FA and RA show no card, FB and RB a naked call, RC a covered call", async () => {
     const isin = bundledIsinBySymbol("IBULHSGFIN");
     expect(isin === bundledIsinBySymbol("SAMMAANCAP")).toBe(true);
     t.db
@@ -2084,14 +2084,16 @@ describe("E-g · /strategies on All accounts for the re-check's FA / FB / RA / R
       ])
       .run();
     freezeAt("2026-09-08T09:30:00.000Z");
-    const alone = G_ACCOUNTS.map((id) => cardsOf(id).map((c) => [c.symbol, c.card.includes("Unlimited")]));
+    const alone: Array<Array<Array<string | boolean>>> = [];
+    for (const id of G_ACCOUNTS) alone.push((await cardsOf(id)).map((c) => [c.symbol, c.card.includes("Unlimited")]));
     expect(alone).toEqual([[], [["SAMMAANCAP", true]], [], [["RELIANCE", true]], [["RELIANCE", false]]]);
   });
 
-  it("All accounts: the cards are exactly the union of the single-account cards, in the engine's order, each with its own key", () => {
+  it("All accounts: the cards are exactly the union of the single-account cards, in the engine's order, each with its own key", async () => {
     freezeAt("2026-09-08T09:30:00.000Z");
-    const union = G_ACCOUNTS.flatMap((id) => cardsOf(id));
-    const all = cardsOf(0);
+    const union: Awaited<ReturnType<typeof cardsOf>> = [];
+    for (const id of G_ACCOUNTS) union.push(...(await cardsOf(id)));
+    const all = (await cardsOf(0));
     // THE assertions (on revert of app/strategies/page.tsx: two cards — one
     // RELIANCE card holding RA's, RB's and RC's legs, and FB's call covered by
     // FA's shares — neither of which any single account shows).

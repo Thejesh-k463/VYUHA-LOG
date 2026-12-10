@@ -218,8 +218,8 @@ beforeAll(async () => {
   t = await openTempDb("seams-v42-fix2", { seed: true });
   ({ computeExposure } = await import("@/lib/analytics/exposure"));
   ({ scanBreaches } = await import("@/lib/jobs/auto-mtm"));
-  riskPage = (await import("@/app/risk/page")).default as () => unknown;
-  perfPage = (await import("@/app/reports/performance/page")).default as () => unknown;
+  riskPage = (await import("@/app/(app)/risk/page")).default as () => unknown;
+  perfPage = (await import("@/app/(app)/reports/performance/page")).default as () => unknown;
   live = await import("@/components/live/load-desk");
   registry = await import("@/lib/quotes/registry");
   route = await import("@/app/api/live/feed/route");
@@ -328,10 +328,10 @@ beforeAll(async () => {
   setFeed("manual", null);
   deskRows = (await live.loadLiveDesk({ pro: true })).rows;
 
-  perfText = flattenText(perfPage()).join("");
+  perfText = flattenText((await perfPage())).join("");
   ({ totalCapital: perfCapital } = (await import("@/lib/queries/capital")).getBucketCapital());
 
-  const tree = riskPage();
+  const tree = (await riskPage());
   riskInputs = collectProps(tree, "inputs")[0] as ExposureInput[];
   settlement = collectProps(tree, "summary").find(
     (s): s is import("@/lib/analytics/settlement").SettlementSummary =>

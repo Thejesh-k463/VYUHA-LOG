@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "exclude": ["node_modules", "desktop-dist", "src-tauri", "tests", "e2e", "scripts", "tools", "**/*.test.ts", "**/*.test.tsx"]
+}

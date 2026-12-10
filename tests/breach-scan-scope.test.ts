@@ -67,8 +67,8 @@ function collectProps(node: unknown, key: string, out: unknown[] = []): unknown[
 }
 
 /** The `breaches` prop the page hands `<BreachBanner>`. */
-function bannerBreaches(page: () => unknown): Array<{ id: number; symbol: string }> {
-  const found = collectProps(page(), "breaches").find((b) => Array.isArray(b));
+async function bannerBreaches(page: () => unknown): Promise<Array<{ id: number; symbol: string }>> {
+  const found = collectProps((await page()), "breaches").find((b) => Array.isArray(b));
   expect(found, "no <BreachBanner breaches={…}> in the rendered element tree").toBeDefined();
   return found as Array<{ id: number; symbol: string }>;
 }
@@ -90,8 +90,8 @@ function findByType(node: unknown, type: unknown): { props: Record<string, unkno
   return el.props ? findByType(el.props.children, type) : undefined;
 }
 
-function bannerElement(page: () => unknown): { props: Record<string, unknown> } {
-  const found = findByType(page(), BreachBanner);
+async function bannerElement(page: () => unknown): Promise<{ props: Record<string, unknown> }> {
+  const found = findByType((await page()), BreachBanner);
   expect(found, "no <BreachBanner> in the rendered element tree").toBeDefined();
   return found!;
 }
@@ -101,8 +101,8 @@ const ids = (rows: Array<{ id: number }>) => rows.map((r) => r.id).sort((a, b) =
 beforeAll(async () => {
   t = await openTempDb("breach-scan-scope", { seed: true });
   job = await import("@/lib/jobs/auto-mtm");
-  riskPage = (await import("@/app/risk/page")).default as () => unknown;
-  dashboardPage = (await import("@/app/page")).default as () => unknown;
+  riskPage = (await import("@/app/(app)/risk/page")).default as () => unknown;
+  dashboardPage = (await import("@/app/(app)/page")).default as () => unknown;
 
   t.db.update(t.schema.settings).set({ equityCapital: 1_000_000, activeCapital: 1_000_000 }).run();
   t.db.insert(t.schema.accounts).values({ id: SWING, name: "Swing", isDefault: false }).run();
@@ -170,19 +170,19 @@ describe("the breach BANNERS are account-scoped (invariant 8)", () => {
 });
 
 describe("both page banners are fed the scoped scan", () => {
-  it("/risk hands <BreachBanner> only the selected account's breaches", () => {
+  it("/risk hands <BreachBanner> only the selected account's breaches", async () => {
     selectAccount(PERSONAL);
-    const rows = bannerBreaches(riskPage);
+    const rows = (await bannerBreaches(riskPage));
     expect(ids(rows)).toEqual([PERSONAL_ID]);
     selectAccount(SWING);
-    expect(ids(bannerBreaches(riskPage))).toEqual([SWING_ID]);
+    expect(ids((await bannerBreaches(riskPage)))).toEqual([SWING_ID]);
   });
 
-  it("the dashboard does the same", () => {
+  it("the dashboard does the same", async () => {
     selectAccount(PERSONAL);
-    expect(ids(bannerBreaches(dashboardPage))).toEqual([PERSONAL_ID]);
+    expect(ids((await bannerBreaches(dashboardPage)))).toEqual([PERSONAL_ID]);
     selectAccount(SWING);
-    expect(ids(bannerBreaches(dashboardPage))).toEqual([SWING_ID]);
+    expect(ids((await bannerBreaches(dashboardPage)))).toEqual([SWING_ID]);
   });
 });
 
@@ -233,36 +233,36 @@ describe("the EOD auto-MTM job still reports every account it marked", () => {
  * `localStorage`, and the component itself cannot be rendered.
  */
 describe("both banners are told WHICH account the breaches belong to (U-2)", () => {
-  it("/risk hands <BreachBanner> the selected account id, and 0 for the All view", () => {
+  it("/risk hands <BreachBanner> the selected account id, and 0 for the All view", async () => {
     selectAccount(PERSONAL);
     expect(
-      bannerElement(riskPage).props.accountId,
+      (await bannerElement(riskPage)).props.accountId,
       "/risk gives the banner breaches but never says whose they are (U-2)",
     ).toBe(PERSONAL);
     selectAccount(ALL);
     expect(
-      bannerElement(riskPage).props.accountId,
+      (await bannerElement(riskPage)).props.accountId,
       "the All-accounts VIEW is 0 — a view is an account id like any other here (invariant 9)",
     ).toBe(ALL);
   });
 
-  it("the dashboard does the same, with the same call", () => {
+  it("the dashboard does the same, with the same call", async () => {
     selectAccount(PERSONAL);
     expect(
-      bannerElement(dashboardPage).props.accountId,
+      (await bannerElement(dashboardPage)).props.accountId,
       "the dashboard gives the banner breaches but never says whose they are (U-2)",
     ).toBe(PERSONAL);
     selectAccount(SWING);
-    expect(bannerElement(dashboardPage).props.accountId).toBe(SWING);
+    expect((await bannerElement(dashboardPage)).props.accountId).toBe(SWING);
     selectAccount(ALL);
-    expect(bannerElement(dashboardPage).props.accountId).toBe(ALL);
+    expect((await bannerElement(dashboardPage)).props.accountId).toBe(ALL);
   });
 
-  it("the id the banner is given is the id the scan was scoped by — one selection, not two reads that can disagree", () => {
+  it("the id the banner is given is the id the scan was scoped by — one selection, not two reads that can disagree", async () => {
     for (const id of [PERSONAL, SWING] as const) {
       selectAccount(id);
       for (const page of [riskPage, dashboardPage]) {
-        const props = bannerElement(page).props;
+        const props = (await bannerElement(page)).props;
         expect(props.accountId, "the banner is scoped to an account the scan was not").toBe(id);
         expect(ids(props.breaches as Array<{ id: number }>)).toEqual([id === PERSONAL ? PERSONAL_ID : SWING_ID]);
       }

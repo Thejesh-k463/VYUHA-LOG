@@ -24,9 +24,16 @@ const ROOT = path.resolve(__dirname, "..");
  * keyed by a hub TAB URL is a real Pro page, and returning null for it would
  * mean seven Pro screens were never checked for a <ProGate> at all.
  */
+/** v5.0 W1: pages sit under a route group ((app) / (public)); the URL drops the group. */
+function routeDir(pathname: string): string {
+  const rel = pathname === "/" ? "" : pathname;
+  const dirs = ["(app)", "(public)"].map((g) => path.join(ROOT, "app", g, rel));
+  return dirs.find((d) => fs.existsSync(path.join(d, "page.tsx"))) ?? dirs[0];
+}
+
 function pageFileFor(href: string): string | null {
   const pathname = href.split("?")[0].split("#")[0];
-  const p = path.join(ROOT, "app", pathname === "/" ? "" : pathname, "page.tsx");
+  const p = path.join(routeDir(pathname), "page.tsx");
   return fs.existsSync(p) ? p : null;
 }
 
@@ -70,11 +77,12 @@ function allTabFiles(): [string, string][] {
   });
 }
 
-/** app/reports/edge/page.tsx → /reports/edge (no route groups exist under app/). */
+/** app/(app)/reports/edge/page.tsx → /reports/edge (v5.0 W1: the route group segment is not part of the URL). */
 function hrefForPageFile(file: string): string {
   return file
     .slice(path.join(ROOT, "app").length)
     .replace(/\\/g, "/")
+    .replace(/\/\([^/)]+\)/g, "")
     .replace(/\/page\.tsx$/, "") || "/";
 }
 
@@ -144,7 +152,7 @@ describe("Pro gating — the registry and the real gates agree", () => {
   it("a partially-gated screen really checks entitlement, and is not page-gated", () => {
     for (const f of PRO_FEATURES.filter((x) => x.partial)) {
       const pathname = f.href.split("?")[0];
-      const page = path.join(ROOT, "app", pathname === "/" ? "" : pathname, "page.tsx");
+      const page = path.join(routeDir(pathname), "page.tsx");
       const src = read(page);
       expect(src, `${f.href} must read getEntitlement`).toContain("getEntitlement");
       expect(hasGate(src), `${f.href} is partial — a whole-page <ProGate> would gate the free part`).toBe(false);
@@ -249,20 +257,20 @@ describe("Pro gating — the registry and the real gates agree", () => {
   it("the CORE JOURNAL stays free — recording trades is never held hostage", () => {
     // Invariant 7. These pages must NOT contain a gate.
     const free = [
-      "app/page.tsx", // dashboard
-      "app/trades/page.tsx",
-      "app/import/page.tsx",
-      "app/playbooks/page.tsx",
-      "app/backup/page.tsx",
-      "app/settings/page.tsx", // must stay reachable to enter a licence
-      "app/cash/page.tsx",
-      "app/help/page.tsx",
+      "app/(app)/page.tsx", // dashboard
+      "app/(app)/trades/page.tsx",
+      "app/(app)/import/page.tsx",
+      "app/(app)/playbooks/page.tsx",
+      "app/(app)/backup/page.tsx",
+      "app/(app)/settings/page.tsx", // must stay reachable to enter a licence
+      "app/(app)/cash/page.tsx",
+      "app/(app)/help/page.tsx",
       // Hybrid: the grouping/delete half is journal hygiene and must stay
       // free; only the edge columns are Pro, gated by field omission in the
       // server page — never by a whole-page <ProGate>.
-      "app/lenses/page.tsx",
+      "app/(app)/lenses/page.tsx",
       // The buy surface itself obviously renders unlicensed.
-      "app/pricing/page.tsx",
+      "app/(app)/pricing/page.tsx",
     ];
     const gated = free.filter((rel) => {
       const p = path.join(ROOT, rel);

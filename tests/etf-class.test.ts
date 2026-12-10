@@ -281,7 +281,7 @@ describe("the surfaces that show the ETF snapshot (read as source)", () => {
   const read = (rel: string) => strip(fs.readFileSync(path.resolve(__dirname, "..", rel), "utf8"));
 
   it("/instruments states the list's asOf, its count and its sha256 — all three from lib/engine/etf-class, never as literals", () => {
-    const src = read("app/instruments/page.tsx");
+    const src = read("app/(app)/instruments/page.tsx");
     expect(src).toMatch(/import\s*\{[^}]*ETF_LIST_AS_OF[^}]*\}\s*from\s*"@\/lib\/engine\/etf-class"/);
     for (const name of ["ETF_LIST_AS_OF", "ETF_LIST_COUNT", "ETF_LIST_SHA256"]) {
       expect(src.includes(`{${name}`) || src.includes(`${name} ?`) || src.includes(`${name} ||`), name).toBe(true);

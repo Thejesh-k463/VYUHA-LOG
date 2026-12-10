@@ -156,9 +156,23 @@ export async function requestTenant(): Promise<TenantId> {
   if (edition() === "desktop") return DEFAULT_TENANT;
   // Loaded only on web, so scripts and vitest that import lib/db never load Next's request internals.
   const { headers } = await import("next/headers");
-  const t = verifyTenantHeader((await headers()).get(TENANT_HEADER), process.env.VYUHA_TENANT_HEADER_KEY ?? "");
+  const scoped = als.getStore()?.tenant;
+  let h: Awaited<ReturnType<typeof headers>>;
+  try {
+    h = await headers();
+  } catch (e) {
+    // ONLY "no request at all" (a job, the snapshot worker, a test) — Next 16.2.9's message from
+    // work-unit-async-storage.external.js:75. Every other headers() throw (after(), unstable_cache, dynamic="error",
+    // the static-generation interrupt) is rethrown untouched. An enclosing runWithTenant scope then names the
+    // tenant (v5.0 W1, found when B-ENTRY wrapped the server actions). Neither → fail closed, never a default tenant.
+    if (!/was called outside a request scope/.test(String((e as Error | null)?.message ?? ""))) throw e;
+    if (scoped) return scoped;
+    throw new TenantMissingError("No request and no tenant scope — web never falls back to a default tenant.");
+  }
+  const t = verifyTenantHeader(h.get(TENANT_HEADER), process.env.VYUHA_TENANT_HEADER_KEY ?? "");
   // Never log the header value.
   if (!t) throw new TenantMissingError("No valid tenant header on this request.");
+  if (scoped && scoped !== t) throw new TenantConflictError("The request header and the enclosing tenant scope disagree.");
   return t;
 }
 

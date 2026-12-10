@@ -259,7 +259,7 @@ const plain = (md: string) =>
 
 beforeAll(async () => {
   t = await openTempDb("seams-v42-fix3", { seed: true });
-  riskPage = (await import("@/app/risk/page")).default as () => unknown;
+  riskPage = (await import("@/app/(app)/risk/page")).default as () => unknown;
   angelone = await import("@/lib/quotes/angelone");
   upstox = await import("@/lib/quotes/upstox");
   registry = await import("@/lib/quotes/registry");
@@ -343,7 +343,7 @@ beforeAll(async () => {
   vi.setSystemTime(AT_IST_BOUNDARY);
   try {
     expect(todayIstIso()).toBe(TODAY_IST);
-    settlement = collectProps(riskPage(), "summary").find(
+    settlement = collectProps((await riskPage()), "summary").find(
       (s): s is SettlementSummary => !!s && typeof s === "object" && "obligations" in (s as object),
     )!;
   } finally {

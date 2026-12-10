@@ -147,17 +147,17 @@ beforeAll(async () => {
 }, 120_000);
 beforeAll(async () => {
   ({ ExpiryObligations } = await import("@/components/risk/expiry-obligations"));
-  riskPage = (await import("@/app/risk/page")).default as () => unknown;
+  riskPage = (await import("@/app/(app)/risk/page")).default as () => unknown;
   selectAccount(PENNY);
-  riskPage();
+  (await riskPage());
   selectAccount(0);
 }, 120_000);
 beforeAll(async () => {
-  strategiesPage = (await import("@/app/strategies/page")).default as () => unknown;
+  strategiesPage = (await import("@/app/(app)/strategies/page")).default as () => unknown;
 }, 120_000);
-beforeAll(() => {
+beforeAll(async () => {
   selectAccount(PENNY);
-  renderToStaticMarkup(strategiesPage() as React.ReactElement);
+  renderToStaticMarkup((await strategiesPage()) as React.ReactElement);
   selectAccount(0);
 }, 120_000);
 
@@ -475,15 +475,15 @@ describe("D3 · M2: stacked lots L1 100 + L2 50 and their recorded sales S1 100 
 describe("D4 · L8: a stored mark ₹1.005 and later official closes, through /risk and 'Keep my mark' (G6 spot-ref ↔ risk page, ExpiryObligations, dismiss route)", () => {
   const SYM = "PENNYX";
   const dayOffset = (n: number) => new Date(Date.parse(`${todayIstIso()}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-  const panel = () => {
+  const panel = async () => {
     selectAccount(PENNY);
-    const el = findElem(riskPage(), (e) => e.type === ExpiryObligations);
+    const el = findElem((await riskPage()), (e) => e.type === ExpiryObligations);
     if (!el) throw new Error("the risk page no longer renders <ExpiryObligations>");
     const props = el.props as unknown as React.ComponentProps<typeof ExpiryObligations>;
     return { props, spot: props.spotRefs?.[SYM], html: renderToStaticMarkup(React.createElement(ExpiryObligations, props)) };
   };
 
-  it("mark 1.005 (reads ₹1.01) against a newer close 1.01 (reads ₹1.01): the row prints no notice", () => {
+  it("mark 1.005 (reads ₹1.01) against a newer close 1.01 (reads ₹1.01): the row prints no notice", async () => {
     t.db
       .insert(t.schema.trades)
       .values(
@@ -506,7 +506,7 @@ describe("D4 · L8: a stored mark ₹1.005 and later official closes, through /r
       .run();
     t.db.insert(t.schema.mtmPrices).values({ symbol: SYM, tradingsymbol: SYM, price: 1.005, asOfDate: dayOffset(-3) }).run();
     t.db.insert(t.schema.priceHistory).values({ symbol: SYM, date: dayOffset(-1), close: 1.01, source: "bhavcopy" }).run();
-    const p = panel();
+    const p = (await panel());
     expect(p.spot).toEqual({ value: 1.005, source: "mark", asOf: dayOffset(-3), close: { price: 1.01, asOf: dayOffset(-1) } });
     // THE assertion (on revert of spot-ref.ts: "Official close …: ₹1.01 — differs from your mark ₹1.01").
     expect(textOf(p.html)).not.toContain("Official close");
@@ -514,7 +514,7 @@ describe("D4 · L8: a stored mark ₹1.005 and later official closes, through /r
 
   it("a close of 1.015 (reads ₹1.02) raises it; 'Keep my mark' through the real route hides it, and a same-day correction to 1.02 (also ₹1.02) stays hidden", async () => {
     t.db.insert(t.schema.priceHistory).values({ symbol: SYM, date: dayOffset(0), close: 1.015, source: "bhavcopy" }).run();
-    const raised = panel();
+    const raised = (await panel());
     expect(textOf(raised.html)).toContain(`Official close ${dayOffset(0)}: ₹1.02 — differs from your mark ₹1.01`);
 
     // The component's own call, then the editor's own POST, answered by the real route.
@@ -524,10 +524,10 @@ describe("D4 · L8: a stored mark ₹1.005 and later official closes, through /r
     let refreshed = 0;
     const kept = await editor.submitKeepMark(SYM, notice!.close, () => refreshed++);
     expect([kept.ok, refreshed], kept.message).toEqual([true, 1]);
-    expect(textOf(panel().html), "the kept mark hides the notice").not.toContain("Official close");
+    expect(textOf((await panel()).html), "the kept mark hides the notice").not.toContain("Official close");
 
     t.sqlite.prepare("UPDATE price_history SET close = 1.02 WHERE symbol = ? AND date = ?").run(SYM, dayOffset(0));
-    const corrected = panel();
+    const corrected = (await panel());
     expect(corrected.spot?.close).toEqual({ price: 1.02, asOf: dayOffset(0) });
     // THE assertion (on revert of spot-ref.ts the kept fingerprint was 101 paise
     // and the corrected close's is 102: "Official close …: ₹1.02 — differs from
@@ -696,15 +696,15 @@ describe("D6 · L5: two tickers of one ISIN in two accounts, a company-name hold
       sellQty: 100,
       avgSellPrice: premium,
     });
-  const cardsOf = (accountId: number, symbol: string) => {
+  const cardsOf = async (accountId: number, symbol: string) => {
     selectAccount(accountId);
-    const text = textOf(renderToStaticMarkup(strategiesPage() as React.ReactElement));
+    const text = textOf(renderToStaticMarkup((await strategiesPage()) as React.ReactElement));
     return text.split(STRATEGY_COPY.footer).filter((ch) => ch.includes(`|${symbol}|`));
   };
   /** Bounded (a covered call) or not (a naked short call), per card — license-independent. */
-  const bounded = (accountId: number, symbol: string) => cardsOf(accountId, symbol).map((c) => !c.includes("Unlimited"));
+  const bounded = async (accountId: number, symbol: string) => (await cardsOf(accountId, symbol)).map((c) => !c.includes("Unlimited"));
 
-  it("each account alone: A's IBULHSGFIN call is covered by A's holding, B's SAMMAANCAP call is naked", () => {
+  it("each account alone: A's IBULHSGFIN call is covered by A's holding, B's SAMMAANCAP call is naked", async () => {
     const isin = bundledIsinBySymbol("IBULHSGFIN");
     expect([isin === bundledIsinBySymbol("SAMMAANCAP"), bundledSymbolByIsin(isin as string)]).toEqual([true, "SAMMAANCAP"]);
     t.db
@@ -726,15 +726,15 @@ describe("D6 · L5: two tickers of one ISIN in two accounts, a company-name hold
       ])
       .run();
     freezeAt("2026-09-08T09:30:00.000Z");
-    expect([bounded(ST_A, "IBULHSGFIN"), bounded(ST_B, "SAMMAANCAP")]).toEqual([[true], [false]]);
+    expect([(await bounded(ST_A, "IBULHSGFIN")), (await bounded(ST_B, "SAMMAANCAP"))]).toEqual([[true], [false]]);
   });
 
   // SEAM DEFECT (L5) found by this pass: before G5b, All accounts resolved A's
   // company-name holding to the LISTING ticker SAMMAANCAP, so B's call read
   // covered and A's read naked.
   // L5 BUILT (wave 2G, G5b): STRATEGY_LEG_FIELDS carries accountId and the page's admitting map is per account — flipped to `it`.
-  it("All accounts shows each account's own cards: IBULHSGFIN covered, SAMMAANCAP naked", () => {
+  it("All accounts shows each account's own cards: IBULHSGFIN covered, SAMMAANCAP naked", async () => {
     freezeAt("2026-09-08T09:30:00.000Z");
-    expect([bounded(0, "IBULHSGFIN"), bounded(0, "SAMMAANCAP")]).toEqual([[true], [false]]);
+    expect([(await bounded(0, "IBULHSGFIN")), (await bounded(0, "SAMMAANCAP"))]).toEqual([[true], [false]]);
   });
 });

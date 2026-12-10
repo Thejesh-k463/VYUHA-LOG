@@ -558,7 +558,7 @@ describe("the shelf write folds the route's own answer", () => {
  * same caveat. Round 8 may not re-file any of it as a finding.
  */
 describe("the page is wired the way the estate requires", () => {
-  const page = read("app/strategies/page.tsx");
+  const page = read("app/(app)/strategies/page.tsx");
   const client = read("components/strategies/strategies-client.tsx");
 
   it("reads the entitlement itself and carries no whole-page gate (invariant 7)", () => {

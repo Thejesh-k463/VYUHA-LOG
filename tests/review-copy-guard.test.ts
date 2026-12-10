@@ -29,7 +29,7 @@ import { previousWeekStart } from "@/components/review/week-gap";
  */
 
 const ROOT = path.resolve(__dirname, "..");
-const PAGE = path.join(ROOT, "app/review/page.tsx");
+const PAGE = path.join(ROOT, "app/(app)/review/page.tsx");
 const COMPONENTS = path.join(ROOT, "components/review");
 
 function sourceFiles(): string[] {
@@ -132,7 +132,7 @@ describe("the review desk describes, it never prescribes", () => {
     expect(sourceFiles().length).toBeGreaterThanOrEqual(5);
     expect(frags.length).toBeGreaterThan(80);
     expect(frags.some((f) => f.text.includes("Process Score"))).toBe(true);
-    expect(frags.some((f) => f.file === "app/review/page.tsx")).toBe(true);
+    expect(frags.some((f) => f.file === "app/(app)/review/page.tsx")).toBe(true);
   });
 
   it("no string literal or JSX text in the desk is prescriptive", () => {
@@ -190,7 +190,7 @@ describe("/review is gated in BOTH places", () => {
     // Invariant 7. The desk reads the journal; gating the journal itself would
     // hold a trader's own record hostage, and /trades is where that record is.
     expect(PRO_FEATURES.some((f) => f.href === "/trades")).toBe(false);
-    expect(fs.readFileSync(path.join(ROOT, "app/trades/page.tsx"), "utf8")).not.toContain("<ProGate>");
+    expect(fs.readFileSync(path.join(ROOT, "app/(app)/trades/page.tsx"), "utf8")).not.toContain("<ProGate>");
   });
 });
 
@@ -220,7 +220,7 @@ describe("a weekly note cannot survive an account switch", () => {
 
   it("the owner is the account AND the week, both supplied by the page", () => {
     expect(panel).toMatch(/noteOwner\(accountId, weekStart\)/);
-    const page = src("app/review/page.tsx");
+    const page = src("app/(app)/review/page.tsx");
     expect(page).toMatch(/accountId=\{accountId\}/);
     expect(page).toMatch(/getSelectedAccountId\(\)/);
   });
@@ -239,7 +239,7 @@ describe("a weekly note cannot survive an account switch", () => {
 
 describe("the dashboard card and the desk agree about which week it is", () => {
   const card = src("components/review/review-open-card.tsx");
-  const page = src("app/review/page.tsx");
+  const page = src("app/(app)/review/page.tsx");
 
   it("both read today in the SAME zone", () => {
     // The third UTC-vs-local defect of this release. `toISOString()` on the
@@ -304,7 +304,7 @@ describe("the card gates on the CAPABILITY, not on a list of state names", () =>
 
 describe("the queue is honest about what it refuses and what it holds back", () => {
   const queue = src("components/review/review-queue-panel.tsx");
-  const page = src("app/review/page.tsx");
+  const page = src("app/(app)/review/page.tsx");
 
   it("every write path on the row follows the All-accounts notice", () => {
     // Saving the journal stamps `reviewed_at`, so the row vanishes from the

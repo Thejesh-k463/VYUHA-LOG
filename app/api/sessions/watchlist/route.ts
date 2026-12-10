@@ -8,6 +8,7 @@ import {
   extractTickerTokensFromText,
   type WatchlistExtraction,
 } from "@/lib/import/watchlist";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -23,7 +24,7 @@ export const runtime = "nodejs";
  *   .pdf        → flat text only — candidate tokens that REQUIRE confirmation;
  *                 no table structure is ever claimed for a PDF (parsers/pdf.ts)
  */
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const form = await req.formData().catch(() => null);
   if (!form) return NextResponse.json({ error: "Expected multipart form data." }, { status: 400 });
   const file = form.get("file");
@@ -74,4 +75,4 @@ export async function POST(req: Request) {
     ambiguousColumns: extraction.ambiguousColumns ?? null,
     note: extraction.note ?? null,
   });
-}
+});

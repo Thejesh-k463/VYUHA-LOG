@@ -17,6 +17,7 @@ import {
 } from "@/lib/analytics/ais";
 import { extractAisJson } from "@/lib/import/ais-json";
 import { resolveTaxScope, taxScopeHeader } from "@/lib/queries/tax-scope";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -24,7 +25,7 @@ const DELIVERY = new Set(["eq_delivery", "eq_mtf"]);
 
 /** IND-5 — reconcile AIS rows (pasted text OR the portal's JSON download)
  *  against the journal. Stateless either way. */
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const text = typeof body?.text === "string" ? body.text : "";
   const jsonText = typeof body?.jsonText === "string" ? body.jsonText : "";
@@ -153,4 +154,4 @@ export async function POST(req: Request) {
     resolve,
   );
   return NextResponse.json({ ok: true, recon, scope: taxScopeHeader(scope) });
-}
+});

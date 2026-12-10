@@ -497,7 +497,7 @@ describe("H2 · an all-unpriced closed book: the null crosses computeKpis → to
   beforeAll(async () => {
     await fixHModules();
     LensesClient = (await import("@/components/lenses/lenses-client")).LensesClient;
-    lensesPage = (await import("@/app/lenses/page")).default as () => unknown;
+    lensesPage = (await import("@/app/(app)/lenses/page")).default as () => unknown;
   }, 60_000);
 
   /** Two unpriced sales: real cash, no cost basis anywhere in the data. */
@@ -569,7 +569,7 @@ describe("H2 · an all-unpriced closed book: the null crosses computeKpis → to
     expect(freeHtml, "…and no fabricated rate arrives with it").not.toContain(">0%<");
 
     // …and the real page hands the client exactly this shape for its own licence.
-    const el = findElem(lensesPage(), (e) => e.type === LensesClient);
+    const el = findElem((await lensesPage()), (e) => e.type === LensesClient);
     if (!el) throw new Error("/lenses no longer renders <LensesClient>");
     const props = el.props as { pro: boolean; lenses: Record<string, { row: { edge: unknown } }[]> };
     const rows = Object.values(props.lenses).flat();
@@ -635,10 +635,10 @@ describe("H3 · the share card is handed a blank (computeKpis → ShareStats →
     await fixHModules();
     shareCardLib = await import("@/lib/analytics/share-card");
     ShareCard = (await import("@/components/reports/share-card")).ShareCard;
-    performancePage = (await import("@/app/reports/performance/page")).default as () => unknown;
+    performancePage = (await import("@/app/(app)/reports/performance/page")).default as () => unknown;
   }, 60_000);
 
-  it("a null winRate and a null expectancy cross the RSC payload and draw “—” in both privacy modes, and the client subtree builds", () => {
+  it("a null winRate and a null expectancy cross the RSC payload and draw “—” in both privacy modes, and the client subtree builds", async () => {
     freezeAt("2026-09-08T09:30:00.000Z");
     insertTrade({
       accountId: H3_ACC, broker: "zerodha", bucket: "equity", segment: "eq_delivery", symbol: "H3IPO", tradingsymbol: "H3IPO",
@@ -648,7 +648,7 @@ describe("H3 · the share card is handed a blank (computeKpis → ShareStats →
     selectAccount(H3_ACC);
 
     // PRODUCER → the wire the page actually hands the client component.
-    const el = findElem(performancePage(), (e) => !!(e.props as { stats?: unknown }).stats);
+    const el = findElem((await performancePage()), (e) => !!(e.props as { stats?: unknown }).stats);
     if (!el) throw new Error("/reports/performance no longer renders <ShareCard stats>");
     const stats = (el.props as { stats: import("@/lib/analytics/share-card").ShareStats }).stats;
     const capital = (el.props as { capital?: number }).capital ?? 0;
@@ -938,7 +938,7 @@ describe("H5 · a replayed IPO record's trade reference (the envelope states it 
 describe("H6 · one Data Quality report over a 3-open / 3-closed unpriced MTF book with a grouped IPO question (data-quality.ts → app/data-quality/page.tsx's own score and badges)", () => {
   beforeAll(async () => {
     await fixHModules();
-    dataQualityPage = (await import("@/app/data-quality/page")).default as () => unknown;
+    dataQualityPage = (await import("@/app/(app)/data-quality/page")).default as () => unknown;
   }, 60_000);
 
   it("the closed rows raise their OWN question with a link that can list them, the grouped issue badges the holdings it names, and neither re-floors the page's score", async () => {
@@ -1012,7 +1012,7 @@ describe("H6 · one Data Quality report over a 3-open / 3-closed unpriced MTF bo
     expect(score, "the page's score is off its floor, so the number below is a figure").toBeGreaterThan(0);
 
     // …and the page draws that very score and both questions.
-    const html = renderToStaticMarkup(dataQualityPage() as React.ReactElement);
+    const html = renderToStaticMarkup((await dataQualityPage()) as React.ReactElement);
     expect(html, "the header states the page's own score").toContain(`${score}/100`);
     expect(html, "the open question").toContain("MTF positions without funded principal");
     expect(html, "the closed one").toContain("Closed MTF trades without funded principal");
@@ -1091,7 +1091,7 @@ describe("H6 · one Data Quality report over a 3-open / 3-closed unpriced MTF bo
       ...report.issues,
       ...crossAccountIssues({ duplicateConnections: brokerIdentity.listDuplicateConnections(), duplicateTradeGroups: brokerIdentity.listDuplicateTradeGroups() }),
     ];
-    const html = renderToStaticMarkup(dataQualityPage() as React.ReactElement);
+    const html = renderToStaticMarkup((await dataQualityPage()) as React.ReactElement);
     expect(html, "the header states the page's own score").toContain(`${scoreIssues(superset)}/100`);
     expect(html, "the ghost's question is on the page").toContain("IPO records naming a holding that is not in the journal");
   });
@@ -1367,8 +1367,8 @@ describe("H8 · one figure and one reason per row (deriveOpenPositions → /equi
   beforeAll(async () => {
     await fixHModules();
     TrackerClient = (await import("@/components/trackers/tracker-client")).TrackerClient;
-    equityPage = (await import("@/app/equity/page")).default as () => unknown;
-    targetsPage = (await import("@/app/targets/equity/page")).default as () => unknown;
+    equityPage = (await import("@/app/(app)/equity/page")).default as () => unknown;
+    targetsPage = (await import("@/app/(app)/targets/equity/page")).default as () => unknown;
   }, 60_000);
 
   it("two partly sold rows that RECORD their funding are the face's figure, the unpriced one beside them is counted and named — the same reason on /equity, /targets and the desk", async () => {
@@ -1393,7 +1393,7 @@ describe("H8 · one figure and one reason per row (deriveOpenPositions → /equi
     selectAccount(H8_ACC);
 
     // CONSUMER 1 — /equity's own props, and the helpers the tracker reads.
-    const el = findElem(equityPage(), (e) => e.type === TrackerClient);
+    const el = findElem((await equityPage()), (e) => e.type === TrackerClient);
     if (!el) throw new Error("the equity page no longer renders <TrackerClient>");
     const positions = (el.props.positions as import("@/lib/analytics/positions").OpenPosition[]).filter((p) => p.isMtf);
     expect(positions.length, "three MTF rows").toBe(3);
@@ -1436,7 +1436,7 @@ describe("H8 · one figure and one reason per row (deriveOpenPositions → /equi
     expect(trackerSrc, "and the leverage row states its own, different inputs").toContain("over the ${plural(ownCap.stating, \"row that states\", \"rows that state\")} own capital"); // 2P D12: noun and verb agree, from lib/format plural()
 
     // CONSUMER 3 — /targets' MTF card: the same helper, so one figure.
-    const card = findElem(targetsPage(), (e) => !!(e.props as { mtf?: { unstated?: number } }).mtf);
+    const card = findElem((await targetsPage()), (e) => !!(e.props as { mtf?: { unstated?: number } }).mtf);
     const mtf = (card?.props as { mtf: { count: number; funded: number; unstated: number } }).mtf;
     expect([mtf.count, mtf.funded, mtf.unstated], "/targets and /equity state ONE figure for one book").toEqual([3, stated.funded, 1]);
 

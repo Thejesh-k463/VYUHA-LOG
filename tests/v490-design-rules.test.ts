@@ -75,13 +75,13 @@ describe("UX-13 defects", () => {
   });
 
   it("Sharpe is a ratio: never painted in the P&L hues", () => {
-    const perf = read("app/reports/performance/page.tsx");
+    const perf = read("app/(app)/reports/performance/page.tsx");
     const line = perf.split(/\r?\n/).find((l) => /label="Sharpe"/.test(l)) ?? "";
     expect(line).not.toMatch(/cls\(p\.sharpe\)/);
   });
 
   it("Sizing Lab uses the shared PageHeader inside padded chrome, and drops its bare <h1>", () => {
-    const page = read("app/sizing-lab/page.tsx");
+    const page = read("app/(app)/sizing-lab/page.tsx");
     expect(page).toMatch(/<ProGate\s+header=\{\{ title: "Sizing Lab"/);
     expect(page).toMatch(/bodyClassName="p-6"/);
     expect(read("components/sizing/lab-client.tsx")).not.toMatch(/<h1/);

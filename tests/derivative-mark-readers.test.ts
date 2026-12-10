@@ -174,7 +174,7 @@ beforeAll(async () => {
   t = await openTempDb("derivative-mark-readers", { seed: true });
   ({ computeExposure } = await import("@/lib/analytics/exposure"));
   ({ scanBreaches } = await import("@/lib/jobs/auto-mtm"));
-  riskPage = (await import("@/app/risk/page")).default as () => unknown;
+  riskPage = (await import("@/app/(app)/risk/page")).default as () => unknown;
 
   t.db.update(t.schema.settings).set({ equityCapital: 1_000_000, activeCapital: 1_000_000 }).run();
 
@@ -340,11 +340,11 @@ beforeAll(async () => {
     ])
     .run();
 
-  const perfPage = (await import("@/app/reports/performance/page")).default as () => unknown;
+  const perfPage = (await import("@/app/(app)/reports/performance/page")).default as () => unknown;
   ({ totalCapital: perfCapital } = (await import("@/lib/queries/capital")).getBucketCapital());
-  perfText = flattenText(perfPage()).join("");
+  perfText = flattenText((await perfPage())).join("");
 
-  const tree = riskPage();
+  const tree = (await riskPage());
   inputs = collectProps(tree, "inputs")[0] as ExposureInput[];
   settlement = collectProps(tree, "summary").find(
     (s): s is import("@/lib/analytics/settlement").SettlementSummary =>

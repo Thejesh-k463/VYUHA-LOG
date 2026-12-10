@@ -358,7 +358,7 @@ beforeAll(async () => {
   // read a provider the operator's shell chose.
   delete process.env.VYUHA_QUOTE_PROVIDER;
 
-  riskPage = (await import("@/app/risk/page")).default as () => unknown;
+  riskPage = (await import("@/app/(app)/risk/page")).default as () => unknown;
   angelone = await import("@/lib/quotes/angelone");
   registry = await import("@/lib/quotes/registry");
   feedRoute = await import("@/app/api/live/feed/route");
@@ -492,7 +492,7 @@ beforeAll(async () => {
   vi.setSystemTime(AT_IST_BOUNDARY);
   try {
     expect(todayIstIso()).toBe(TODAY_IST);
-    settlement = collectProps(riskPage(), "summary").find(
+    settlement = collectProps((await riskPage()), "summary").find(
       (s): s is SettlementSummary => !!s && typeof s === "object" && "obligations" in (s as object),
     )!;
   } finally {

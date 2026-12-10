@@ -40,7 +40,7 @@ import { sebiRealityLine } from "@/lib/domain/options-help";
  */
 
 const ROOT = path.resolve(__dirname, "..");
-const DIRS = ["app/strategies", "components/strategies"];
+const DIRS = ["app/(app)/strategies", "components/strategies"];
 
 const stripComments = (src: string) =>
   src.replace(/(?<![\w,*])\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
@@ -123,7 +123,7 @@ describe("the /strategies vocabulary gate (§6)", () => {
     // A walk over a directory that has been renamed passes vacuously. This is
     // what makes the green above mean something.
     const rel = files().map((f) => path.relative(ROOT, f).replace(/\\/g, "/"));
-    expect(rel).toContain("app/strategies/page.tsx");
+    expect(rel).toContain("app/(app)/strategies/page.tsx");
     expect(rel).toContain("components/strategies/strategy-copy.ts");
     expect(rel.length).toBeGreaterThanOrEqual(6);
   });
@@ -361,7 +361,7 @@ describe("the SEBI line", () => {
     expect(line).toContain("87.7%");
     expect(line).toContain("FY2026");
     expect(line).not.toMatch(/https?:\/\//);
-    const page = fs.readFileSync(path.join(ROOT, "app/strategies/page.tsx"), "utf8");
+    const page = fs.readFileSync(path.join(ROOT, "app/(app)/strategies/page.tsx"), "utf8");
     expect(page).toContain("sebiRealityLine");
     expect(page.match(/sebiRealityLine\(/g), "once, at the top").toHaveLength(1);
   });

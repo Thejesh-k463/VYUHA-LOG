@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { deleteTradesByIds } from "@/lib/queries/delete";
 import { getSelectedAccountId } from "@/lib/queries/accounts";
 import { duplicateTradeIdsIn, findDuplicateTradeGroup } from "@/lib/import/broker-identity";
+import { withRequestTenant } from "@/lib/platform/storage/tenant-context";
 
 /**
  * Removing ONE account's copy of a broker record that was imported into two
@@ -36,6 +37,7 @@ export async function removeDuplicateCopy(input: {
   dedupHash: string;
   accountId: number;
 }): Promise<RemoveDuplicateResult> {
+  return withRequestTenant(async () => {
   const { broker, dedupHash, accountId } = input;
 
   if (!broker || !dedupHash) return { ok: false, message: "That record is no longer identified. Nothing was removed.", removed: 0 };
@@ -106,4 +108,5 @@ export async function removeDuplicateCopy(input: {
     revalidatePath(p);
   }
   return { ok: true, message: res.message, removed: res.deleted };
+  });
 }

@@ -7,6 +7,7 @@ import { trades } from "@/lib/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { getSelectedAccountId } from "@/lib/queries/accounts";
 import { writeTypedMark } from "@/lib/queries/mtm";
+import { withRequestTenant } from "@/lib/platform/storage/tenant-context";
 
 export type MtmState = { ok: boolean; message: string; updated: number };
 
@@ -27,6 +28,7 @@ const numOrNull = (v: unknown): number | null => {
  * and recompute risk (= |entry − SL| × open qty) + R-multiple.
  */
 export async function saveMtmPrices(_prev: MtmState, formData: FormData): Promise<MtmState> {
+  return withRequestTenant(async () => {
   const text = String(formData.get("prices") ?? "");
   const asOf = String(formData.get("asOf") || todayIstIso());
   // The row this writes REPLACES the day's mark and every reader takes the
@@ -161,4 +163,5 @@ export async function saveMtmPrices(_prev: MtmState, formData: FormData): Promis
     message: (parts.length ? `Updated ${parts.join(" + ")}.` : "No valid lines found.") + skippedNote,
     updated: priceCount + stopCount,
   };
+  });
 }

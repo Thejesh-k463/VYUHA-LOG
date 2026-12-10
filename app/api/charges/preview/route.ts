@@ -21,6 +21,7 @@ import { defaultMtfFundedAmount } from "@/lib/risk/margin";
 import { ipoEditCharges } from "@/lib/analytics/ipo";
 import { sellChargerFor } from "@/lib/queries/ipos";
 import { isManualCurrencyTrade, MANUAL_CURRENCY_REFUSAL } from "@/lib/import/currency-venue";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -229,7 +230,7 @@ function keptCharges(
   return { accountId: t.accountId, row, kept: { breakdown: storedCharges(row), netPnl: t.netPnl } };
 }
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const json = await req.json().catch(() => null);
   const parsed = Body.safeParse(json);
   if (!parsed.success) {
@@ -416,4 +417,4 @@ export async function POST(req: Request) {
     // then the save stores no risk and no R (invariant 6).
     perTradeCap: getPerTradeCap(cls.bucket, cls.segment),
   });
-}
+});

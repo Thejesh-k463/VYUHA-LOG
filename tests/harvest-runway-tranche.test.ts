@@ -35,12 +35,12 @@ describe("ltcg runway — one lot per open FIFO tranche, dated from its own leg"
   });
 
   it("/reports/harvest feeds the runway through runwayLotsOf with the FIFO book's tranches", () => {
-    const src = readFileSync(path.join(process.cwd(), "app/reports/harvest/page.tsx"), "utf8");
+    const src = readFileSync(path.join(process.cwd(), "app/(app)/reports/harvest/page.tsx"), "utf8");
     expect(src).toMatch(/ltcgRunway\(\s*runwayLotsOf\(\s*trades\.filter\(\(t\) => t\.isOpen\),\s*openTranches,/);
   });
 
   it("MB-F1: neither page falls back to the average cost as a mark, and the runway states '—' for none", () => {
-    for (const f of ["app/reports/harvest/page.tsx", "app/reports/advance-tax/page.tsx"]) {
+    for (const f of ["app/(app)/reports/harvest/page.tsx", "app/(app)/reports/advance-tax/page.tsx"]) {
       const code = readFileSync(path.join(process.cwd(), f), "utf8").replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, "");
       expect(code, f).not.toMatch(/closingPrice \?\? t\.avgBuyPrice/);
       expect(code, f).toMatch(/mtm\.get\(t\.symbol\.toUpperCase\(\)\) \?\? t\.closingPrice \?\? null/);

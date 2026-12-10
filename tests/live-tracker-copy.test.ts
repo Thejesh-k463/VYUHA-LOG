@@ -42,7 +42,7 @@ import { ANGELONE_FEED_COPY, LIVE_FEED_COPY } from "@/components/settings/live-f
  */
 
 const ROOT = path.resolve(__dirname, "..");
-const DIRS = ["components/live", "app/live"];
+const DIRS = ["components/live", "app/(app)/live"];
 
 const stripComments = (src: string) =>
   src.replace(/(?<![\w,*])\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");

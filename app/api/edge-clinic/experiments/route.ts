@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getEntitlement } from "@/lib/queries/license";
 import { abandonExperiment, startExperiment } from "@/lib/queries/edge-clinic";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,16 +35,16 @@ async function body(req: Request): Promise<Record<string, unknown> | null> {
   }
 }
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   if (!getEntitlement().pro) return notPro();
   const b = await body(req);
   const cellKey = typeof b?.cellKey === "string" ? b.cellKey.trim() : "";
   if (!cellKey || cellKey.length > 200) return NextResponse.json({ ok: false, message: "cellKey is required." }, { status: 400 });
   const r = startExperiment(cellKey);
   return r.ok ? NextResponse.json(r) : NextResponse.json({ ok: false, message: r.message }, { status: r.status });
-}
+});
 
-export async function PATCH(req: Request) {
+export const PATCH = tenantRoute(async function PATCH(req: Request) {
   if (!getEntitlement().pro) return notPro();
   const b = await body(req);
   const id = typeof b?.id === "number" && Number.isInteger(b.id) && b.id > 0 ? b.id : null;
@@ -52,4 +53,4 @@ export async function PATCH(req: Request) {
   }
   const r = abandonExperiment(id);
   return r.ok ? NextResponse.json(r) : NextResponse.json({ ok: false, message: r.message }, { status: r.status });
-}
+});

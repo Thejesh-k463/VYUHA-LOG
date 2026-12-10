@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDashboardExportRows } from "@/lib/queries/trades";
 import { parseDashboardFilters, sanitizeDashboardFilters } from "@/lib/analytics/dashboard-aggregate";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,8 +22,8 @@ export const dynamic = "force-dynamic";
  * to "no filter". Scope is `getDashboardTrades()`'s — the selected account, or
  * every account in the aggregate view (invariant 8).
  */
-export function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   const url = new URL(req.url);
   const filters = sanitizeDashboardFilters(parseDashboardFilters(Object.fromEntries(url.searchParams), ""));
   return NextResponse.json({ ok: true, rows: getDashboardExportRows(filters) });
-}
+});

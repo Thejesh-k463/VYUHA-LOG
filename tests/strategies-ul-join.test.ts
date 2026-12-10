@@ -143,20 +143,20 @@ const EVERY_ACCOUNT = [PRIMARY, SWING, BASIS, NET_A, NET_B, NAMES, NAMES_BOTH, A
 
 let t: TempDb;
 let trades: typeof import("@/lib/queries/trades");
-let page: typeof import("@/app/strategies/page");
+let page: typeof import("@/app/(app)/strategies/page");
 
 const select = (id: number) => t.db.update(t.schema.settings).set({ selectedAccountId: id }).run();
 const textOf = (html: string): string => html.replace(/<[^>]*>/g, "|").replace(/\|+/g, "|");
 /** One page call, with the engine record cleared first (the page builds per account). */
-const runPage = (): React.ReactElement => {
+const runPage = async (): Promise<React.ReactElement> => {
   seen.groups = [];
-  return page.default() as React.ReactElement;
+  return (await page.default()) as React.ReactElement;
 };
-const renderHtml = (): string => renderToStaticMarkup(runPage());
-const renderPage = (): string => textOf(renderHtml());
+const renderHtml = async (): Promise<string> => renderToStaticMarkup((await runPage()));
+const renderPage = async (): Promise<string> => textOf((await renderHtml()));
 /** The engine's groups for one symbol, as the page just computed them. */
-const groupsFor = (symbol: string): StrategyGroup[] => {
-  renderPage();
+const groupsFor = async (symbol: string): Promise<StrategyGroup[]> => {
+  (await renderPage());
   return seen.groups.filter((g) => g.symbol === symbol);
 };
 /** P5 / P13 / P14 fixtures: every symbol here is PRIMARY and new to this file. */
@@ -202,7 +202,7 @@ const shortCall = (accountId: number, symbol: string, strike: number, qty: numbe
 beforeAll(async () => {
   t = await openTempDb("strategies-ul-join", { seed: true });
   trades = await import("@/lib/queries/trades");
-  page = await import("@/app/strategies/page");
+  page = await import("@/app/(app)/strategies/page");
 
   t.db
     .insert(t.schema.accounts)
@@ -526,9 +526,9 @@ describe("R105 — an equity row joins its option legs through case and ISIN, ne
     expect(joined).toEqual(["Tata Consultancy Services Ltd", "reliance"]);
   });
 
-  it("the page groups each joined holding with its option leg and names the Covered Call", () => {
+  it("the page groups each joined holding with its option leg and names the Covered Call", async () => {
     select(PRIMARY);
-    const text = renderPage();
+    const text = (await renderPage());
     expect(text).toContain("|RELIANCE|Covered Call|");
     expect(text).toContain("|TCS|Covered Call|");
     expect(text).toContain("250 × underlying");
@@ -538,12 +538,12 @@ describe("R105 — an equity row joins its option legs through case and ISIN, ne
     expect(text).not.toContain("|Tata Consultancy Services Ltd|");
   });
 
-  it("the other book's rows never join a PRIMARY view, through either branch", () => {
+  it("the other book's rows never join a PRIMARY view, through either branch", async () => {
     select(PRIMARY);
     const symbols = trades.getOpenUnderlyingPositions().map((r) => r.symbol);
     expect(symbols).not.toContain("Reliance Industries Ltd");
     expect(symbols).not.toContain("tcs");
-    const text = renderPage();
+    const text = (await renderPage());
     expect(text, "the SWING holding of 100 merged into the PRIMARY covered call").not.toContain("100 × underlying");
     // The SWING book holds no option leg at all, so it has no underlying to show.
     select(SWING);
@@ -573,38 +573,38 @@ describe("K3-M1 + P5 — a basis-unknown sale is never a short underlying, and n
     expect(rowsOf("HDFCBANK")).toEqual([[0, 200, "unknown"], [550, 0, null]]);
   });
 
-  it("550 held, 200 sold with the basis unknown, 550 short calls: 350 × underlying and an unbounded loss", () => {
+  it("550 held, 200 sold with the basis unknown, 550 short calls: 350 × underlying and an unbounded loss", async () => {
     select(PRIMARY);
-    const [g, ...rest] = groupsFor("HDFCBANK");
+    const [g, ...rest] = (await groupsFor("HDFCBANK"));
     expect(rest).toEqual([]);
     expect(g.ulLegs.map((l) => [l.side, l.qty, l.premium]), "the sale nets against the holding").toEqual([["long", 350, 1600]]);
     expect(g.strategyId, "350 shares do not cover 550 calls").not.toBe("covered-call");
     expect(g.maxLoss, "200 calls are uncovered: the loss is unbounded").toBeNull();
     expect(g.capLabel.maxLoss).toBe("Unlimited");
-    const text = renderPage();
+    const text = (await renderPage());
     expect(text).not.toContain("|HDFCBANK|Covered Call|");
     expect(text).toContain("350 × underlying");
   });
 
-  it("INFY: 250 held and 100 sold with the basis unknown is 150 × underlying under 250 calls", () => {
+  it("INFY: 250 held and 100 sold with the basis unknown is 150 × underlying under 250 calls", async () => {
     select(PRIMARY);
     // Re-pinned (P5): was "|INFY|Covered Call|" with all 250 shares and a bounded loss.
-    const [g] = groupsFor("INFY");
+    const [g] = (await groupsFor("INFY"));
     expect(g.ulLegs.map((l) => [l.side, l.qty, l.premium])).toEqual([["long", 150, 1450]]);
     expect(g.strategyId).not.toBe("covered-call");
     expect(g.maxLoss).toBeNull();
   });
 
-  it("a sale larger than the holding leaves NO underlying leg and never a short (floored at zero)", () => {
+  it("a sale larger than the holding leaves NO underlying leg and never a short (floored at zero)", async () => {
     select(PRIMARY);
-    const [g] = groupsFor("SBIN");
+    const [g] = (await groupsFor("SBIN"));
     expect(g.ulLegs).toEqual([]);
     expect(g.name).toBe("Short Call");
   });
 
-  it("K3-M1's phantom stays fixed: a basis-unknown sale with no holding adds no leg", () => {
+  it("K3-M1's phantom stays fixed: a basis-unknown sale with no holding adds no leg", async () => {
     select(PRIMARY);
-    const [g] = groupsFor("WIPRO");
+    const [g] = (await groupsFor("WIPRO"));
     expect(g.ulLegs).toEqual([]);
     expect(g.name).toBe("Short Call");
     // Nowhere on the page does a basis-unknown sale become a SHORT underlying.
@@ -620,17 +620,17 @@ describe("K3-M1 + P5 — a basis-unknown sale is never a short underlying, and n
  * came out of account A's demat and a covered call read as a naked short call.
  */
 describe("N16 — in All accounts, a basis-unknown sale nets only its own account's lots", () => {
-  const ulOf = (id: number, symbol: string) => {
+  const ulOf = async (id: number, symbol: string) => {
     select(id);
-    const gs = groupsFor(symbol);
+    const gs = (await groupsFor(symbol));
     select(PRIMARY);
     return gs.flatMap((g) => g.ulLegs.map((l) => [l.side, l.qty, l.premium]));
   };
 
-  it("A holds 100 under 100 short calls, B sold 100 basis-unknown: All accounts still reads a bounded Covered Call", () => {
-    expect(ulOf(NET_A, "AXISBANK"), "A alone").toEqual([["long", 100, 1150]]);
+  it("A holds 100 under 100 short calls, B sold 100 basis-unknown: All accounts still reads a bounded Covered Call", async () => {
+    expect((await ulOf(NET_A, "AXISBANK")), "A alone").toEqual([["long", 100, 1150]]);
     select(ALL);
-    const [g, ...rest] = groupsFor("AXISBANK");
+    const [g, ...rest] = (await groupsFor("AXISBANK"));
     select(PRIMARY);
     expect(rest).toEqual([]);
     // Measured before (pooled netting): ulLegs [] — B's 100 sold netted A's 100 away, and the calls read uncovered.
@@ -639,26 +639,27 @@ describe("N16 — in All accounts, a basis-unknown sale nets only its own accoun
     expect(g.capLabel.maxLoss).not.toBe("Unlimited");
   });
 
-  it("each account floors at zero BEFORE the aggregate: A sold more than it held, B's 100 still stands", () => {
+  it("each account floors at zero BEFORE the aggregate: A sold more than it held, B's 100 still stands", async () => {
     // Re-pinned (H6, fix wave 2H): one card per ACCOUNT on 0, so the UL legs are read per card. Was one card,
     // [["long", 100, 1880]] — B's 100 under A's call. B now holds its own call (fixture above).
-    const perCard = (id: number) => {
+    const perCard = async (id: number) => {
       select(id);
-      runPage(); // the markup is not needed (L5's measurement below)
+      (await runPage()); // the markup is not needed (L5's measurement below)
       select(PRIMARY);
       return seen.groups.filter((g) => g.symbol === "KOTAKBANK").map((g) => g.ulLegs.map((l) => [l.side, l.qty, l.premium]));
     };
-    expect(perCard(NET_A), "A alone floors at zero").toEqual([[]]);
-    expect(perCard(NET_B), "B alone").toEqual([[["long", 100, 1880]]]);
+    expect((await perCard(NET_A)), "A alone floors at zero").toEqual([[]]);
+    expect((await perCard(NET_B)), "B alone").toEqual([[["long", 100, 1880]]]);
     // Measured before N16: A's 150 sold netted against A's 100 AND B's 100 pooled.
-    expect(perCard(ALL)).toEqual([[], [["long", 100, 1880]]]);
+    expect((await perCard(ALL))).toEqual([[], [["long", 100, 1880]]]);
   });
 
-  it("the aggregate HDFCBANK holding equals the sum of the single-account nettings (350 + 0)", () => {
-    const perAccount = [PRIMARY, SWING].flatMap((id) => ulOf(id, "HDFCBANK"));
+  it("the aggregate HDFCBANK holding equals the sum of the single-account nettings (350 + 0)", async () => {
+    const perAccount: Awaited<ReturnType<typeof ulOf>> = [];
+    for (const id of [PRIMARY, SWING]) perAccount.push(...(await ulOf(id, "HDFCBANK")));
     expect(perAccount).toEqual([["long", 350, 1600]]);
     // Measured before: [["long", 50, 1600]] — SWING's 300 sold came out of PRIMARY's 550.
-    expect(ulOf(ALL, "HDFCBANK")).toEqual(perAccount);
+    expect((await ulOf(ALL, "HDFCBANK"))).toEqual(perAccount);
   });
 });
 
@@ -674,50 +675,50 @@ describe("N16 — in All accounts, a basis-unknown sale nets only its own accoun
  *  - A futures sell-only row → a genuine short, whatever its acquisition.
  */
 describe("D3 — the underlying join reads Data Quality's basis predicate: a delivery sale is never a short", () => {
-  const ulOf = (symbol: string) => {
+  const ulOf = async (symbol: string) => {
     select(BASIS);
-    const [g, ...rest] = groupsFor(symbol);
+    const [g, ...rest] = (await groupsFor(symbol));
     select(PRIMARY);
     expect(rest).toEqual([]);
     return g;
   };
 
-  it("ITC: 100 held, 60 sold with acquisition NULL — the sale nets the holding to 40, never a short 60", () => {
-    const g = ulOf("ITC");
+  it("ITC: 100 held, 60 sold with acquisition NULL — the sale nets the holding to 40, never a short 60", async () => {
+    const g = (await ulOf("ITC"));
     // Measured before: [["short", 60, 420], ["long", 100, 400]].
     expect(g.ulLegs.map((l) => [l.side, l.qty, l.premium])).toEqual([["long", 40, 400]]);
   });
 
-  it("BEL: a sale of recorded bonus shares is excluded — the held 100 still covers the call, and no card reads Unlimited", () => {
-    const g = ulOf("BEL");
+  it("BEL: a sale of recorded bonus shares is excluded — the held 100 still covers the call, and no card reads Unlimited", async () => {
+    const g = (await ulOf("BEL"));
     // Measured before: [["short", 100, 390], ["long", 100, 380]] — the two cancel and the call reads naked.
     expect(g.ulLegs.map((l) => [l.side, l.qty, l.premium])).toEqual([["long", 100, 380]]);
     expect(g.strategyId).toBe("covered-call");
     expect(g.capLabel.maxLoss).not.toBe("Unlimited");
   });
 
-  it("LT: acquisition NULL with an acquisition PRICE is a recorded basis too — excluded, the lot keeps its 100", () => {
-    const g = ulOf("LT");
+  it("LT: acquisition NULL with an acquisition PRICE is a recorded basis too — excluded, the lot keeps its 100", async () => {
+    const g = (await ulOf("LT"));
     // Measured before: [["short", 40, 3550], ["long", 100, 3500]].
     expect(g.ulLegs.map((l) => [l.side, l.qty, l.premium])).toEqual([["long", 100, 3500]]);
     expect(g.strategyId).toBe("covered-call");
   });
 
-  it("MARUTI: an MTF sale with no basis recorded nets like a delivery one — 70 × underlying, no short", () => {
-    const g = ulOf("MARUTI");
+  it("MARUTI: an MTF sale with no basis recorded nets like a delivery one — 70 × underlying, no short", async () => {
+    const g = (await ulOf("MARUTI"));
     // Measured before: [["short", 30, 12100], ["long", 100, 12000]].
     expect(g.ulLegs.map((l) => [l.side, l.qty, l.premium])).toEqual([["long", 70, 12000]]);
   });
 
-  it("ADANIENT: a FUTURES sell-only row stays a genuine short, even stored basis-unknown", () => {
-    const g = ulOf("ADANIENT");
+  it("ADANIENT: a FUTURES sell-only row stays a genuine short, even stored basis-unknown", async () => {
+    const g = (await ulOf("ADANIENT"));
     // Measured before: [] — P5 netted every 'unknown' row, a future's short included.
     expect(g.ulLegs.map((l) => [l.side, l.qty, l.premium])).toEqual([["short", 300, 2450]]);
   });
 
-  it("nowhere in the book does a DELIVERY-segment row become a short underlying (M-3, invariant 6)", () => {
+  it("nowhere in the book does a DELIVERY-segment row become a short underlying (M-3, invariant 6)", async () => {
     select(BASIS);
-    renderPage();
+    (await renderPage());
     select(PRIMARY);
     // Measured before: ["BEL", "ITC", "LT", "MARUTI"] — and not ADANIENT's real short.
     expect(seen.groups.flatMap((x) => x.ulLegs.filter((l) => l.side === "short").map(() => x.symbol))).toEqual(["ADANIENT"]);
@@ -729,12 +730,12 @@ describe("P13 — the stored ticker wins when an option leg already wears it", (
     expect(bundledSymbolByIsin("INE155A01022")).toBe("TMPV");
   });
 
-  it("TATAMOTORS reads Covered Call with its holding, and no TMPV card appears", () => {
+  it("TATAMOTORS reads Covered Call with its holding, and no TMPV card appears", async () => {
     select(PRIMARY);
-    const text = renderPage();
+    const text = (await renderPage());
     expect(text).toContain("|TATAMOTORS|Covered Call|");
     expect(text).not.toContain("|TMPV|");
-    const [g] = groupsFor("TATAMOTORS");
+    const [g] = (await groupsFor("TATAMOTORS"));
     expect(g.ulLegs.map((l) => l.qty)).toEqual([550]);
     expect(g.maxLoss).not.toBeNull();
   });
@@ -751,10 +752,10 @@ describe("P13 — the stored ticker wins when an option leg already wears it", (
     }
   });
 
-  it("N17: 'Tata Motors Ltd' with TATAMOTORS' ISIN joins the TATAMOTORS calls as a Covered Call — no stray TMPV card", () => {
+  it("N17: 'Tata Motors Ltd' with TATAMOTORS' ISIN joins the TATAMOTORS calls as a Covered Call — no stray TMPV card", async () => {
     select(NAMES);
-    const text = renderPage();
-    const [g, ...rest] = groupsFor("TATAMOTORS");
+    const text = (await renderPage());
+    const [g, ...rest] = (await groupsFor("TATAMOTORS"));
     const tmpv = seen.groups.filter((x) => x.symbol === "TMPV");
     select(PRIMARY);
     // Measured before: a "TMPV · Custom (1 legs)" card, and TATAMOTORS read "Short Call · Unlimited".
@@ -766,10 +767,10 @@ describe("P13 — the stored ticker wins when an option leg already wears it", (
     expect(g.capLabel.maxLoss).not.toBe("Unlimited");
   });
 
-  it("N17: when BOTH tickers of one ISIN carry a call, the listing's own ticker (ARE&M) takes the holding, once", () => {
+  it("N17: when BOTH tickers of one ISIN carry a call, the listing's own ticker (ARE&M) takes the holding, once", async () => {
     expect(bundledIsinBySymbol("AMARAJABAT")).toBe(bundledIsinBySymbol("ARE&M"));
     select(NAMES_BOTH);
-    renderPage();
+    (await renderPage());
     const ul = seen.groups.filter((g) => g.ulLegs.length).map((g) => [g.symbol, g.ulLegs.map((l) => l.qty)]);
     select(PRIMARY);
     // Alphabetical first alone would hand it to AMARAJABAT.
@@ -787,12 +788,12 @@ describe("P13 — the stored ticker wins when an option leg already wears it", (
  */
 describe("L5 — in All accounts, a holding resolves against its OWN account's option symbols", () => {
   /** [symbol, strategyId, ul legs] per card, for the symbols given, in the view selected. */
-  const cardsIn = (id: number, symbols: string[]) => {
+  const cardsIn = async (id: number, symbols: string[]) => {
     select(id);
     // The page's own buildStrategies call is recorded when the page function
     // runs; the markup is not needed here (measured 2026-09-15: 189-242 ms per
     // `it` with renderToStaticMarkup, 13-21 ms without).
-    runPage();
+    (await runPage());
     const out = seen.groups
       .filter((g) => symbols.includes(g.symbol))
       .map((g) => [g.symbol, g.strategyId, g.ulLegs.map((l) => [l.side, l.qty, l.premium])])
@@ -808,28 +809,28 @@ describe("L5 — in All accounts, a holding resolves against its OWN account's o
     expect(bundledIsinBySymbol("MINDAIND")).toBe(bundledIsinBySymbol("UNOMINDA"));
   });
 
-  it("A's company-name holding covers A's own IBULHSGFIN call in All accounts; B's SAMMAANCAP call stays naked", () => {
+  it("A's company-name holding covers A's own IBULHSGFIN call in All accounts; B's SAMMAANCAP call stays naked", async () => {
     const syms = ["IBULHSGFIN", "SAMMAANCAP"];
-    const alone = [...cardsIn(ADMIT_A, syms), ...cardsIn(ADMIT_B, syms)];
+    const alone = [...(await cardsIn(ADMIT_A, syms)), ...(await cardsIn(ADMIT_B, syms))];
     expect(alone).toEqual([
       ["IBULHSGFIN", "covered-call", [["long", 100, 140]]],
       ["SAMMAANCAP", "short-call", []],
     ]);
     // Measured before (one in-scope map): IBULHSGFIN short-call with no UL, and
     // SAMMAANCAP covered-call with A's 100 — the listing ticker took A's shares.
-    expect(cardsIn(ALL, syms), "B's option symbol changed A's routing").toEqual(alone);
+    expect((await cardsIn(ALL, syms)), "B's option symbol changed A's routing").toEqual(alone);
   });
 
-  it("the stored-ticker branch is per account too: A's MINDAIND shares go to A's UNOMINDA call, not B's MINDAIND call", () => {
+  it("the stored-ticker branch is per account too: A's MINDAIND shares go to A's UNOMINDA call, not B's MINDAIND call", async () => {
     const syms = ["MINDAIND", "UNOMINDA"];
-    const alone = [...cardsIn(ADMIT_B, syms), ...cardsIn(ADMIT_A, syms)];
+    const alone = [...(await cardsIn(ADMIT_B, syms)), ...(await cardsIn(ADMIT_A, syms))];
     expect(alone).toEqual([
       ["MINDAIND", "short-call", []],
       ["UNOMINDA", "covered-call", [["long", 100, 850]]],
     ]);
     // Measured before: MINDAIND covered-call with A's 100 (B's call wore the
     // stored ticker), UNOMINDA short-call with no UL.
-    expect(cardsIn(ALL, syms), "B's option symbol changed A's routing").toEqual(alone);
+    expect((await cardsIn(ALL, syms)), "B's option symbol changed A's routing").toEqual(alone);
   });
 });
 
@@ -846,9 +847,9 @@ describe("L5 — in All accounts, a holding resolves against its OWN account's o
  */
 describe("H6 — All accounts shows each account's own cards, and no card built across two accounts", () => {
   /** The `groups` prop the page hands the client — what reaches the RSC payload. */
-  const clientGroups = (id: number): Array<StrategyGroup & { key: string }> => {
+  const clientGroups = async (id: number): Promise<Array<StrategyGroup & { key: string }>> => {
     select(id);
-    const tree = runPage();
+    const tree = (await runPage());
     select(PRIMARY);
     const find = (node: unknown): Record<string, unknown> | null => {
       if (!node || typeof node !== "object") return null;
@@ -871,15 +872,15 @@ describe("H6 — All accounts shows each account's own cards, and no card built 
   /** A card as the user reads it: every field but the React key. */
   const faceOf = (g: StrategyGroup): string => JSON.stringify({ ...g, key: undefined });
 
-  it("the re-check's reproduce: FB's SAMMAANCAP call and RB's RELIANCE 1500 call read Unlimited on 0, exactly as alone", () => {
+  it("the re-check's reproduce: FB's SAMMAANCAP call and RB's RELIANCE 1500 call read Unlimited on 0, exactly as alone", async () => {
     const loss = (gs: StrategyGroup[], pick: (g: StrategyGroup) => boolean) => gs.filter(pick).map((g) => g.capLabel.maxLoss);
     const sammaan = (g: StrategyGroup) => g.symbol === "SAMMAANCAP";
     // INFY holds a 1500 CE too, so RB's card is picked by symbol AND strike.
     const rb = (g: StrategyGroup) => g.symbol === "RELIANCE" && g.legs.some((l) => l.strike === 1500 && l.kind === "CE");
     // Each account alone: FB's and RB's calls are naked; FA and RA hold no option, so the query returns them nothing.
-    expect([loss(clientGroups(ADMIT_B), sammaan), loss(clientGroups(RB_CALL), rb)]).toEqual([["Unlimited"], ["Unlimited"]]);
-    expect([clientGroups(ALONE_NAME), clientGroups(RA_SHARES)]).toEqual([[], []]);
-    const all = clientGroups(ALL);
+    expect([loss((await clientGroups(ADMIT_B)), sammaan), loss((await clientGroups(RB_CALL)), rb)]).toEqual([["Unlimited"], ["Unlimited"]]);
+    expect([(await clientGroups(ALONE_NAME)), (await clientGroups(RA_SHARES))]).toEqual([[], []]);
+    const all = (await clientGroups(ALL));
     // Measured before (3feb22f): [["Computed at underlying = 0"], ["Computed at underlying = 0"]] — FA's 100 covered
     // FB's call through the in-scope fallback, and one RELIANCE card held PRIMARY's 3000 CE and RB's 1500 CE under
     // RA's 100, SWING's 100 and PRIMARY's 250 shares.
@@ -888,23 +889,25 @@ describe("H6 — All accounts shows each account's own cards, and no card built 
     expect(all.map((g) => g.symbol), "no card FA alone does not show").not.toContain("INDIABULLS HOUSING FINANCE LTD");
   });
 
-  it("on 0, the cards are exactly the union of every account's single-account cards", () => {
-    const alone = EVERY_ACCOUNT.flatMap((id) => clientGroups(id).map(faceOf)).sort();
-    const all = clientGroups(ALL).map(faceOf).sort();
+  it("on 0, the cards are exactly the union of every account's single-account cards", async () => {
+    const alone: ReturnType<typeof faceOf>[] = [];
+    for (const id of EVERY_ACCOUNT) alone.push(...(await clientGroups(id)).map(faceOf));
+    alone.sort();
+    const all = (await clientGroups(ALL)).map(faceOf).sort();
     // Measured before (3feb22f): 24 cards on 0 against 27 alone. RELIANCE (PRIMARY + RB), TATAMOTORS (PRIMARY + NAMES)
     // and KOTAKBANK (NET_A + NET_B) were each one card across accounts; SAMMAANCAP read covered by FA's shares.
     expect(all.length).toBe(alone.length);
     expect(all).toEqual(alone);
   });
 
-  it("two accounts' same-symbol cards carry distinct keys, and no account id reaches a group or a leg", () => {
-    const all = clientGroups(ALL);
+  it("two accounts' same-symbol cards carry distinct keys, and no account id reaches a group or a leg", async () => {
+    const all = (await clientGroups(ALL));
     const keys = all.map((g) => g.key);
     expect(all.filter((g) => g.symbol === "RELIANCE"), "PRIMARY's covered call and RB's naked call").toHaveLength(2);
     expect(new Set(keys).size, "a duplicate key merges two cards' charts and React identity").toBe(keys.length);
     expect(all.filter((g) => "accountId" in g || g.legs.some((l) => "accountId" in l) || g.ulLegs.some((l) => "accountId" in l))).toEqual([]);
     // A single account keeps the engine's own key, unchanged.
-    expect(clientGroups(PRIMARY).find((g) => g.symbol === "RELIANCE")?.key).toBe("RELIANCE");
+    expect((await clientGroups(PRIMARY)).find((g) => g.symbol === "RELIANCE")?.key).toBe("RELIANCE");
   });
 });
 
@@ -921,11 +924,11 @@ describe("H6 — All accounts shows each account's own cards, and no card built 
  */
 describe("I6 — the query's ISIN branch compares the canonical form, exactly as the page's admitting map does", () => {
   /** Every NIFTYBEES card in the view given, as the page just built it. */
-  const cardsIn = (id: number) => {
+  const cardsIn = async (id: number) => {
     select(id);
     // The markup is not needed here: the page's own buildStrategies output is
     // recorded when the page function runs (see L5's note on the cost).
-    runPage();
+    (await runPage());
     const out = seen.groups
       .filter((g) => g.symbol === "NIFTYBEES")
       .map((g) => [
@@ -956,16 +959,16 @@ describe("I6 — the query's ISIN branch compares the canonical form, exactly as
     expect(rows).toEqual([["Nippon India ETF Nifty BeES", " inf204kb14i2 ", 100]]);
   });
 
-  it("CB's call is bounded alone and reads the IDENTICAL card on 0; CA's call stays Unlimited in both views", () => {
-    const cb = cardsIn(CASE_B);
-    const ca = cardsIn(CASE_A);
+  it("CB's call is bounded alone and reads the IDENTICAL card on 0; CA's call stays Unlimited in both views", async () => {
+    const cb = (await cardsIn(CASE_B));
+    const ca = (await cardsIn(CASE_A));
     // Measured before: CB alone was [["300", "short-call", "Unlimited", []]] — the
     // units CB holds, under CB's own call, never reached the card.
     expect(cb).toEqual([["300", "covered-call", "Computed at underlying = 0", [["long", 100, 280]]]]);
     expect(ca, "CA holds no units; another account's holding must never bound its call").toEqual([["320", "short-call", "Unlimited", []]]);
     // 0 is a view (invariant 9), and H6's headline: each account's card, exactly as
     // that account's own view shows it. CB's 300 sorts before CA's 320.
-    expect(cardsIn(ALL), "a NIFTYBEES card changed between a single account and All accounts").toEqual([...cb, ...ca]);
+    expect((await cardsIn(ALL)), "a NIFTYBEES card changed between a single account and All accounts").toEqual([...cb, ...ca]);
   });
 });
 
@@ -997,11 +1000,11 @@ describe("L1 — one canonical-ISIN rule on both sides: every whitespace charact
   const byKey = (a: unknown[], b: unknown[]) => `${a[0]}|${a[1]}`.localeCompare(`${b[0]}|${b[1]}`);
 
   /** Every card for the three symbols in the view given, as the page just built it. */
-  const cardsIn = (id: number) => {
+  const cardsIn = async (id: number) => {
     select(id);
     // The markup is not needed here: the page's own buildStrategies output is
     // recorded when the page function runs (see L5's note on the cost).
-    runPage();
+    (await runPage());
     const out = seen.groups
       .filter((g) => SYMS.includes(g.symbol))
       .map((g) => [
@@ -1060,9 +1063,9 @@ describe("L1 — one canonical-ISIN rule on both sides: every whitespace charact
     ]);
   });
 
-  it("each call is bounded in the account that holds the shares and reads the IDENTICAL card on 0; the other account's call stays Unlimited in both", () => {
-    const hold = cardsIn(WS_HOLD);
-    const other = cardsIn(WS_OTHER);
+  it("each call is bounded in the account that holds the shares and reads the IDENTICAL card on 0; the other account's call stays Unlimited in both", async () => {
+    const hold = (await cardsIn(WS_HOLD));
+    const other = (await cardsIn(WS_OTHER));
     // Measured before: all three read [sym, strike, "short-call", "Unlimited", []]
     // in WS_HOLD's own view — the units it holds never reached the card.
     expect(hold).toEqual([
@@ -1079,16 +1082,16 @@ describe("L1 — one canonical-ISIN rule on both sides: every whitespace charact
     // 0 is a view (invariant 9), and H6's headline: each account's card, exactly
     // as that account's own view shows it. Measured before: CIPLA 1500 read
     // covered-call on 0 while reading Unlimited in WS_HOLD's own view.
-    expect(cardsIn(ALL), "a card changed between a single account and All accounts").toEqual([...hold, ...other].sort(byKey));
+    expect((await cardsIn(ALL)), "a card changed between a single account and All accounts").toEqual([...hold, ...other].sort(byKey));
   });
 
-  it("the re-check's own reproduce: a holding stored under the OTHER ticker of its ISIN reads the same card alone and on 0", () => {
+  it("the re-check's own reproduce: a holding stored under the OTHER ticker of its ISIN reads the same card alone and on 0", async () => {
     // Only these two cards: TMPV 400 (WS_HOLD's) and TATAMOTORS 410 (WS_OTHER's).
     // P13's and N17's TATAMOTORS 1000 cards live in PRIMARY and NAMES, and BASIS
     // holds a BEL 400 call — so the filter is symbol AND strike.
-    const pairIn = (id: number) => {
+    const pairIn = async (id: number) => {
       select(id);
-      runPage();
+      (await runPage());
       const out = seen.groups
         .filter((g) => ["TMPV", "TATAMOTORS"].includes(g.symbol))
         .filter((g) => g.legs.some((l) => l.kind !== "UL" && (l.strike === 400 || l.strike === 410)))
@@ -1097,22 +1100,22 @@ describe("L1 — one canonical-ISIN rule on both sides: every whitespace charact
       select(PRIMARY);
       return out;
     };
-    const hold = pairIn(WS_HOLD);
-    const other = pairIn(WS_OTHER);
+    const hold = (await pairIn(WS_HOLD));
+    const other = (await pairIn(WS_OTHER));
     // Measured before: [["TMPV", "short-call", "Unlimited", []]] — the shares WS_HOLD
     // holds were invisible to the only account that holds them.
     expect(hold).toEqual([["TMPV", "covered-call", "Computed at underlying = 0", [["long", 100, 380]]]]);
     expect(other).toEqual([["TATAMOTORS", "short-call", "Unlimited", []]]);
     // Measured before, on 0: TMPV read "covered-call" while reading "short-call ·
     // Unlimited" in WS_HOLD's own view — WS_OTHER's ticker carried the row in.
-    expect(pairIn(ALL), "a card changed between a single account and All accounts").toEqual(
+    expect((await pairIn(ALL)), "a card changed between a single account and All accounts").toEqual(
       [...hold, ...other].sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
     );
   });
 
-  it("the payload names the option-side TICKER, never the stored company name, and carries no account id", () => {
+  it("the payload names the option-side TICKER, never the stored company name, and carries no account id", async () => {
     select(ALL);
-    const tree = runPage();
+    const tree = (await runPage());
     select(PRIMARY);
     const find = (node: unknown): Record<string, unknown> | null => {
       if (!node || typeof node !== "object") return null;
@@ -1149,36 +1152,36 @@ describe("L1 — one canonical-ISIN rule on both sides: every whitespace charact
 });
 
 describe("P14 (page half) — a compact future stored without an expiry", () => {
-  it("in the call's own month: both tiles Not computed, with its own note on the card and in each tile's title", () => {
+  it("in the call's own month: both tiles Not computed, with its own note on the card and in each tile's title", async () => {
     select(PRIMARY);
-    const [g] = groupsFor("NIFTY");
+    const [g] = (await groupsFor("NIFTY"));
     expect(g.strategyId).toBe("covered-call");
     expect(g.capLabel).toEqual({ maxProfit: "Not computed", maxLoss: "Not computed" });
     expect(underlyingExpiryNote(g)).toBe(STRATEGY_COPY.underlyingExpiryUnknownNote);
-    const html = renderHtml();
+    const html = (await renderHtml());
     expect(textOf(html)).toContain(STRATEGY_COPY.underlyingExpiryUnknownNote);
     // The title path on the two blank tiles — and only NIFTY's card carries it.
     expect(html.split(`title="${STRATEGY_COPY.underlyingExpiryUnknownNote}"`)).toHaveLength(3);
   });
 
-  it("a month strictly before settles first (R104's note); strictly after keeps its figures", () => {
+  it("a month strictly before settles first (R104's note); strictly after keeps its figures", async () => {
     select(PRIMARY);
-    const [fin] = groupsFor("FINNIFTY");
+    const [fin] = (await groupsFor("FINNIFTY"));
     expect(fin.capLabel).toEqual({ maxProfit: "Not computed", maxLoss: "Not computed" });
     expect(underlyingExpiryNote(fin)).toBe(STRATEGY_COPY.underlyingExpiresFirstNote);
-    const [mid] = groupsFor("MIDCPNIFTY");
+    const [mid] = (await groupsFor("MIDCPNIFTY"));
     expect(mid.notComputed).toEqual({ maxProfit: false, maxLoss: false });
     expect(underlyingExpiryNote(mid)).toBeNull();
   });
 });
 
 describe("R104 (page half) — a future's own expiry reaches its leg", () => {
-  it("the query carries the future's expiry, and the card blanks both figures and says why", () => {
+  it("the query carries the future's expiry, and the card blanks both figures and says why", async () => {
     select(PRIMARY);
     // By symbol: the P14 compact futures above are futures too.
     const fut = trades.getOpenUnderlyingPositions().find((r) => r.symbol === "BANKNIFTY");
     expect(fut?.expiry).toBe("2026-09-24");
-    const text = renderPage();
+    const text = (await renderPage());
     expect(text).toContain("|BANKNIFTY|Covered Call|");
     expect(text).toContain(STRATEGY_COPY.underlyingExpiresFirstNote);
   });

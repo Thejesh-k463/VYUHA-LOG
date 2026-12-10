@@ -774,11 +774,11 @@ const WAVE_FILES = [
   // B4
   "lib/import/broker-identity.ts",
   "lib/analytics/data-quality.ts",
-  "app/data-quality/page.tsx",
+  "app/(app)/data-quality/page.tsx",
   "app/data-quality/actions.ts",
   "components/quality/duplicate-fix.tsx",
   // B5
-  "app/risk/page.tsx",
+  "app/(app)/risk/page.tsx",
   "components/risk/expiry-obligations.tsx",
   "components/risk/risk-cockpit-client.tsx",
   "components/risk/spot-mark-editor.tsx",

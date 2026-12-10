@@ -7,6 +7,7 @@ import { verifyLicenseKey, SKU_LABELS, ENTITLEMENT_PATHS, LICENSE_PUBLIC_KEY_PEM
 import { getMachineId } from "@/lib/machine-id.server";
 import { encryptSecret } from "@/lib/vault";
 import { recordAudit } from "@/lib/audit";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -16,7 +17,7 @@ function revalidate() {
   for (const p of ENTITLEMENT_PATHS) revalidatePath(p);
 }
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
 
@@ -62,4 +63,4 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ ok: false, message: "Unknown action" }, { status: 400 });
-}
+});

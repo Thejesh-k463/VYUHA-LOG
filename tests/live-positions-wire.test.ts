@@ -58,7 +58,7 @@ beforeAll(async () => {
   t = await openTempDb("live-positions-wire", { seed: true });
   live = await import("@/components/live/load-desk");
   riskRoute = await import("@/app/api/positions/risk/route");
-  tradesPage = (await import("@/app/trades/page")).default as typeof tradesPage;
+  tradesPage = (await import("@/app/(app)/trades/page")).default as typeof tradesPage;
 
   t.db.insert(t.schema.accounts).values({ id: SWING, name: "Swing", isDefault: false }).run();
   t.db.update(t.schema.settings).set({ equityCapital: 1_000_000, selectedAccountId: 0 }).run();

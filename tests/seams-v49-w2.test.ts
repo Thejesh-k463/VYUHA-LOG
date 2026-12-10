@@ -265,12 +265,12 @@ describe("seams 2+3 — one stored contract mark prices /risk and /performance a
   });
 
   it("seam 2: /risk prices the option at the 0085 mark and /performance's terminal value carries the SAME mark", async () => {
-    const risk = (await import("@/app/risk/page")).default as () => unknown;
-    const perf = (await import("@/app/reports/performance/page")).default as () => unknown;
-    const inputs = collectProps(risk(), "inputs")[0] as Array<{ id: number; mtm: number; qty: number; entry: number }>;
+    const risk = (await import("@/app/(app)/risk/page")).default as () => unknown;
+    const perf = (await import("@/app/(app)/reports/performance/page")).default as () => unknown;
+    const inputs = collectProps((await risk()), "inputs")[0] as Array<{ id: number; mtm: number; qty: number; entry: number }>;
     const riskMtm = inputs.find((p) => p.id === OPT)!.mtm;
     expect(riskMtm).toBe(MARK);
-    const text = flat(perf()).join("");
+    const text = flat((await perf())).join("");
     const m = text.match(/starting capital \(₹([\d,]+)\)[\s\S]*?over ₹([\d,]+) terminal value/);
     expect(m).not.toBeNull();
     const num = (s: string) => Number(s.replace(/,/g, ""));
@@ -294,8 +294,8 @@ describe("seams 2+3 — one stored contract mark prices /risk and /performance a
     expect(data.gapHeat.atStopsP).toBe(200_000);
     expect(data.heat.openRiskP).toBe(data.gapHeat.atStopsP);
     expect(data.gapHeat.stoplessRows).toBe(1);
-    const risk = (await import("@/app/risk/page")).default as () => unknown;
-    expect(flat(risk()).join("")).toContain(GAP_HEAT_COPY.pair(inr(200_000 / 100), inr(data.gapHeat.ifGapP! / 100)));
+    const risk = (await import("@/app/(app)/risk/page")).default as () => unknown;
+    expect(flat((await risk())).join("")).toContain(GAP_HEAT_COPY.pair(inr(200_000 / 100), inr(data.gapHeat.ifGapP! / 100)));
   });
 
   it("seam 3: no stop anywhere → A null AND openRiskP null (unmeasured, never ₹0); /risk prints no card", async () => {
@@ -304,8 +304,8 @@ describe("seams 2+3 — one stored contract mark prices /risk and /performance a
       const live = await import("@/components/live/load-desk");
       const data = (await live.loadLiveDesk({ pro: true })) as unknown as { heat: { openRiskP: number | null }; gapHeat: { atStopsP: number | null } };
       expect([data.gapHeat.atStopsP, data.heat.openRiskP]).toEqual([null, null]);
-      const risk = (await import("@/app/risk/page")).default as () => unknown;
-      expect(flat(risk()).join("")).not.toContain("if they gap");
+      const risk = (await import("@/app/(app)/risk/page")).default as () => unknown;
+      expect(flat((await risk())).join("")).not.toContain("if they gap");
     } finally {
       run("UPDATE trades SET sl_planned = 100 WHERE id = ?", OPT);
       run("UPDATE trades SET sl_planned = 1350 WHERE id = ?", SHORT);
@@ -330,8 +330,8 @@ describe("seams 2+3 — one stored contract mark prices /risk and /performance a
       { tradeId: stg, kind: "entry", seq: 2, tradeDate: plusDays(-4), qty: 50, price: 200, chargesTotal: 0, netPnl: 0 },
     ] as never).run();
     try {
-      const risk = (await import("@/app/risk/page")).default as () => unknown;
-      const tree = risk();
+      const risk = (await import("@/app/(app)/risk/page")).default as () => unknown;
+      const tree = (await risk());
       const inputs = collectProps(tree, "inputs")[0] as Parameters<typeof computeExposure>[0];
       const e = computeExposure(inputs, 2_000_000);
       expect(e.positions.find((p) => p.id === stg)!.openRiskAmt).toBeNull(); // W0 B4b: unmeasured
@@ -362,7 +362,7 @@ describe("seams 2+3 — one stored contract mark prices /risk and /performance a
       { tradeId: stg, kind: "entry", seq: 2, tradeDate: plusDays(-4), qty: 50, price: 200, chargesTotal: 0, netPnl: 0 },
     ] as never).run();
     try {
-      const text = flat(((await import("@/app/risk/page")).default as () => unknown)()).join("");
+      const text = flat((await ((await import("@/app/(app)/risk/page")).default as () => unknown)())).join("");
       expect(text).toContain(GAP_HEAT_COPY.pair(inr(500), inr(500)));
       // OPT 75 × 160 + SHORT 10 × 1300 + TCS 5 × 3000 + the ladder's unstopped 50 × 150 = ₹47,500 over 4 rows.
       expect(text).toContain(GAP_HEAT_COPY.stopless(inr(47_500), 4));
@@ -389,11 +389,11 @@ describe("seams 2+3 — one stored contract mark prices /risk and /performance a
       plusDays(-1), "NIFTY", "IDO", EXP, EXP, 2350000, "PE", 70, 70, 900, "seed",
     );
     try {
-      const risk = (await import("@/app/risk/page")).default as () => unknown;
-      const perf = (await import("@/app/reports/performance/page")).default as () => unknown;
-      const inputs = collectProps(risk(), "inputs")[0] as Array<{ id: number; mtm: number }>;
+      const risk = (await import("@/app/(app)/risk/page")).default as () => unknown;
+      const perf = (await import("@/app/(app)/reports/performance/page")).default as () => unknown;
+      const inputs = collectProps((await risk()), "inputs")[0] as Array<{ id: number; mtm: number }>;
       expect(inputs.find((p) => p.id === SHORT_OPT)!.mtm).toBe(70);
-      const m = flat(perf()).join("").match(/starting capital \(₹([\d,]+)\)[\s\S]*?over ₹([\d,]+) terminal value/)!;
+      const m = flat((await perf())).join("").match(/starting capital \(₹([\d,]+)\)[\s\S]*?over ₹([\d,]+) terminal value/)!;
       const num = (s: string) => Number(s.replace(/,/g, ""));
       expect(num(m[2]) - num(m[1])).toBe(500 + (MARK - 120) * 75 + (90 - 70) * 75);
     } finally {
@@ -410,8 +410,8 @@ describe("seams 2+3 — one stored contract mark prices /risk and /performance a
       const pro = getEntitlement().pro;
       expect(pro).toBe(false);
       expect(JSON.stringify(await live.loadLiveDesk({ pro }))).not.toContain("gapHeat");
-      const risk = (await import("@/app/risk/page")).default as () => unknown;
-      expect(flat(risk()).join("")).not.toContain("if they gap");
+      const risk = (await import("@/app/(app)/risk/page")).default as () => unknown;
+      expect(flat((await risk())).join("")).not.toContain("if they gap");
     } finally {
       proNow();
     }
@@ -490,7 +490,7 @@ describe("seam 7 — an uploaded NIL day reads 'none' on /surveillance; a missin
     const { POST } = await import("@/app/api/restrictions/route");
     return POST(new Request("http://x/api/restrictions", { method: "POST", body: JSON.stringify({ action: "file", text, fileName }) }));
   };
-  const page = async () => flat(((await import("@/app/surveillance/page")).default as () => unknown)()).join("");
+  const page = async () => flat((await ((await import("@/app/(app)/surveillance/page")).default as () => unknown)())).join("");
 
   it("NIL upload for 08-DEC-2026 → NIL on 8 Dec (to 23:59 IST); 00:30 IST 9 Dec → unknown; a truncated file is refused and writes nothing", async () => {
     const res = await post("Securities in Ban For Trade Date 08-DEC-2026: NIL\n", "fo_secban_08122026.csv");

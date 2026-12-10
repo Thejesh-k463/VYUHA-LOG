@@ -4,6 +4,7 @@ import { runAutoMtm } from "@/lib/jobs/auto-mtm";
 import { isAutoMtmEnabled, runBhavcopyCatchup } from "@/lib/jobs/bhavcopy-catchup";
 import { runFoMarks } from "@/lib/jobs/fo-bhavcopy";
 import { runFoBan } from "@/lib/jobs/fo-ban";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -16,7 +17,7 @@ export const runtime = "nodejs";
  *  backfill's pace. It is fired with `void` — the response never waits on it —
  *  and the shared progress envelope plus a process lock keep it to one run at
  *  a time (lib/jobs/bhavcopy-catchup.ts). */
-export async function POST() {
+export const POST = tenantRoute(async function POST() {
   const outcome = await runAutoMtm();
   if (outcome.ran) {
     for (const p of ["/", "/risk", "/equity", "/active", "/reports/performance", "/strategies"]) revalidatePath(p);
@@ -38,4 +39,4 @@ export async function POST() {
   })();
   // The body stays the auto-MTM outcome only (pinned: tests/seams-v42-fix4 S5a).
   return NextResponse.json({ ok: true, ...outcome });
-}
+});

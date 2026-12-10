@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getItrExportRows } from "@/lib/queries/tax-itr";
 import { getEntitlement } from "@/lib/queries/license";
 import { resolveTaxScope, taxScopeHeader } from "@/lib/queries/tax-scope";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export const dynamic = "force-dynamic";
  * door around the gate. Every other entitlement state renders the page's
  * content, so it gets the export too.
  */
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   const ent = getEntitlement();
   if (!(ent.state === "licensed" || ent.pro || ent.enforcement === "banner")) {
     return NextResponse.json({ ok: false, message: "Vyuha Pro required." }, { status: 403 });
@@ -31,4 +32,4 @@ export async function GET(req: Request) {
   const scope = resolveTaxScope(person);
   const rows = getItrExportRows(person);
   return NextResponse.json({ ok: true, rows, total: rows.length, scope: taxScopeHeader(scope) });
-}
+});

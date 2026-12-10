@@ -44,7 +44,7 @@ let capitalQ: typeof import("@/lib/queries/capital");
 let ca: typeof import("@/lib/corporate-actions-apply");
 let ledgerQ: typeof import("@/lib/queries/ledger");
 let desk: typeof import("@/components/live/load-desk");
-let riskPage: typeof import("@/app/risk/page");
+let riskPage: typeof import("@/app/(app)/risk/page");
 let riskClient: typeof import("@/components/risk/risk-cockpit-client");
 const ids: Record<string, number> = {};
 
@@ -90,7 +90,7 @@ beforeAll(async () => {
     import("@/lib/corporate-actions-apply"),
     import("@/lib/queries/ledger"),
     import("@/components/live/load-desk"),
-    import("@/app/risk/page"),
+    import("@/app/(app)/risk/page"),
     import("@/components/risk/risk-cockpit-client"),
   ]);
 }, 30_000);

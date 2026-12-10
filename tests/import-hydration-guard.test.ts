@@ -62,11 +62,11 @@ const FILES = [
   "components/import/broker-connect.tsx",
   "components/import/remove-broker-panel.tsx",
   "components/import/import-client.tsx",
-  "app/import/page.tsx",
+  "app/(app)/import/page.tsx",
   "components/system/search-panel.tsx",
   "components/system/use-panel-drag.ts",
   "components/ui/popover.tsx",
-  "app/reports/reconcile/page.tsx",
+  "app/(app)/reports/reconcile/page.tsx",
   "components/reports/reconcile-tables.tsx",
 ];
 

@@ -7,6 +7,7 @@ import { toLensRow, lensChargeHeads } from "@/lib/domain/lens-edge";
 import { computeKpis } from "@/lib/analytics/metrics";
 import { runRules } from "@/lib/intelligence/insight";
 import { GROUP_RULES } from "@/lib/intelligence/rules/group";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -37,7 +38,7 @@ export const runtime = "nodejs";
  * through `toLensRow`, so the Pro allow-list remains the single gate: an
  * unlicensed copy gets no `insights` key here either.
  */
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   const url = new URL(req.url);
   const lens = url.searchParams.get("lens");
   const key = url.searchParams.get("key");
@@ -82,4 +83,4 @@ export async function GET(req: Request) {
     chargeHeads: row.totals.chargeHeads,
     insights: row.insights,
   });
-}
+});

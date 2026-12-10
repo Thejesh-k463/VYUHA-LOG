@@ -231,11 +231,11 @@ describe("payoffSeries draws exactly the points the engine drew inline", () => {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 let t: TempDb;
-let page: typeof import("@/app/strategies/page");
+let page: typeof import("@/app/(app)/strategies/page");
 
 beforeAll(async () => {
   t = await openTempDb("strategies-payload", { seed: true });
-  page = await import("@/app/strategies/page");
+  page = await import("@/app/(app)/strategies/page");
 
   const row = (over: Record<string, unknown>) => tradeRow({ accountId: 1, isOpen: true, ...over });
   const option = (symbol: string, optionType: "CE" | "PE", strike: number, over: Record<string, unknown>) =>
@@ -298,9 +298,9 @@ type Group = Record<string, unknown> & { key: string; symbol: string; legs: Opti
 type ChartProps = { legs: OptionLeg[]; breakevens: number[]; spot: number | null } & Record<string, unknown>;
 
 /** The props the page hands its client island, on one licence. */
-function clientProps(pro: boolean) {
+async function clientProps(pro: boolean) {
   ent.pro = pro;
-  const el = findElem(page.default(), (e) => e.type === StrategiesClient);
+  const el = findElem((await page.default()), (e) => e.type === StrategiesClient);
   ent.pro = true;
   if (!el) throw new Error("the strategies page no longer renders <StrategiesClient>");
   const groups = el.props.groups as Group[];
@@ -341,8 +341,8 @@ const MEASURED_BYTES = { now: 3766, nowOnce: 2822, before: 17149, beforeOnce: 99
 const LEG_FIELDS = ["symbol", "expiry", "kind", "optionType", "strike", "side", "qty", "premium", "expiryUnknown", "contractMonth"];
 
 describe("the page no longer ships the series (Pro build)", () => {
-  it("the fixture is the page's own: four cards, one of each case", () => {
-    const { groups } = clientProps(true);
+  it("the fixture is the page's own: four cards, one of each case", async () => {
+    const { groups } = (await clientProps(true));
     expect(groups.map((g) => [g.symbol, g.strategyId])).toEqual([
       ["IDEA", "long-call"],
       ["INFY", "protective-put"],
@@ -351,16 +351,16 @@ describe("the page no longer ships the series (Pro build)", () => {
     ]);
   });
 
-  it("no group carries `payoff`, and the word is no key anywhere in the client's props", () => {
-    const { groups, wire } = clientProps(true);
+  it("no group carries `payoff`, and the word is no key anywhere in the client's props", async () => {
+    const { groups, wire } = (await clientProps(true));
     for (const g of groups) expect(Object.keys(g), g.key).not.toContain("payoff");
     expect(keysIn(wire).has("payoff"), "a payoff series is back in the payload").toBe(false);
     // The series under another name is the same regression: no array of price/pnl points at all.
     expect(wire).not.toContain('"pnl"');
   });
 
-  it("each chart is handed the group's OWN legs and breakevens — the same arrays, so the payload states them once", () => {
-    const { groups, chartOf } = clientProps(true);
+  it("each chart is handed the group's OWN legs and breakevens — the same arrays, so the payload states them once", async () => {
+    const { groups, chartOf } = (await clientProps(true));
     for (const g of groups) {
       const chart = chartOf(g.key);
       expect(Object.keys(chart).sort(), g.key).toEqual(["breakevens", "legs", "spot"]);
@@ -369,8 +369,8 @@ describe("the page no longer ships the series (Pro build)", () => {
     }
   });
 
-  it("…and from them the browser draws the engine's series for the page's own legs", () => {
-    const { groups, chartOf } = clientProps(true);
+  it("…and from them the browser draws the engine's series for the page's own legs", async () => {
+    const { groups, chartOf } = (await clientProps(true));
     for (const g of groups) {
       const chart = overTheWire(chartOf(g.key));
       const [engine] = buildStrategies(g.legs as PositionedLeg[]);
@@ -380,8 +380,8 @@ describe("the page no longer ships the series (Pro build)", () => {
     expect(payoffSeries(groups[0].legs, groups[0].breakevens)[PAYOFF_POINTS - 1]).toEqual({ price: 60, pnl: 1982000 });
   });
 
-  it("the bytes: `groups` + `charts` are a fraction of what they were with the series in them", () => {
-    const { groups, chartOf } = clientProps(true);
+  it("the bytes: `groups` + `charts` are a fraction of what they were with the series in them", async () => {
+    const { groups, chartOf } = (await clientProps(true));
     const bytes = (v: unknown) => JSON.stringify(v).length;
     const seriesOf = (g: Group) => payoffSeries(g.legs, g.breakevens);
     // NOW, as the page builds it. JSON has no references, so the legs each chart
@@ -404,16 +404,16 @@ describe("the page no longer ships the series (Pro build)", () => {
 });
 
 describe("a free build's payload loses one field and gains none (invariant 7)", () => {
-  it("every group carries exactly the fields it carried before, less `payoff`", () => {
-    const { groups } = clientProps(false);
+  it("every group carries exactly the fields it carried before, less `payoff`", async () => {
+    const { groups } = (await clientProps(false));
     expect(groups).toHaveLength(4);
     for (const g of groups) expect(Object.keys(g).sort(), g.key).toEqual([...GROUP_FIELDS_NOW].sort());
     expect(GROUP_FIELDS_BEFORE.filter((f) => !GROUP_FIELDS_NOW.includes(f))).toEqual(["payoff"]);
     expect(GROUP_FIELDS_NOW.filter((f) => !GROUP_FIELDS_BEFORE.includes(f))).toEqual([]);
   });
 
-  it("every leg carries only the fields the page has always built, and the chart is handed nothing else", () => {
-    const { groups, chartOf } = clientProps(false);
+  it("every leg carries only the fields the page has always built, and the chart is handed nothing else", async () => {
+    const { groups, chartOf } = (await clientProps(false));
     for (const g of groups) {
       for (const l of [...g.legs, ...g.ulLegs]) {
         expect(Object.keys(l).filter((k) => !LEG_FIELDS.includes(k)), g.key).toEqual([]);
@@ -426,14 +426,14 @@ describe("a free build's payload loses one field and gains none (invariant 7)", 
     }
   });
 
-  it("the withheld name and id are nowhere in the SERIALISED props — groups, charts, shelf and picker together", () => {
+  it("the withheld name and id are nowhere in the SERIALISED props — groups, charts, shelf and picker together", async () => {
     const ratio = getStrategyDef("call-ratio-spread")!;
     expect(ratio.legacyFree, "the fixture must be a shape a free build is denied").toBe(false);
-    const pro = clientProps(true);
+    const pro = (await clientProps(true));
     expect(pro.wire, "the control: a Pro build's payload does carry the name").toContain(ratio.name);
     expect(pro.wire).toContain('"strategyId":"call-ratio-spread"');
 
-    const free = clientProps(false);
+    const free = (await clientProps(false));
     expect(free.props.pro).toBe(false);
     expect(free.props.picker).toBeNull();
     expect(free.wire).not.toContain("call-ratio-spread");
@@ -444,9 +444,9 @@ describe("a free build's payload loses one field and gains none (invariant 7)", 
     expect(free.groups.find((g) => g.symbol === "SBIN")!.displayName).toBe(getStrategyDef("bull-call-spread")!.name);
   });
 
-  it("a free payload differs from a Pro one ONLY in what withholdForFree substitutes — no key a Pro payload lacks", () => {
-    const pro = clientProps(true);
-    const free = clientProps(false);
+  it("a free payload differs from a Pro one ONLY in what withholdForFree substitutes — no key a Pro payload lacks", async () => {
+    const pro = (await clientProps(true));
+    const free = (await clientProps(false));
     expect([...keysIn(free.wire)].filter((k) => !keysIn(pro.wire).has(k)), "a key only the free payload carries").toEqual([]);
     const differing = (a: Group, b: Group) => Object.keys(a).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])).sort();
     expect(free.groups.map((g, i) => [g.symbol, differing(g, pro.groups[i])])).toEqual([
@@ -458,9 +458,9 @@ describe("a free build's payload loses one field and gains none (invariant 7)", 
     ]);
   });
 
-  it("the payoff curve stays free: a free build's chart draws the very series a Pro build's does", () => {
-    const pro = clientProps(true);
-    const free = clientProps(false);
+  it("the payoff curve stays free: a free build's chart draws the very series a Pro build's does", async () => {
+    const pro = (await clientProps(true));
+    const free = (await clientProps(false));
     for (const g of free.groups) {
       const mine = overTheWire(free.chartOf(g.key));
       const theirs = overTheWire(pro.chartOf(g.key));
@@ -509,7 +509,7 @@ describe("withoutPayoff — one field out, nothing else moved", () => {
 });
 
 describe("the wiring, on comment-stripped source", () => {
-  const pageSrc = source("app/strategies/page.tsx");
+  const pageSrc = source("app/(app)/strategies/page.tsx");
   const chartSrc = source("components/reports/payoff-chart.tsx");
 
   it("the page drops the series AFTER the withholding, and hands the chart legs — never a series", () => {

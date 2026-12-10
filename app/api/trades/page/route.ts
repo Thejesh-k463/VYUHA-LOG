@@ -6,6 +6,7 @@ import {
 import { SEGMENTS, BROKERS, BUCKETS } from "@/lib/domain/constants";
 import { TRADES_QUERY_VIEWS } from "@/lib/domain/trades-query";
 import type { TradeView } from "@/lib/analytics/trade-status";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,7 +52,7 @@ function readFilters(url: URL): TradesPageFilters {
   };
 }
 
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   const url = new URL(req.url);
   const filters = readFilters(url);
 
@@ -77,4 +78,4 @@ export async function GET(req: Request) {
 
   const page = getTradesPage(filters, cursor, limit);
   return NextResponse.json({ ok: true, ...page });
-}
+});

@@ -46,7 +46,7 @@ beforeAll(async () => {
   await loadOracleConsumers();
   await seedOracleBook(t);
   q = await import("@/lib/queries/trades");
-  page = (await import("@/app/page")).default as typeof page;
+  page = (await import("@/app/(app)/page")).default as typeof page;
   exportRoute = await import("@/app/api/dashboard/export/route");
 
   // A dated, multi-segment tail per account, so the curve, the calendar, the
@@ -127,7 +127,7 @@ const named = (n: string) => (e: El) => typeof e.type === "function" && (e.type 
  * followed too, so a revert fails on what the client is handed, not on a name.
  */
 async function dashboardClientProps(sp: Record<string, string> = {}): Promise<Record<string, unknown>> {
-  const tree = page({ searchParams: Promise.resolve(sp) });
+  const tree = (await page({ searchParams: Promise.resolve(sp) }));
   const figures = findEl(tree, named("DashboardFigures"));
   const client = figures
     ? ((await (figures.type as (p: Record<string, unknown>) => Promise<El>)(figures.props)) as El)

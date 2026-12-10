@@ -192,11 +192,11 @@ beforeAll(async () => {
   riskClient = (await import("@/components/risk/risk-cockpit-client")) as unknown as Record<string, unknown>;
   tradesClient = (await import("@/components/trades/trades-client")) as unknown as Record<string, unknown>;
   ipoClient = (await import("@/components/ipo/ipo-client")) as unknown as Record<string, unknown>;
-  riskPage = (await import("@/app/risk/page")).default as () => unknown;
-  strategiesPage = (await import("@/app/strategies/page")).default as () => unknown;
+  riskPage = (await import("@/app/(app)/risk/page")).default as () => unknown;
+  strategiesPage = (await import("@/app/(app)/strategies/page")).default as () => unknown;
   selectAccount(SPOT);
-  renderToStaticMarkup(strategiesPage() as React.ReactElement);
-  riskPage();
+  renderToStaticMarkup((await strategiesPage()) as React.ReactElement);
+  (await riskPage());
   selectAccount(0);
 }, 120_000);
 
@@ -629,14 +629,14 @@ describe("C8 · N11: a position the pull built from two fills is closed on its l
   let staged: ReturnType<typeof storedRows>[number];
   let plain: ReturnType<typeof storedRows>[number];
 
-  it("/risk: the page's tranches reach the control, which links the staged row to its ladder and keeps 'Close position' for the plain one", () => {
+  it("/risk: the page's tranches reach the control, which links the staged row to its ladder and keeps 'Close position' for the plain one", async () => {
     commitAngel(DQ_STAGED, "2026-09-01", [angelFill("STAGEDX", "BUY", 60, 500, "10:00:00"), angelFill("STAGEDX", "BUY", 40, 510, "10:30:00")]);
     commitAngel(DQ_STAGED, "2026-09-02", [angelFill("PLAINX", "BUY", 50, 300, "10:00:00")]);
     [staged, plain] = storedRows(DQ_STAGED);
     expect([staged.staged, legsOf(staged.id).length, plain.staged]).toEqual([true, 2, false]);
 
     selectAccount(DQ_STAGED);
-    const cockpit = findElem(riskPage(), (e) => e.type === riskClient.RiskCockpitClient);
+    const cockpit = findElem((await riskPage()), (e) => e.type === riskClient.RiskCockpitClient);
     if (!cockpit) throw new Error("the risk page no longer renders <RiskCockpitClient>");
     const { inputs, capitals } = cockpit.props as unknown as { inputs: Parameters<typeof computeExposure>[0]; capitals: { all: number } };
     const positions = computeExposure(inputs, capitals.all).positions;
@@ -715,7 +715,7 @@ describe("C9 · N16 + N19: /strategies on All accounts (STRAT query → page →
   const cardOf = (text: string, symbol: string) => text.split(STRATEGY_COPY.footer).filter((ch) => ch.includes(`|${symbol}|`));
   let text = "";
 
-  it("account B's basis-unknown sale of 100 RELIANCE does not uncover account A's covered call: Custom (2 legs), bounded, and the note names a covered call", () => {
+  it("account B's basis-unknown sale of 100 RELIANCE does not uncover account A's covered call: Custom (2 legs), bounded, and the note names a covered call", async () => {
     t.db
       .insert(t.schema.trades)
       .values([
@@ -743,7 +743,7 @@ describe("C9 · N16 + N19: /strategies on All accounts (STRAT query → page →
       .run();
     freezeAt("2026-09-08T09:30:00.000Z");
     selectAccount(0);
-    text = textOf(renderToStaticMarkup(strategiesPage() as React.ReactElement));
+    text = textOf(renderToStaticMarkup((await strategiesPage()) as React.ReactElement));
     const rel = cardOf(text, "RELIANCE");
     expect(rel).toHaveLength(1);
     // THE assertions (on revert of page.tsx or queries/trades.ts the other
@@ -754,7 +754,7 @@ describe("C9 · N16 + N19: /strategies on All accounts (STRAT query → page →
     expect(rel[0]).toContain("a covered call");
 
     selectAccount(ST_A);
-    const own = cardOf(textOf(renderToStaticMarkup(strategiesPage() as React.ReactElement)), "RELIANCE");
+    const own = cardOf(textOf(renderToStaticMarkup((await strategiesPage()) as React.ReactElement)), "RELIANCE");
     expect(own.map((c) => c.includes("|Custom (2 legs)|") && !c.includes("Unlimited")), "the account's own view agrees with the aggregate").toEqual([true]);
   });
 
@@ -775,15 +775,15 @@ describe("C9 · N16 + N19: /strategies on All accounts (STRAT query → page →
 
 describe("C10 · N23: a stored mark ₹800 and a later official close (SPOT → risk page → ExpiryObligations)", () => {
   const dayOffset = (n: number) => new Date(Date.parse(`${todayIstIso()}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-  const panelHtml = () => {
+  const panelHtml = async () => {
     selectAccount(SPOT);
-    const el = findElem(riskPage(), (e) => e.type === ExpiryObligations);
+    const el = findElem((await riskPage()), (e) => e.type === ExpiryObligations);
     if (!el) throw new Error("the risk page no longer renders <ExpiryObligations>");
     const props = el.props as unknown as React.ComponentProps<typeof ExpiryObligations>;
     return { spot: props.spotRefs?.TATASTEEL, html: renderToStaticMarkup(React.createElement(ExpiryObligations, props)) };
   };
 
-  it("a later close at the SAME price prints no notice; a later close at ₹820 does, on the row", () => {
+  it("a later close at the SAME price prints no notice; a later close at ₹820 does, on the row", async () => {
     t.db
       .insert(t.schema.trades)
       .values(
@@ -807,13 +807,13 @@ describe("C10 · N23: a stored mark ₹800 and a later official close (SPOT → 
     t.db.insert(t.schema.mtmPrices).values({ symbol: "TATASTEEL", tradingsymbol: "TATASTEEL", price: 800, asOfDate: dayOffset(-3) }).run();
     t.db.insert(t.schema.priceHistory).values({ symbol: "TATASTEEL", date: dayOffset(-1), close: 800, source: "bhavcopy" }).run();
 
-    const same = panelHtml();
+    const same = (await panelHtml());
     expect(same.spot).toEqual({ value: 800, source: "mark", asOf: dayOffset(-3), close: { price: 800, asOf: dayOffset(-1) } });
     // THE assertion (on revert of spot-ref.ts: "Official close …: ₹800.00 — differs from your mark ₹800.00").
     expect(same.html).not.toContain("Official close");
 
     t.db.insert(t.schema.priceHistory).values({ symbol: "TATASTEEL", date: dayOffset(0), close: 820, source: "bhavcopy" }).run();
-    expect(panelHtml().html).toContain(`Official close ${dayOffset(0)}: ₹820.00 — differs from your mark ₹800.00`);
+    expect((await panelHtml()).html).toContain(`Official close ${dayOffset(0)}: ₹820.00 — differs from your mark ₹800.00`);
   });
 });
 

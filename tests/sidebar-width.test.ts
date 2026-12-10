@@ -38,7 +38,7 @@ const code = (rel: string) =>
 
 const SIDEBAR = "components/layout/sidebar.tsx";
 const HOOK = "components/layout/use-sidebar-width.ts";
-const LAYOUT = "app/layout.tsx";
+const LAYOUT = "app/(app)/layout.tsx";
 const DESK = "components/live/tracker-client.tsx";
 
 describe("the stored envelope (W10)", () => {

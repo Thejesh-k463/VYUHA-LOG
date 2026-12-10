@@ -127,7 +127,7 @@ describe("DB-F14 (UX-13 remainder) — Costs scope labels and table overflow", (
     // wraps one is not caught. KNOWN (outside FX-UI-a's set, listed for the
     // session — not verified either way in a browser):
     const KNOWN = new Set([
-      "app/trades/report/page.tsx",
+      "app/(app)/trades/report/page.tsx",
       "components/sizing/lab-client.tsx",
       "components/sizing/write-back-dialog.tsx",
       "components/system/snapshot-card.tsx",

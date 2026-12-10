@@ -349,7 +349,7 @@ describe("D12 — no comment claims the pledge charge survives an unrecorded pri
 
 describe("D7 — the two pages that priced an unpriced row", () => {
   it("/equity invents no breakeven for a row with no stated funding", () => {
-    const page = src("app/equity/page.tsx");
+    const page = src("app/(app)/equity/page.tsx");
     // THE assertion (on revert: `mtf: { fundedAmount: p.fundedAmount, … }` with
     // the estimate inside it, so the Breakeven column stated a price built on
     // financing the journal never recorded).
@@ -357,7 +357,7 @@ describe("D7 — the two pages that priced an unpriced row", () => {
   });
 
   it("/targets leaves a null-funded row out of every MTF figure it states", () => {
-    const page = src("app/targets/equity/page.tsx");
+    const page = src("app/(app)/targets/equity/page.tsx");
     expect(page).toMatch(/fundedRow == null|p\.fundedAmount == null/);
     expect(page).not.toMatch(/funded \+= p\.fundedAmount;/);
   });

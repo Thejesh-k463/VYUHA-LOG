@@ -478,7 +478,7 @@ describe("one clock, India's (M-1)", () => {
   });
 
   it("the planner page dates itself on the SAME clock — no private UTC copy", () => {
-    const src = readFileSync(path.join(process.cwd(), "app/reports/advance-tax/page.tsx"), "utf8");
+    const src = readFileSync(path.join(process.cwd(), "app/(app)/reports/advance-tax/page.tsx"), "utf8");
     // `today` feeds computeAdvanceTax AND the editor's maxDate, so it must be
     // the ledger's own helper — a fourth private copy is how this defect
     // reappears (the week bucketer and the review card each had their own).

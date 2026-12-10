@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { playbooks, trades, tradingSessions } from "@/lib/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { recordAudit } from "@/lib/audit";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -20,7 +21,7 @@ function parseRules(v: unknown): string[] {
     .slice(0, 20);
 }
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
 
@@ -98,4 +99,4 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ ok: false, message: "Unknown action" }, { status: 400 });
-}
+});

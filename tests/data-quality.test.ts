@@ -1257,7 +1257,7 @@ describe("what a cross-account duplicate group SAYS it is", () => {
  * and falls back to `count` for the twenty issues that do not.
  */
 describe("the Data Quality page's issue badge", () => {
-  const src = readFileSync(path.join(process.cwd(), "app", "data-quality", "page.tsx"), "utf8");
+  const src = readFileSync(path.join(process.cwd(), "app", "(app)", "data-quality", "page.tsx"), "utf8");
 
   it("renders `affectedCount ?? count`, never `count` alone", () => {
     expect(src).toContain("{issue.affectedCount ?? issue.count}");

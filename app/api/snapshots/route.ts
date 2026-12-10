@@ -4,6 +4,7 @@ import { recordAudit } from "@/lib/audit";
 import { listSnapshots, snapshotKind } from "@/lib/queries/snapshots";
 import { restoreSnapshot, runSnapshotJob, snapshotsDir } from "@/lib/jobs/snapshots";
 import { CROSS_ORIGIN_MESSAGE, isSameOrigin } from "@/app/api/atlas/origin";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 /**
  * FE-14 rolling verified snapshots (v4.9.0 W3, B-SNAP).
@@ -21,11 +22,11 @@ import { CROSS_ORIGIN_MESSAGE, isSameOrigin } from "@/app/api/atlas/origin";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export const GET = tenantRoute(async function GET() {
   return NextResponse.json(listSnapshots(snapshotsDir()));
-}
+});
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   if (!isSameOrigin(req)) return NextResponse.json({ ok: false, message: CROSS_ORIGIN_MESSAGE }, { status: 403 });
   let body: { action?: unknown; name?: unknown };
   try {
@@ -52,4 +53,4 @@ export async function POST(req: Request) {
     return NextResponse.json(r, { status: r.ok ? 200 : 409 });
   }
   return NextResponse.json({ ok: false, message: "Unknown action." }, { status: 400 });
-}
+});

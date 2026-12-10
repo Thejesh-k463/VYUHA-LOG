@@ -13,7 +13,7 @@ import { PRESCRIPTIVE_LANGUAGE } from "@/lib/intelligence/insight";
 const root = path.resolve(__dirname, "..");
 const read = (p: string) => readFileSync(path.join(root, p), "utf8");
 
-const PAGE = "app/arjuns-eye/page.tsx";
+const PAGE = "app/(app)/arjuns-eye/page.tsx";
 const TAB_FILES = [
   "components/trade-craft/stop-loss-tab.tsx",
   "components/trade-craft/trailing-tab.tsx",

@@ -168,11 +168,11 @@ describe("README test counts agree with each other", () => {
     // a page.tsx whose whole body is a `redirect(` (the seven old analytics
     // routes now forwarding to their hub tab) is a forwarding address, not a
     // screen a user can be on — counting it would have said 52 for 45 screens.
-    // v5.0 W1 added a third: `app/tenant-probe/**` is the tenancy spike's probe (R1 §3.4c) — it answers 404
+    // v5.0 W1 added a third: `app/(app)/tenant-probe/**` is the tenancy spike's probe (R1 §3.4c) — it answers 404
     // unless VYUHA_TENANT_PROBE=1 is set, so no user of either edition can be on it.
     const pages = readdirSync(path.join(root, "app"), { recursive: true })
       .filter((f) => path.basename(String(f)) === "page.tsx")
-      .filter((f) => !String(f).replace(/\\/g, "/").startsWith("tenant-probe/"))
+      .filter((f) => !String(f).replace(/\\/g, "/").startsWith("(app)/tenant-probe/"))
       .filter((f) => !/\bredirect\(/.test(readFileSync(path.join(root, "app", String(f)), "utf8")));
     expect(pages.length, "app/ has no page.tsx at all — the derivation is reading the wrong tree").toBeGreaterThan(0);
     const cell = readme.match(

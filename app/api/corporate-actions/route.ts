@@ -7,6 +7,7 @@ import { parseCorporateActionList, type CorporateActionType } from "@/lib/analyt
 import { parseNseCorporateActions } from "@/lib/import/nse-corporate-actions";
 import { applyCorporateAction } from "@/lib/corporate-actions-apply";
 import { recordAudit } from "@/lib/audit";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -14,7 +15,7 @@ function revalidate() {
   for (const p of ["/corporate-actions", "/risk", "/cash", "/equity", "/active", "/"]) revalidatePath(p);
 }
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body !== "object") {
     return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
@@ -141,4 +142,4 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ ok: false, message: "Unknown action" }, { status: 400 });
-}
+});

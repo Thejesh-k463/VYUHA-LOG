@@ -23,6 +23,7 @@ import { getSelectedAccountId, getWriteAccountId } from "@/lib/queries/accounts"
 import { planAccountOf } from "@/lib/queries/broker-plan";
 import { sellChargerFor } from "@/lib/queries/ipos";
 import { hasLadder } from "@/lib/queries/staged";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -435,7 +436,7 @@ function syncLinkedTrade(tradeId: number, accountId: number, values: Record<stri
     .run();
 }
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   if (!body) return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
 
@@ -642,9 +643,9 @@ export async function POST(req: Request) {
   if (linkedTradeId) syncLinkedTrade(linkedTradeId, writeAccountId, values, null);
   revalidate();
   return NextResponse.json({ ok: true, message: "IPO added.", id: row!.id });
-}
+});
 
-export async function DELETE(req: Request) {
+export const DELETE = tenantRoute(async function DELETE(req: Request) {
   const id = Number(new URL(req.url).searchParams.get("id"));
   if (!Number.isFinite(id)) return NextResponse.json({ ok: false, message: "Bad id" }, { status: 400 });
   // Account enforcement mirrors lib/queries/delete.ts: the aggregate view may
@@ -657,4 +658,4 @@ export async function DELETE(req: Request) {
   db.delete(ipos).where(eq(ipos.id, id)).run();
   revalidate();
   return NextResponse.json({ ok: true, message: "IPO deleted." });
-}
+});

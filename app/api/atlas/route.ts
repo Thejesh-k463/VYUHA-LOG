@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { getVerifiedSnapshot, refreshAtlasSnapshot, NO_CHARTINK_LINE } from "@/lib/queries/atlas";
 import { getEntitlement } from "@/lib/queries/license";
 import { CROSS_ORIGIN_MESSAGE, isSameOrigin } from "./origin";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 /**
  * `GET /api/atlas`  — the latest stored snapshot, computed or not.
@@ -43,7 +44,7 @@ function proRefusal(): NextResponse | null {
   return null;
 }
 
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   if (!isSameOrigin(req)) return NextResponse.json({ error: CROSS_ORIGIN_MESSAGE }, { status: 403 });
   const refused = proRefusal();
   if (refused) return refused;
@@ -55,9 +56,9 @@ export async function GET(req: Request) {
     provenance: NO_CHARTINK_LINE,
     snapshot,
   });
-}
+});
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   if (!isSameOrigin(req)) return NextResponse.json({ error: CROSS_ORIGIN_MESSAGE }, { status: 403 });
   const refused = proRefusal();
   if (refused) return refused;
@@ -71,4 +72,4 @@ export async function POST(req: Request) {
     provenance: NO_CHARTINK_LINE,
     snapshot: result.snapshot,
   });
-}
+});

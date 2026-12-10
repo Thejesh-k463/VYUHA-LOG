@@ -757,7 +757,8 @@ describe("S7 — the desk only prompts for a feed the picker offers and a screen
   it("the Upstox prompt's href is a route this build actually has", () => {
     const href = CONNECT_PROMPT_COPY.upstoxHref;
     expect(href.startsWith("/")).toBe(true);
-    expect(fs.existsSync(path.join(process.cwd(), "app", href.slice(1), "page.tsx"))).toBe(true);
+    // v5.0 W1: pages sit under a route group ((app) / (public)); the URL drops the group.
+    expect(["(app)", "(public)"].some((g) => fs.existsSync(path.join(process.cwd(), "app", g, href.slice(1), "page.tsx")))).toBe(true);
   });
 
   it("the state the adapter reports for a missing token is one the prompt fires on", async () => {

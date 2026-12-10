@@ -52,7 +52,7 @@ describe("behaviourTrend", () => {
     const src = fs.readFileSync(path.join(process.cwd(), "lib/analytics/cockpit.ts"), "utf8");
     const fn = src.slice(src.indexOf("export function behaviourTrend"), src.indexOf("// ── Segment scorecard"));
     expect(fn).not.toMatch(/streak|consecutive|in a row|improved/i);
-    const page = fs.readFileSync(path.join(process.cwd(), "app/arjuns-eye/page.tsx"), "utf8");
+    const page = fs.readFileSync(path.join(process.cwd(), "app/(app)/arjuns-eye/page.tsx"), "utf8");
     const card = page.slice(page.indexOf("Quarterly trend (B9)"), page.indexOf("── Sizing ─"));
     expect(card.length).toBeGreaterThan(100);
     expect(card).not.toMatch(/streak|consecutive|in a row|improved|quarters? better/i);

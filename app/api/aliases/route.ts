@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { symbolAliases } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { parseAliasList } from "@/lib/analytics/aliases";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -19,7 +20,7 @@ function upsert(alias: string, ticker: string, note: string | null) {
     .run();
 }
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") {
     return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
@@ -64,4 +65,4 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ ok: false, message: "Unknown action" }, { status: 400 });
-}
+});

@@ -144,7 +144,7 @@ const ALL = 0;
 
 let t: TempDb;
 let route: typeof import("@/app/api/strategies/shelf/route");
-let page: typeof import("@/app/strategies/page");
+let page: typeof import("@/app/(app)/strategies/page");
 let trades: typeof import("@/lib/queries/trades");
 
 const selectAccount = (id: number) =>
@@ -169,7 +169,7 @@ async function post(body: unknown): Promise<{ status: number; json: ShelfPostRes
 }
 
 /** The server page, rendered for real, as HTML. */
-const renderPage = (): string => renderToStaticMarkup(page.default() as React.ReactElement);
+const renderPage = async (): Promise<string> => renderToStaticMarkup((await page.default()) as React.ReactElement);
 
 /** Text content of a rendered tree — what a reader sees, tags removed. */
 const textOf = (html: string): string => html.replace(/<[^>]*>/g, "|").replace(/\|+/g, "|");
@@ -177,7 +177,7 @@ const textOf = (html: string): string => html.replace(/<[^>]*>/g, "|").replace(/
 beforeAll(async () => {
   t = await openTempDb("seams-v43-w2", { seed: true });
   route = await import("@/app/api/strategies/shelf/route");
-  page = await import("@/app/strategies/page");
+  page = await import("@/app/(app)/strategies/page");
   trades = await import("@/lib/queries/trades");
 
   t.db.insert(t.schema.accounts).values({ id: SWING, name: "Swing", isDefault: false }).run();
@@ -615,12 +615,12 @@ describe("the card's tiles: breakevens at paise, one sign on the premium, chip =
    ═══════════════════════════════════════════════════════════════════════════ */
 
 describe("S4b — a tile's heading, tone and sub-label follow the FIGURE'S sign", () => {
-  it("the married put's minimum payoff is a GAIN, and the card stops calling it a loss", () => {
+  it("the married put's minimum payoff is a GAIN, and the card stops calling it a loss", async () => {
     // 400 INFY at ₹1,450 under 400 × 1500 PE at ₹30: the worst outcome at
     // expiry is +₹8,000, reached at every price below the strike. B1 puts it in
     // `maxLoss` because that field is the MINIMUM, not because it is a loss.
     selectAccount(PRIMARY);
-    const html = renderPage();
+    const html = (await renderPage());
     const text = textOf(html);
     expect(text).toContain("Protective Put");
     expect(text).toContain("|Worst case|₹8,000|a gain at every price|");
@@ -629,18 +629,18 @@ describe("S4b — a tile's heading, tone and sub-label follow the FIGURE'S sign"
     expect(html).not.toContain('text-loss">₹8,000');
   });
 
-  it("the same card's unbounded tile prints Unlimited ONCE (defect 4)", () => {
+  it("the same card's unbounded tile prints Unlimited ONCE (defect 4)", async () => {
     selectAccount(PRIMARY);
-    const text = textOf(renderPage());
+    const text = textOf((await renderPage()));
     expect(text, "the value repeated as its own sub-label").not.toContain("|Unlimited|Unlimited|");
     expect(text).toContain(`|Max profit|Unlimited|${UNCAPPED_SUB}|`);
   });
 
-  it("the covered call's premium tile is the CE credit alone, the underlying stated beside it", () => {
+  it("the covered call's premium tile is the CE credit alone, the underlying stated beside it", async () => {
     // BANKNIFTY: 30 futures at ₹53,500 under a short 54000 CE at ₹400. The
     // chip reads "Net credit" from the catalogue; the tile now agrees with it.
     selectAccount(PRIMARY);
-    const text = textOf(renderPage());
+    const text = textOf((await renderPage()));
     expect(text).toContain("Covered Call");
     expect(text).toContain("|Net premium|+₹12,000|");
     expect(text).toMatch(/Underlying entry .?₹16,05,000 \(read-only\)/);
@@ -714,8 +714,8 @@ describe("S15 — the SEBI line is derived on both surfaces and names no host", 
     expect(line).toContain("Aug 2026");
   });
 
-  it("the rendered /strategies page prints it", () => {
-    const text = textOf(renderPage());
+  it("the rendered /strategies page prints it", async () => {
+    const text = textOf((await renderPage()));
     expect(text).toContain("87.7% of them net loss-making in FY2026");
     expect(text).toContain("₹1.5 L per loss-making trader");
   });
@@ -730,8 +730,8 @@ describe("S15 — the SEBI line is derived on both surfaces and names no host", 
     expect(text).toContain("₹1.5 L per loss-making trader");
   });
 
-  it("neither surface puts a URL in front of the reader (egress by copy is still egress)", () => {
-    expect(textOf(renderPage())).not.toContain("http");
+  it("neither surface puts a URL in front of the reader (egress by copy is still egress)", async () => {
+    expect(textOf((await renderPage()))).not.toContain("http");
     expect(
       textOf(
         renderToStaticMarkup(
@@ -845,9 +845,9 @@ describe("S9 — one entitlement, both halves: the route refuses and the page lo
     expect(auditCount()).toBe(audits);
   });
 
-  it("the free PAGE renders the locked strip and ships no picker rows", () => {
+  it("the free PAGE renders the locked strip and ships no picker rows", async () => {
     ent.pro = false;
-    const html = renderPage();
+    const html = (await renderPage());
     const text = textOf(html);
     expect(text).toContain(STRATEGY_COPY.shelfLocked);
     expect(text).not.toContain(STRATEGY_COPY.browseOpen);
@@ -861,9 +861,9 @@ describe("S9 — one entitlement, both halves: the route refuses and the page lo
     expect(text).toContain(customName(2));
   });
 
-  it("the free page's RSC PROPS carry no picker and no withheld name — the payload, not the pixels", () => {
+  it("the free page's RSC PROPS carry no picker and no withheld name — the payload, not the pixels", async () => {
     ent.pro = false;
-    const props = propsOf(page.default() as React.ReactElement, StrategiesClient);
+    const props = propsOf((await page.default()) as React.ReactElement, StrategiesClient);
     expect(props).not.toBeNull();
     expect(props!.pro).toBe(false);
     expect(props!.picker).toBeNull();
@@ -876,14 +876,14 @@ describe("S9 — one entitlement, both halves: the route refuses and the page lo
     expect(wire).toContain("Bull Call Spread");
   });
 
-  it("the Pro page's props DO carry the 40 picker rows", () => {
-    const props = propsOf(page.default() as React.ReactElement, StrategiesClient);
+  it("the Pro page's props DO carry the 40 picker rows", async () => {
+    const props = propsOf((await page.default()) as React.ReactElement, StrategiesClient);
     expect(props!.pro).toBe(true);
     expect(props!.picker).toHaveLength(40);
   });
 
-  it("the Pro PAGE names the same structures and offers all 40", () => {
-    const text = textOf(renderPage());
+  it("the Pro PAGE names the same structures and offers all 40", async () => {
+    const text = textOf((await renderPage()));
     expect(text).toContain("Call Calendar Spread");
     expect(text).toContain("Protective Put");
     expect(text).toContain("Bull Call Spread");
@@ -933,7 +933,7 @@ describe("S9 — one entitlement, both halves: the route refuses and the page lo
     await post({ action: "set", selected: ["jade-lizard"] });
     ent.pro = false;
 
-    const props = propsOf(page.default() as React.ReactElement, StrategiesClient);
+    const props = propsOf((await page.default()) as React.ReactElement, StrategiesClient);
     expect(props!.pro).toBe(false);
     expect(props!.picker).toBeNull();
     // The stored id survives — it is the user's own preference and a lapsed
@@ -1008,7 +1008,7 @@ describe("S10 — the route's re-read is what the strip renders", () => {
 
   it("the shelf the route stored is the shelf the PAGE renders on the next load", async () => {
     await post({ action: "set", selected: ["short-strangle", "box-spread"] });
-    const text = textOf(renderPage());
+    const text = textOf((await renderPage()));
     expect(text).toContain("Short Strangle");
     expect(text).toContain("Box Spread");
     expect(text.indexOf("Short Strangle")).toBeLessThan(text.indexOf("Box Spread"));
@@ -1062,9 +1062,9 @@ describe("S13 — open underlyings, restricted to symbols with an open option le
     expect(rows.map((r) => r.symbol).sort()).toEqual(["BANKNIFTY", "INFY", "TCS", "TCS"]);
   });
 
-  it("the UL row reaches the page as a kind:'UL' leg and makes the protective put a NAMED shape", () => {
+  it("the UL row reaches the page as a kind:'UL' leg and makes the protective put a NAMED shape", async () => {
     selectAccount(PRIMARY);
-    const text = textOf(renderPage());
+    const text = textOf((await renderPage()));
     expect(text).toContain("Protective Put");
     expect(text).toContain("400 × underlying");
     expect(text).toContain("@ ₹1,450.00");

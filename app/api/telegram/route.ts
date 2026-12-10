@@ -9,6 +9,7 @@ import { sendTelegram, discoverChatId } from "@/lib/telegram/send";
 import { TELEGRAM_TEST_MESSAGE, isTelegramAckCurrent, telegramGate } from "@/lib/domain/telegram-disclosure";
 import { parseSendTime } from "@/lib/telegram/digest-gate";
 import { getEntitlement } from "@/lib/queries/license";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -43,7 +44,7 @@ function settingsRow() {
   return db.select().from(settings).limit(1).all()[0];
 }
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const raw = await req.json().catch(() => null);
   const parsed = ActionSchema.safeParse(raw);
   if (!parsed.success) {
@@ -222,4 +223,4 @@ export async function POST(req: Request) {
     after: { telegramEnabled: false },
   });
   return NextResponse.json({ ok: true, message: "Disconnected. The stored token was deleted; revoke it in BotFather too if you are done with the bot." });
-}
+});

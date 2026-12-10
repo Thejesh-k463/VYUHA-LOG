@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { removeBrokerRows } from "@/lib/trash";
 import { ImportSourceError, assertAccountId, countTradesByBroker } from "@/lib/queries/import-sources";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 /**
  * Broker-scoped remove before a clean re-import (v3.8 W2a).
@@ -33,7 +34,7 @@ function refuse(e: unknown): NextResponse {
   );
 }
 
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   const raw = new URL(req.url).searchParams.get("accountId");
   try {
     const accountId = assertAccountId(raw);
@@ -41,9 +42,9 @@ export async function GET(req: Request) {
   } catch (e) {
     return refuse(e);
   }
-}
+});
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   let body: { accountId?: unknown; broker?: unknown; confirm?: unknown };
   try {
     body = await req.json();
@@ -65,4 +66,4 @@ export async function POST(req: Request) {
   } catch (e) {
     return refuse(e);
   }
-}
+});

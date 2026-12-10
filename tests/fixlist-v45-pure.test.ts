@@ -235,7 +235,7 @@ describe("A3 · the plan-pricing line (pure half)", () => {
     for (const s of [imp, calc]) {
       expect(s, "a client component never imports a query module").not.toMatch(/from "@\/lib\/queries\//);
     }
-    for (const rel of ["app/import/page.tsx", "app/calculator/page.tsx"]) {
+    for (const rel of ["app/(app)/import/page.tsx", "app/(app)/calculator/page.tsx"]) {
       expect(src(rel), `${rel} resolves the line on the server`).toContain("getPlanPricingNotice()");
     }
     // The calculator hides it once the user has answered the question itself.
@@ -295,8 +295,8 @@ describe("A8 · lib/queries/trades.ts has ONE scope predicate", () => {
 describe("A9 · the three call sites hand `ratesForTrade` the row's ISIN", () => {
   it.each([
     ["app/api/charges/preview/route.ts", /isin: previewIsin/],
-    ["app/equity/page.tsx", /isin: isinById\.get\(p\.id\) \?\? null/],
-    ["app/targets/equity/page.tsx", /isin: isinById\.get\(p\.id\) \?\? null/],
+    ["app/(app)/equity/page.tsx", /isin: isinById\.get\(p\.id\) \?\? null/],
+    ["app/(app)/targets/equity/page.tsx", /isin: isinById\.get\(p\.id\) \?\? null/],
   ])("%s passes an isin into ratesForTrade", (rel, re) => {
     const s = src(rel as string);
     expect(s).toMatch(re as RegExp);

@@ -290,6 +290,6 @@ describe("UJ-3 — the desk publishes why the chosen feed is not running (R12)",
     const { readFileSync } = await import("node:fs");
     const { FEED_BLOCKED_COPY } = await import("@/components/live/desk-copy");
     const anchor = FEED_BLOCKED_COPY.href.split("#")[1];
-    expect(readFileSync("app/settings/page.tsx", "utf8")).toContain(`<Section id="${anchor}">`);
+    expect(readFileSync("app/(app)/settings/page.tsx", "utf8")).toContain(`<Section id="${anchor}">`);
   });
 });

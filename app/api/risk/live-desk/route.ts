@@ -8,6 +8,7 @@ import { recordAudit } from "@/lib/audit";
 import { getSelectedAccountId } from "@/lib/queries/accounts";
 import { getEntitlement } from "@/lib/queries/license";
 import { LIVE_DESK_RANGES, STOP_METHODS } from "@/components/sizing/lab-config";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -120,7 +121,7 @@ function proRefusal(): NextResponse | null {
   return null;
 }
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   if (!isSameOrigin(req)) {
     return NextResponse.json(
       { ok: false, message: "This endpoint only answers the app itself." },
@@ -185,4 +186,4 @@ export async function POST(req: Request) {
     before,
     after,
   });
-}
+});

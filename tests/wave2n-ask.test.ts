@@ -376,7 +376,7 @@ describe("D8 — the surfaces read those helpers rather than re-typing them", ()
     // discarded its own count with `void unstatedFunding;`).
     expect(card).toContain("unstated: number;");
     expect(card).toContain("{mtf.unstated} MTF {mtf.unstated === 1 ? \"row is\" : \"rows are\"} not in these figures: funding not recorded.");
-    const page = await load("../app/targets/equity/page.tsx");
+    const page = await load("../app/(app)/targets/equity/page.tsx");
     // RE-PINNED (wave 2O, D7/D11): the page now derives the count through the ONE
     // own-capital predicate (`stated.unstated`) instead of its own local, so the
     // pin follows the name. The assertion is unchanged in substance — the count

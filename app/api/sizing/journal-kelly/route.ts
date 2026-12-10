@@ -12,6 +12,7 @@ import {
   type JournalKellyResponse,
   type JournalKellyWindow,
 } from "@/lib/analytics/journal-kelly";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ const MAX_SETUP_LEN = 200;
  *       read: `slices` is empty and `result` is the typed `all-view` refusal
  *       (owner K6 — a Kelly from merged books describes neither; invariant 8).
  */
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   const windowRaw = sp.get("window") ?? "all";
   if (!(JOURNAL_KELLY_WINDOWS as readonly string[]).includes(windowRaw)) {
@@ -67,4 +68,4 @@ export async function GET(req: Request) {
     result: journalKelly(trades, { segment, setup, window, today }),
   };
   return NextResponse.json(body);
-}
+});

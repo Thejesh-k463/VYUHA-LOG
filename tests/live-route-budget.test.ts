@@ -29,7 +29,7 @@ const stripComments = (src: string) =>
 const read = (p: string) => stripComments(readFileSync(path.join(root, p), "utf8"));
 
 const TRACKER = "components/live/tracker-client.tsx";
-const PAGE = "app/live/page.tsx";
+const PAGE = "app/(app)/live/page.tsx";
 
 describe("the /live table is windowed beyond the threshold", () => {
   it("windows at 40 rows — under both budget sizes in spec §8", () => {

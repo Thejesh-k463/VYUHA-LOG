@@ -29,7 +29,7 @@ const read = (p: string) => stripComments(readFileSync(path.join(root, p), "utf8
 
 const TRACKER = "components/live/tracker-client.tsx";
 const LOADER = "components/live/load-desk.ts";
-const PAGE = "app/live/page.tsx";
+const PAGE = "app/(app)/live/page.tsx";
 
 describe("/live is a PARTIAL feature, and both halves say so", () => {
   it("the registry still calls it partial — the page gate would be invariant 7", () => {

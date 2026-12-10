@@ -87,10 +87,10 @@ describe("no second copy of the risk-free rate", () => {
   });
 
   it("every consumer reads the ONE setting: both reports and the Greeks page call getRiskFree()", () => {
-    for (const f of ["app/reports/performance/page.tsx", "app/reports/monthly/page.tsx", "app/risk/page.tsx"]) {
+    for (const f of ["app/(app)/reports/performance/page.tsx", "app/(app)/reports/monthly/page.tsx", "app/(app)/risk/page.tsx"]) {
       expect(fs.readFileSync(f, "utf8"), f).toMatch(/getRiskFree\(\)/);
     }
-    expect(fs.readFileSync("app/risk/page.tsx", "utf8")).toMatch(/portfolioGreeks\(greeksInputs, riskFree\.annual\)/);
+    expect(fs.readFileSync("app/(app)/risk/page.tsx", "utf8")).toMatch(/portfolioGreeks\(greeksInputs, riskFree\.annual\)/);
   });
 });
 

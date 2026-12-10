@@ -26,16 +26,16 @@ const read = (p: string) => readFileSync(path.join(root, p), "utf8");
 // Every file that reads bucket capital for a denominator. Includes the sites
 // fixed in earlier passes so none of them regresses either.
 const GUARDED_FILES = [
-  "app/reports/monthly/page.tsx",
-  "app/risk/page.tsx",
-  "app/targets/equity/page.tsx",
+  "app/(app)/reports/monthly/page.tsx",
+  "app/(app)/risk/page.tsx",
+  "app/(app)/targets/equity/page.tsx",
   "lib/queries/ledger.ts",
   "lib/queries/limits.ts",
-  "app/reports/performance/page.tsx",
-  "app/equity/page.tsx",
-  "app/active/page.tsx",
+  "app/(app)/reports/performance/page.tsx",
+  "app/(app)/equity/page.tsx",
+  "app/(app)/active/page.tsx",
   "components/trackers/tracker-client.tsx",
-  "app/page.tsx",
+  "app/(app)/page.tsx",
   // v3.6 goal tracking: every file that feeds a capital denominator into goal
   // maths. Unknown capital must flow through as null/"—", never a literal.
   "lib/queries/capital.ts",

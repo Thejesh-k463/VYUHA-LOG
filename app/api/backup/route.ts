@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { dumpDatabase, restoreDatabase, readSqliteFile, encryptBackup, previewBackup } from "@/lib/backup";
 import { recordAudit } from "@/lib/audit";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -9,7 +10,7 @@ function stamp() {
   return new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
 }
 
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   const url = new URL(req.url);
   const ts = stamp();
   if (url.searchParams.get("format") === "sqlite") {
@@ -28,9 +29,9 @@ export async function GET(req: Request) {
       "Content-Disposition": `attachment; filename="vyuha-backup-${ts}.json"`,
     },
   });
-}
+});
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   if (!body) {
     return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
@@ -59,4 +60,4 @@ export async function POST(req: Request) {
     for (const p of ["/", "/audit", "/cash", "/trades", "/risk", "/ipos"]) revalidatePath(p);
   }
   return NextResponse.json(res, { status: res.ok ? 200 : 400 });
-}
+});

@@ -14,6 +14,7 @@ import {
   serializeShelf,
   type ShelfPostResult,
 } from "@/lib/domain/strategy-shelf";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -123,7 +124,7 @@ function settingsRow() {
     .get();
 }
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   // The gate first, before the body is read: a free build must not be able to
   // learn what this route would have accepted, and must never reach the write.
   if (!getEntitlement().pro) {
@@ -189,4 +190,4 @@ export async function POST(req: Request) {
 
   revalidatePath("/strategies");
   return NextResponse.json<ShelfPostResult>(result);
-}
+});

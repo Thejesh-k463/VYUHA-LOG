@@ -72,7 +72,7 @@ describe("the search session belongs to ONE account", () => {
 
 describe("the palette is remounted and re-keyed on the selected account (source)", () => {
   it("the layout keys CommandPalette on the selected account and passes it down", () => {
-    const src = read("app/layout.tsx");
+    const src = read("app/(app)/layout.tsx");
     expect(src, "the palette is mounted once and survives an account switch").toMatch(
       // The key is a per-component PREFIX + the account id since v4.6.0 W5: the palette and the
       // search panel are siblings under one provider, and a bare id on both was React's

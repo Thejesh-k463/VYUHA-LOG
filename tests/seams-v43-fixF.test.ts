@@ -649,7 +649,7 @@ describe("F1 · an MTF position paid for in full out of own capital (the editor'
     ({ ReportTr, ReportTd } = await import("@/components/ui/report-table"));
     // v4.6.0 W3: the page body is the Costs hub's Broker Costs tab now.
     brokerComparePage = (await import("@/app/reports/costs/_tabs/broker-compare")).BrokerCompareTab as () => unknown;
-    equityPage = (await import("@/app/equity/page")).default as () => unknown;
+    equityPage = (await import("@/app/(app)/equity/page")).default as () => unknown;
   }, 60_000);
 
   let zeroId = 0;
@@ -693,10 +693,10 @@ describe("F1 · an MTF position paid for in full out of own capital (the editor'
     expect(unsetCells.every((c) => c === "₹0"), "an unstated funded amount is no longer estimated (D11, wave 2O)").toBe(true);
   });
 
-  it("(b) /equity's own render: the tracker's position carries own capital 10,000 against a funded 0 — never a denominator the journal never recorded", () => {
+  it("(b) /equity's own render: the tracker's position carries own capital 10,000 against a funded 0 — never a denominator the journal never recorded", async () => {
     freezeAt("2026-08-31T19:00:00.000Z");
     selectAccount(F1_ZERO);
-    const el = findElem(equityPage(), (e) => e.type === TrackerClient);
+    const el = findElem((await equityPage()), (e) => e.type === TrackerClient);
     if (!el) throw new Error("the equity page no longer renders <TrackerClient>");
     const positions = el.props.positions as { id: number; isMtf: boolean; fundedAmount: number; ownCapital: number; invested: number; roiOnCapitalPct: number | null }[];
     const p = positions.find((x) => x.id === zeroId)!;
@@ -1465,13 +1465,13 @@ describe("F12 · a holding whose stored ISIN is lower-case and padded (getOpenUn
   beforeAll(async () => {
     StrategiesClient = (await import("@/components/strategies/strategies-client")).StrategiesClient;
     StrategyCard = (await import("@/components/strategies/strategy-card")).StrategyCard;
-    strategiesPage = (await import("@/app/strategies/page")).default as () => unknown;
+    strategiesPage = (await import("@/app/(app)/strategies/page")).default as () => unknown;
   }, 60_000);
 
   type Group = { key: string; symbol: string; nearestExpiry: string | null } & Record<string, unknown>;
-  function cardsOf(accountId: number) {
+  async function cardsOf(accountId: number) {
     selectAccount(accountId);
-    const el = findElem(strategiesPage(), (e) => e.type === StrategiesClient);
+    const el = findElem((await strategiesPage()), (e) => e.type === StrategiesClient);
     if (!el) throw new Error("the strategies page no longer renders <StrategiesClient>");
     return (el.props.groups as Group[])
       .filter((g) => g.symbol === "NIFTYBEES")
@@ -1486,7 +1486,7 @@ describe("F12 · a holding whose stored ISIN is lower-case and padded (getOpenUn
       .sort((a, b) => a.strikes.localeCompare(b.strikes));
   }
 
-  it("its OWN account's view bounds the call it covers, and All accounts is the union of the single-account cards", () => {
+  it("its OWN account's view bounds the call it covers, and All accounts is the union of the single-account cards", async () => {
     freezeAt("2026-09-08T09:30:00.000Z");
     const isin = bundledIsinBySymbol("NIFTYBEES")!;
     const padded = ` ${isin.toLowerCase()} `;
@@ -1513,11 +1513,11 @@ describe("F12 · a holding whose stored ISIN is lower-case and padded (getOpenUn
     // compared the column RAW: [{strategy:"short-call", unlimited:true}] — the
     // units the same account holds never reached the card, while on 0 another
     // account's ticker could still carry them in).
-    const own = cardsOf(F12_B);
+    const own = (await cardsOf(F12_B));
     expect(own, "the holding is found where it is held").toEqual([{ strikes: "300", strategy: "covered-call", maxLoss: "Computed at underlying = 0", unlimited: false }]);
-    const other = cardsOf(F12_A);
+    const other = (await cardsOf(F12_A));
     expect(other, "a call with no units of its own stays unbounded").toEqual([{ strikes: "320", strategy: "short-call", maxLoss: "Unlimited", unlimited: true }]);
-    expect(cardsOf(0), "All accounts is each account's own card").toEqual([...own, ...other]);
+    expect((await cardsOf(0)), "All accounts is each account's own card").toEqual([...own, ...other]);
   });
 });
 
@@ -1617,8 +1617,8 @@ async function wave2lModules() {
   TrackerClient = (await import("@/components/trackers/tracker-client")).TrackerClient;
   StrategiesClient = (await import("@/components/strategies/strategies-client")).StrategiesClient;
   StrategyCard = (await import("@/components/strategies/strategy-card")).StrategyCard;
-  equityPage = (await import("@/app/equity/page")).default as () => unknown;
-  strategiesPage = (await import("@/app/strategies/page")).default as () => unknown;
+  equityPage = (await import("@/app/(app)/equity/page")).default as () => unknown;
+  strategiesPage = (await import("@/app/(app)/strategies/page")).default as () => unknown;
 }
 
 // ============================================================================
@@ -1771,9 +1771,9 @@ describe("F15 · a holding whose stored ISIN carries a tab and a non-breaking sp
   }, 60_000);
 
   type Group = { key: string; symbol: string } & Record<string, unknown>;
-  function cardsOf(accountId: number) {
+  async function cardsOf(accountId: number) {
     selectAccount(accountId);
-    const el = findElem(strategiesPage(), (e) => e.type === StrategiesClient);
+    const el = findElem((await strategiesPage()), (e) => e.type === StrategiesClient);
     if (!el) throw new Error("the strategies page no longer renders <StrategiesClient>");
     return (el.props.groups as Group[])
       .filter((g) => g.symbol === "RELIANCE")
@@ -1818,11 +1818,11 @@ describe("F15 · a holding whose stored ISIN carries a tab and a non-breaking sp
     // page.tsx, whose `isin.trim().toUpperCase()` reaches neither end of an
     // Alt+Enter mid-cell): [{strategy:"short-call", unlimited:true}] in the
     // account that HOLDS the shares, while All accounts still bounded it.
-    const own = cardsOf(F15_B);
+    const own = (await cardsOf(F15_B));
     expect(own, "the holding is found where it is held").toEqual([{ strikes: "2800", strategy: "covered-call", unlimited: false }]);
-    const other = cardsOf(F15_A);
+    const other = (await cardsOf(F15_A));
     expect(other, "a call with no units of its own stays unbounded").toEqual([{ strikes: "3000", strategy: "short-call", unlimited: true }]);
-    expect(cardsOf(0), "All accounts is each account's own card — never more").toEqual([...own, ...other]);
+    expect((await cardsOf(0)), "All accounts is each account's own card — never more").toEqual([...own, ...other]);
   });
 });
 
@@ -1842,7 +1842,7 @@ describe("F16 · a partly sold MTF holding written by closePosition, beside one 
     positionsLib = await import("@/lib/analytics/positions");
     drift = await import("@/lib/risk/mtf-drift");
     MtfDriftCard = (await import("@/components/risk/mtf-drift-card")).MtfDriftCard;
-    riskPage = (await import("@/app/risk/page")).default as () => unknown;
+    riskPage = (await import("@/app/(app)/risk/page")).default as () => unknown;
   }, 60_000);
 
   it("the row states no own capital, no ROI, and the KPI total leaves it out and says so; the unpriced row is left out of the drift table and named", async () => {
@@ -1908,7 +1908,7 @@ describe("F16 · a partly sold MTF holding written by closePosition, beside one 
     // count to the card, and that edit shipped in wave 2L with no test of its
     // own. Read from the element tree (the RSC payload's shape), never the
     // string, so the prop's VALUE is what is asserted.
-    const cardEl = findElem(riskPage(), (e) => e.type === MtfDriftCard);
+    const cardEl = findElem((await riskPage()), (e) => e.type === MtfDriftCard);
     if (!cardEl) throw new Error("the risk page no longer renders <MtfDriftCard>");
     expect(
       [(cardEl.props.drift as { symbol: string }[]).map((r) => r.symbol), cardEl.props.unpriced],
@@ -1916,7 +1916,7 @@ describe("F16 · a partly sold MTF holding written by closePosition, beside one 
     ).toEqual([["F16-PART"], 1]);
 
     // CONSUMER 2 — /equity's own render.
-    const el = findElem(equityPage(), (e) => e.type === TrackerClient);
+    const el = findElem((await equityPage()), (e) => e.type === TrackerClient);
     if (!el) throw new Error("the equity page no longer renders <TrackerClient>");
     const positions = el.props.positions as import("@/lib/analytics/positions").OpenPosition[];
     const p = positions.find((x) => x.id === partly)!;
@@ -4098,7 +4098,7 @@ describe("F43 · a funded amount the journal never recorded (positions.ts funded
   beforeAll(async () => {
     await wave2nModules();
     positionsLib2 = await import("@/lib/analytics/positions");
-    targetsPage = (await import("@/app/targets/equity/page")).default as () => unknown;
+    targetsPage = (await import("@/app/(app)/targets/equity/page")).default as () => unknown;
   }, 60_000);
 
   it("null crosses every boundary as null: no own capital, no leverage denominator, a dash on the desk, a stated omission on /targets", async () => {
@@ -4128,7 +4128,7 @@ describe("F43 · a funded amount the journal never recorded (positions.ts funded
 
     // CONSUMER 1 — /equity's own render (the page builds the positions and hands
     // them to the tracker; this is the RSC payload's own shape).
-    const el = findElem(equityPage(), (e) => e.type === TrackerClient);
+    const el = findElem((await equityPage()), (e) => e.type === TrackerClient);
     if (!el) throw new Error("the equity page no longer renders <TrackerClient>");
     const positions = (el.props.positions as import("@/lib/analytics/positions").OpenPosition[]).filter((p) => p.id === stated || p.id === unpriced);
     const one = positions.find((p) => p.id === unpriced)!;
@@ -4165,7 +4165,7 @@ describe("F43 · a funded amount the journal never recorded (positions.ts funded
 
     // CONSUMER 4 — /targets' MTF card: the figures are the stated rows', and the
     // omission is COUNTED beside them (invariant 6's disclosure half).
-    const card = findElem(targetsPage(), (e) => !!(e.props as { mtf?: { unstated?: number } }).mtf);
+    const card = findElem((await targetsPage()), (e) => !!(e.props as { mtf?: { unstated?: number } }).mtf);
     const mtf = (card?.props as { mtf: { count: number; funded: number; unstated: number } }).mtf;
     expect([mtf.count, mtf.funded, mtf.unstated], "two rows, one funded figure, one omission stated").toEqual([2, 15000, 1]);
   });

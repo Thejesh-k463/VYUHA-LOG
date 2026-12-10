@@ -371,7 +371,7 @@ describe("the regime editor echoes the route's 400 message verbatim", () => {
 });
 
 describe("the page file itself", () => {
-  const page = fs.readFileSync(path.join(ROOT, "app/atlas/page.tsx"), "utf8");
+  const page = fs.readFileSync(path.join(ROOT, "app/(app)/atlas/page.tsx"), "utf8");
 
   it("is force-dynamic, because it reads the database", () => {
     expect(page).toMatch(/export const dynamic = "force-dynamic"/);

@@ -11,6 +11,7 @@ import {
 } from "@/lib/jobs/bhavcopy-backfill";
 import { getEntitlement } from "@/lib/queries/license";
 import { CROSS_ORIGIN_MESSAGE, isSameOrigin } from "../origin";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 /**
  * `GET  /api/atlas/backfill` — the persisted progress (the UI polls this).
@@ -44,7 +45,7 @@ function proRefusal(): NextResponse | null {
   return null;
 }
 
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   if (!isSameOrigin(req)) return NextResponse.json({ error: CROSS_ORIGIN_MESSAGE }, { status: 403 });
   const refused = proRefusal();
   if (refused) return refused;
@@ -56,9 +57,9 @@ export async function GET(req: Request) {
     maxDays: BACKFILL_MAX_DAYS,
     progress: readBackfillProgress(),
   });
-}
+});
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   if (!isSameOrigin(req)) return NextResponse.json({ error: CROSS_ORIGIN_MESSAGE }, { status: 403 });
   const refused = proRefusal();
   if (refused) return refused;
@@ -102,4 +103,4 @@ export async function POST(req: Request) {
   void runBhavcopyBackfill({ days }).catch(() => undefined);
 
   return NextResponse.json({ ok: true, started: true, days, progress: readBackfillProgress() });
-}
+});

@@ -447,7 +447,7 @@ describe("the wiring: the page hands the client the aggregate, never the rows", 
   const read = (p: string) => fs.readFileSync(path.join(process.cwd(), p), "utf8");
 
   it("app/page.tsx passes `aggregate`, not `trades`, to DashboardClient", () => {
-    const src = read("app/page.tsx");
+    const src = read("app/(app)/page.tsx");
     // v4.9.0 W2 B-INSIGHT: the filters are parsed once and shared with the Pro evidence read (dashboard-insight.ts).
     expect(src).toContain("const filters = parseDashboardFilters(");
     expect(src).toContain("getDashboardAggregate(filters)");

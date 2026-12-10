@@ -10,6 +10,7 @@ import {
   wallpaperDir,
   wallpaperPathFor,
 } from "@/lib/queries/wallpaper";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -47,7 +48,7 @@ function revalidate() {
   revalidatePath("/", "layout");
 }
 
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   const url = new URL(req.url);
   const v = url.searchParams.get("v");
   let storedName: string | null;
@@ -81,9 +82,9 @@ export async function GET(req: Request) {
       "Cache-Control": "private, max-age=31536000, immutable",
     },
   });
-}
+});
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const form = await req.formData().catch(() => null);
   if (!form) return err("Bad form data", 400);
   const file = form.get("file");
@@ -108,12 +109,12 @@ export async function POST(req: Request) {
 
   revalidate();
   return NextResponse.json({ ok: true, storedName, url: wallpaperUrl(storedName) });
-}
+});
 
-export async function DELETE() {
+export const DELETE = tenantRoute(async function DELETE() {
   const previous = getWallpaper()?.storedName ?? null;
   setWallpaperStoredName(null);
   removeWallpaperFile(previous);
   revalidate();
   return NextResponse.json({ ok: true });
-}
+});

@@ -8,6 +8,7 @@ import { isNseDataAckCurrent, NSE_DATA_DISCLOSURE } from "@/lib/domain/nse-data-
 import { lastNseDataRuns } from "@/lib/jobs/fo-bhavcopy";
 import { runNseDataAfterEnable } from "@/lib/jobs/fo-ban";
 import { getNewestFoMarksDate } from "@/lib/queries/fo-marks";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 // The GET reads the database and process state: never prerendered.
@@ -23,7 +24,7 @@ export const dynamic = "force-dynamic";
  * version). Refused server-side; the card's checkbox is a convenience, not the
  * gate. Switching off never needs anything and deletes nothing already stored.
  */
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body.foMarksEnabled !== "boolean" || typeof body.foBanEnabled !== "boolean") {
     return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
@@ -57,13 +58,13 @@ export async function POST(req: Request) {
   const started = [...(on.marks ? ["marks"] : []), ...(on.ban ? ["ban"] : [])];
   if (started.length) void runNseDataAfterEnable(on);
   return NextResponse.json({ ok: true, message: started.length ? "Saved — the first download has started." : "Saved.", started });
-}
+});
 
 /**
  * The card's status line (UB-F4 + design review D6): the newest STORED F&O
  * marks session (not the job's stamp) and each job's last outcome in this
  * server process. Market data and job state — nothing account-scoped.
  */
-export async function GET() {
+export const GET = tenantRoute(async function GET() {
   return NextResponse.json({ ok: true, newestFoMarksDate: getNewestFoMarksDate(), runs: lastNseDataRuns() });
-}
+});

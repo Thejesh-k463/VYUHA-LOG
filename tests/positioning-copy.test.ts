@@ -72,7 +72,7 @@ const SURFACES = [
   "docs/client/BROKER_API_SETUP_GUIDE.html",
   "src-tauri/tauri.conf.json",
   "src-tauri/loading/index.html",
-  "app/layout.tsx",
+  "app/(app)/layout.tsx",
   "components/layout/sidebar.tsx",
   "lib/domain/help-content.ts",
   "lib/domain/pricing-comparison.ts",

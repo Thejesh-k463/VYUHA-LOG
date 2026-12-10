@@ -7,6 +7,7 @@ import { recordAuditMany } from "@/lib/audit";
 import { resolveTaxScope } from "@/lib/queries/tax-scope";
 import { isGrandfatherEligible } from "@/lib/analytics/cg-heads";
 import { fmvIsMixed, grandfatherKey } from "@/lib/analytics/grandfather-groups";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -42,7 +43,7 @@ const bad = (message: string) => NextResponse.json({ ok: false, message }, { sta
  * quantity, so `side` is untouched) and one audit row PER TRADE, both snapshots
  * `{ fmv31Jan2018 }`.
  */
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return bad("Bad request");
 
@@ -106,4 +107,4 @@ export async function POST(req: Request) {
     ok: true,
     message: fmv == null ? `FMV cleared${lotsText}.` : `FMV ₹${fmv}/share saved${lotsText}.`,
   });
-}
+});

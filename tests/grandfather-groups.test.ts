@@ -206,7 +206,7 @@ describe("FmvEditor — a blank Save never wipes values that exist", () => {
     // `groups` would carry one person's typed value onto another's same scrip.
     const editor = readFileSync(path.resolve(__dirname, "../components/reports/fmv-editor.tsx"), "utf8");
     expect(editor, "no useState initialiser reads the groups prop").not.toMatch(/useState[^;]*\bgroups\b/);
-    const page = readFileSync(path.resolve(__dirname, "../app/reports/tax/page.tsx"), "utf8");
+    const page = readFileSync(path.resolve(__dirname, "../app/(app)/reports/tax/page.tsx"), "utf8");
     // UJ-3 (fix wave): keyed on the RESOLVED person, not the ?person= param.
     expect(page).toMatch(/<FmvEditor\s+key=\{scope\.personKey\}/);
     // DA-9 (fix wave): the footnote pointing at the card is conditioned on the card's own groups.

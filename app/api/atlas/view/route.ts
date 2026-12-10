@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAtlasIndexView, listIndexFilters, NO_CHARTINK_LINE } from "@/lib/queries/atlas";
 import { getEntitlement } from "@/lib/queries/license";
 import { CROSS_ORIGIN_MESSAGE, isSameOrigin } from "../origin";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 /**
  * `GET /api/atlas/view?index=<name>` — the index-membership FILTER (v4.6.0 W5,
@@ -34,7 +35,7 @@ function proRefusal(): NextResponse | null {
   return null;
 }
 
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   if (!isSameOrigin(req)) return NextResponse.json({ error: CROSS_ORIGIN_MESSAGE }, { status: 403 });
   const refused = proRefusal();
   if (refused) return refused;
@@ -45,4 +46,4 @@ export async function GET(req: Request) {
   const view = getAtlasIndexView(index);
   if (!view.ok) return NextResponse.json({ ok: false, message: view.message, provenance: NO_CHARTINK_LINE }, { status: 404 });
   return NextResponse.json({ provenance: NO_CHARTINK_LINE, ...view });
-}
+});

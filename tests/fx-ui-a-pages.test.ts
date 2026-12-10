@@ -50,14 +50,14 @@ function findElement(node: React.ReactNode, type: unknown): React.ReactElement |
 
 describe("UB-F2 — /calculator keys the calculator on the selected account", () => {
   it("a different account gives TradeCalculator a different key", async () => {
-    const { default: CalculatorPage } = await import("@/app/calculator/page");
+    const { default: CalculatorPage } = await import("@/app/(app)/calculator/page");
     const { TradeCalculator } = await import("@/components/calculator/trade-calculator");
     sel.id = 1;
-    const a = findElement(CalculatorPage(), TradeCalculator);
+    const a = findElement((await CalculatorPage()), TradeCalculator);
     sel.id = 2;
-    const b = findElement(CalculatorPage(), TradeCalculator);
+    const b = findElement((await CalculatorPage()), TradeCalculator);
     sel.id = 0;
-    const all = findElement(CalculatorPage(), TradeCalculator);
+    const all = findElement((await CalculatorPage()), TradeCalculator);
     expect(a?.key).toBe("trade-calculator:1");
     expect(b?.key).toBe("trade-calculator:2");
     expect(all?.key).toBe("trade-calculator:0");
@@ -68,8 +68,8 @@ describe("UA-F1 — /atlas puts the trial band under its header", () => {
   it("trial: one band, after the <h1>, before the panel", async () => {
     ent = { ...evaluateEntitlement(null, "2026-12-08T10:00:00.000Z", new Date("2026-12-10T10:00:00.000Z")), enforcement: LICENSE_ENFORCEMENT };
     expect(ent.pro).toBe(true);
-    const { default: AtlasPage } = await import("@/app/atlas/page");
-    const html = renderToStaticMarkup(AtlasPage());
+    const { default: AtlasPage } = await import("@/app/(app)/atlas/page");
+    const html = renderToStaticMarkup((await AtlasPage()));
     expect(html.match(/data-testid="trial-banner"/g)?.length).toBe(1);
     const h1 = html.indexOf("Market Atlas</h1>");
     const band = html.indexOf('data-testid="trial-banner"');

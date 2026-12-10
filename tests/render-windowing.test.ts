@@ -85,7 +85,7 @@ describe("row windowing is still wired on the routes that needed it", () => {
   });
 
   it("/strategies mounts its 626 payoff charts lazily", () => {
-    const src = read("app/strategies/page.tsx");
+    const src = read("app/(app)/strategies/page.tsx");
     expect(src).toContain("LazyMount");
     // A bare payoff chart outside LazyMount is the regression. Since v4.8.0 P3
     // the chart on this page is `PayoffChartOfLegs` (it computes its points in
@@ -109,7 +109,7 @@ describe("row windowing is still wired on the routes that needed it", () => {
  * already been given.
  */
 describe("/lenses ships group rows, not the book", () => {
-  const page = read("app/lenses/page.tsx");
+  const page = read("app/(app)/lenses/page.tsx");
   const client = read("components/lenses/lenses-client.tsx");
   const route = read("app/api/lenses/members/route.ts");
 
@@ -229,7 +229,7 @@ describe("the projections that replaced whole-row reads", () => {
   it("/lenses has its own projection rather than narrowing /trades' shared one", () => {
     expect(src).toContain("LENS_FIELDS");
     expect(src).toContain("getLensTrades");
-    expect(read("app/lenses/page.tsx")).toContain("getLensTrades");
+    expect(read("app/(app)/lenses/page.tsx")).toContain("getLensTrades");
   });
 
   it("LENS_FIELDS stays a subset of the /trades wire shape plus the two basis columns, and does not creep", () => {

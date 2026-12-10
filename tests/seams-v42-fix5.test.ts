@@ -233,8 +233,8 @@ function findByType(node: unknown, type: unknown): { props: Record<string, unkno
   return el.props ? findByType(el.props.children, type) : undefined;
 }
 
-function bannerProps(page: () => unknown): Record<string, unknown> {
-  const found = findByType(page(), BreachBanner);
+async function bannerProps(page: () => unknown): Promise<Record<string, unknown>> {
+  const found = findByType(await page(), BreachBanner);
   expect(found, "no <BreachBanner> in the rendered element tree").toBeDefined();
   return found!.props;
 }
@@ -332,8 +332,8 @@ beforeAll(async () => {
   registry = await import("@/lib/quotes/registry");
   feedRoute = await import("@/app/api/live/feed/route");
   job = await import("@/lib/jobs/auto-mtm");
-  riskPage = (await import("@/app/risk/page")).default as () => unknown;
-  dashboardPage = (await import("@/app/page")).default as () => unknown;
+  riskPage = (await import("@/app/(app)/risk/page")).default as () => unknown;
+  dashboardPage = (await import("@/app/(app)/page")).default as () => unknown;
 
   t.db
     .update(t.schema.settings)
@@ -914,14 +914,14 @@ describe("C4 — three configurations, through the feed route: every item keys o
 describe("C5 — the banner's account id and its breach set are one selection (U-2)", () => {
   const selectAccount = (id: number) => setSettings({ selectedAccountId: id });
 
-  it("C5a  on both pages, for Personal, Swing and the All view, the set is the scan of the id given", () => {
+  it("C5a  on both pages, for Personal, Swing and the All view, the set is the scan of the id given", async () => {
     for (const [label, page] of [
       ["/risk", () => riskPage()],
       ["/", () => dashboardPage()],
     ] as const) {
       for (const id of [PERSONAL, SWING, ALL]) {
         selectAccount(id);
-        const props = bannerProps(page);
+        const props = await bannerProps(page);
         expect(props.accountId, `${label} tells the banner nothing about whose breaches these are (U-2)`).toBe(id);
         const given = props.breaches as Array<{ id: number; symbol: string }>;
         // THE CROSSING: the set, re-scanned with the id the banner was handed.
@@ -934,24 +934,26 @@ describe("C5 — the banner's account id and its breach set are one selection (U
     // A floor, so an empty result can never pass for the right reason: the two
     // books really do breach, and they breach differently.
     selectAccount(PERSONAL);
-    expect((bannerProps(() => dashboardPage()).breaches as Array<{ symbol: string }>).map((b) => b.symbol)).toEqual(
+    expect(((await bannerProps(() => dashboardPage())).breaches as Array<{ symbol: string }>).map((b) => b.symbol)).toEqual(
       ["TCS"],
     );
     selectAccount(SWING);
-    expect((bannerProps(() => riskPage()).breaches as Array<{ symbol: string }>).map((b) => b.symbol)).toEqual(
+    expect(((await bannerProps(() => riskPage())).breaches as Array<{ symbol: string }>).map((b) => b.symbol)).toEqual(
       ["INFY"],
     );
-  });
+    // Eight full page renders (dashboard + risk × three selections, plus the floor's two): measured 1,190 ms
+    // alone locally on 2026-12-11; it timed out at the 5 s default once under the full parallel verify.
+  }, 20_000);
 
-  it("C5b  the EOD job's own scan is still unscoped — the two call sites cannot be the same read", () => {
+  it("C5b  the EOD job's own scan is still unscoped — the two call sites cannot be the same read", async () => {
     selectAccount(PERSONAL);
     // The banner sees one book…
-    expect(ids(bannerProps(() => riskPage()).breaches as Array<{ id: number }>)).toEqual([PERSONAL_ID]);
+    expect(ids((await bannerProps(() => riskPage())).breaches as Array<{ id: number }>)).toEqual([PERSONAL_ID]);
     // …while the job that priced EVERY account from one bhavcopy still reports
     // on every account it marked, whatever is selected.
     expect(ids(job.scanBreaches())).toEqual([PERSONAL_ID, SWING_ID]);
     selectAccount(SWING);
-    expect(ids(bannerProps(() => riskPage()).breaches as Array<{ id: number }>)).toEqual([SWING_ID]);
+    expect(ids((await bannerProps(() => riskPage())).breaches as Array<{ id: number }>)).toEqual([SWING_ID]);
     expect(ids(job.scanBreaches()), "the EOD scan picked up the page's selection").toEqual([
       PERSONAL_ID,
       SWING_ID,

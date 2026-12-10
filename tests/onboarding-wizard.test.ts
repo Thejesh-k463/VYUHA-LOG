@@ -375,7 +375,7 @@ describe("the component's structural promises", () => {
   });
 
   it("is mounted in the ROOT LAYOUT, which is what makes progress resumable", () => {
-    const layout = read("app/layout.tsx");
+    const layout = read("app/(app)/layout.tsx");
     expect(layout).toMatch(/<OnboardingWizard\b/);
     expect(layout).toMatch(/onboardingCompletedAt == null/);
   });

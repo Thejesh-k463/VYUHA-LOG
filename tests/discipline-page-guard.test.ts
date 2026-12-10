@@ -35,7 +35,7 @@ const root = path.resolve(__dirname, "..");
 const read = (p: string) => readFileSync(path.join(root, p), "utf8");
 
 // v4.6.0 W3: the discipline body is the Edge Clinic's Discipline tab now.
-const PAGES = ["app/reports/edge-clinic/_tabs/discipline.tsx", "app/reports/monthly/page.tsx"];
+const PAGES = ["app/reports/edge-clinic/_tabs/discipline.tsx", "app/(app)/reports/monthly/page.tsx"];
 
 /**
  * Wider than PAGES, and deliberately so. The v3.7.0 note says a limit you never
@@ -47,17 +47,17 @@ const PAGES = ["app/reports/edge-clinic/_tabs/discipline.tsx", "app/reports/mont
  */
 const NO_INVENTED_LIMIT = [
   ...PAGES,
-  "app/targets/active/page.tsx",
+  "app/(app)/targets/active/page.tsx",
   "components/targets/target-active-client.tsx",
   // v4.4.0 (D1's invented-limits sweep, DECISIONS 2026-09-18): the equity
   // tracker substituted ₹9,500 / 6 open / 20% / ₹4.25L / ₹5.1L, the dashboard
   // the two monthly targets, /review the global cap for every segment, and the
   // importer a `?? 9500` nobody configured — each now passes null and says so.
-  "app/targets/equity/page.tsx",
+  "app/(app)/targets/equity/page.tsx",
   "components/targets/target-equity-client.tsx",
-  "app/page.tsx",
+  "app/(app)/page.tsx",
   "components/dashboard/dashboard-client.tsx",
-  "app/review/page.tsx",
+  "app/(app)/review/page.tsx",
   "lib/import/commit.ts",
 ];
 const HELPER = "components/reports/weekly-score-average.ts";

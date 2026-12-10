@@ -14,6 +14,7 @@ import {
 } from "@/lib/queries/ca-packet";
 import { getEntitlement } from "@/lib/queries/license";
 import { CA_PACKET_ENABLED, CA_PACKET_HELD_MESSAGE } from "@/lib/domain/ca-packet-gate";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -50,7 +51,7 @@ function proBlocked(): NextResponse | null {
   return NextResponse.json({ ok: false, message: "Vyuha Pro required." }, { status: 403 });
 }
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const blocked = proBlocked();
   if (blocked) return blocked;
   const body = await req.json().catch(() => null);
@@ -63,9 +64,9 @@ export async function POST(req: Request) {
   const prefill = getItrPrefill(p.data.person ?? null, p.data.fy);
   revalidatePath("/reports/itr");
   return NextResponse.json({ ok: true, id, appVersion: pkg.version, cellsSha256: digests.cellsSha256, generatedAt: caPacketGeneratedAt(id), accountNames: accountNamesOf(model.accountIds), model, prefill });
-}
+});
 
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   const blocked = proBlocked();
   if (blocked) return blocked;
   const url = new URL(req.url);
@@ -86,4 +87,4 @@ export async function GET(req: Request) {
     .filter((r) => fy == null || r.fy === fy)
     .map((r) => ({ id: r.id, fy: r.fy, generatedAt: r.generatedAt, appVersion: r.appVersion, cellsSha256: r.cellsSha256 }));
   return NextResponse.json({ ok: true, packets });
-}
+});

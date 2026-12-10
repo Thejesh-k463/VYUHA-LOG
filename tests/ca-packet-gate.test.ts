@@ -48,7 +48,7 @@ describe("the CA packet is held (TX-19)", () => {
   });
 
   it("the ITR page renders the packet card only behind the switch", () => {
-    const src = readFileSync(path.join(process.cwd(), "app/reports/itr/page.tsx"), "utf8");
+    const src = readFileSync(path.join(process.cwd(), "app/(app)/reports/itr/page.tsx"), "utf8");
     expect(src).toContain('from "@/lib/domain/ca-packet-gate"');
     const uses = src.split("<CaPacketPanel").length - 1;
     expect(uses).toBe(1);

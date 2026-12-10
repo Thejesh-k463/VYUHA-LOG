@@ -101,7 +101,7 @@ describe("getBucketCapital resolves account-first", () => {
 });
 
 describe("the performance page reads capital through the helper", () => {
-  const src = readFileSync(path.join(process.cwd(), "app/reports/performance/page.tsx"), "utf8");
+  const src = readFileSync(path.join(process.cwd(), "app/(app)/reports/performance/page.tsx"), "utf8");
 
   it("derives its base from getBucketCapital, not the raw settings row", () => {
     expect(src).toMatch(/getBucketCapital\(\)\.totalCapital/);
@@ -144,27 +144,27 @@ const SETTINGS_ROW_CAPITAL_READ = /(^|[^.\w])(s|settings)\s*\??\.\s*(equityCapit
 
 const SITES: Array<{ file: string; feeds: string; positive: RegExp }> = [
   {
-    file: "app/equity/page.tsx",
+    file: "app/(app)/equity/page.tsx",
     feeds: "TrackerClient available/deployed % and per-position concentration",
     positive: /getBucketCapital\(\)\.equityCapital/,
   },
   {
-    file: "app/active/page.tsx",
+    file: "app/(app)/active/page.tsx",
     feeds: "TrackerClient available/deployed % for the F&O bucket",
     positive: /getBucketCapital\(\)\.activeCapital/,
   },
   {
-    file: "app/risk/page.tsx",
+    file: "app/(app)/risk/page.tsx",
     feeds: "the capital nudge, estimateMargin utilisation and cockpit exposure/allocation",
     positive: /=\s*getBucketCapital\(\)/,
   },
   {
-    file: "app/reports/monthly/page.tsx",
+    file: "app/(app)/reports/monthly/page.tsx",
     feeds: "computePerformance — total return %, max drawdown %, Sharpe, Sortino, CAGR",
     positive: /getBucketCapital\(\)\.totalCapital/,
   },
   {
-    file: "app/targets/equity/page.tsx",
+    file: "app/(app)/targets/equity/page.tsx",
     feeds: "top-position concentration and PositionSizeCalc risk sizing",
     positive: /getBucketCapital\(\)\.equityCapital/,
   },
@@ -179,7 +179,7 @@ const SITES: Array<{ file: string; feeds: string; positive: RegExp }> = [
     positive: /getBucketCapital\(\)/,
   },
   {
-    file: "app/page.tsx",
+    file: "app/(app)/page.tsx",
     feeds: 'the dashboard "Total ₹XL" tile, beside its account-scoped goal badge',
     positive: /getBucketCapital\(\)/,
   },

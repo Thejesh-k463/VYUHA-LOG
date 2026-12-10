@@ -45,7 +45,13 @@ const nextConfig: NextConfig = {
   // cache; a stale entry can only be one the user never wrote through.
   // (optimizePackageImports: lucide-react barrel-import rewriting lives here
   // too in this Next version.)
-  experimental: { staleTimes: { dynamic: 120 }, optimizePackageImports: ["lucide-react"] },
+  // globalNotFound (v5.0 W1): two root layouts ((app), (public)) leave no layout for a 404 — app/global-not-found.tsx.
+  experimental: { staleTimes: { dynamic: 120 }, optimizePackageImports: ["lucide-react"], globalNotFound: true },
+  // v5.0 W1 (2026-12-11): `next build` type-checks the app only. The whole project (667 test files) measured
+  // 2.48 GB of compiler heap (tsc --extendedDiagnostics, 2,924 files) and ran the macOS CI build out of its ~2 GB
+  // heap (run 48642145305); the app-only set is 1.74 GB / 2,156 files. `npm run typecheck` (verify + CI) still
+  // checks EVERY file against tsconfig.json.
+  typescript: { tsconfigPath: "tsconfig.build.json" },
   // Loopback-only server (desktop sidecar / localhost): gzip is pure CPU on a
   // link with no bandwidth cost — spend nothing compressing for 127.0.0.1.
   compress: false,

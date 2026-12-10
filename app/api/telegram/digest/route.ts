@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runTelegramDigest } from "@/lib/jobs/telegram-digest";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -7,7 +8,7 @@ export const runtime = "nodejs";
  *  lib/telegram/digest-gate.ts holds; stamped once per day, only on a
  *  confirmed send). Fired in the background on app open by TelegramRunner —
  *  never blocks anything, never throws to the client. */
-export async function POST() {
+export const POST = tenantRoute(async function POST() {
   const outcome = await runTelegramDigest();
   return NextResponse.json({ ok: true, ...outcome });
-}
+});

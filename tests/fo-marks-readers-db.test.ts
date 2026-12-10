@@ -49,7 +49,7 @@ function collectProps(node: unknown, key: string, out: unknown[] = []): unknown[
 beforeAll(async () => {
   t = await openTempDb("fo-marks-readers-db", { seed: true });
   ({ scanBreaches } = await import("@/lib/jobs/auto-mtm"));
-  riskPage = (await import("@/app/risk/page")).default as () => unknown;
+  riskPage = (await import("@/app/(app)/risk/page")).default as () => unknown;
   t.db.update(t.schema.settings).set({ equityCapital: 1_000_000, activeCapital: 1_000_000 }).run();
   t.db
     .insert(t.schema.trades)
@@ -109,14 +109,14 @@ beforeAll(async () => {
 afterAll(() => t?.cleanup());
 
 describe("/risk reads the contract mark", () => {
-  it("ExposureInput.mtm is NSE's close for the option (160), not the recorded close (130)", () => {
-    const inputs = collectProps(riskPage(), "inputs")[0] as Array<{ id: number; mtm: number }>;
+  it("ExposureInput.mtm is NSE's close for the option (160), not the recorded close (130)", async () => {
+    const inputs = collectProps((await riskPage()), "inputs")[0] as Array<{ id: number; mtm: number }>;
     expect(inputs.find((p) => p.id === OPTION_ID)!.mtm).toBe(NSE_CLOSE);
   });
 });
 
 describe("/risk prints the ban-day state (FE-03)", () => {
-  it("a session with no validated ban file reads unknown, never no ban", () => {
+  it("a session with no validated ban file reads unknown, never no ban", async () => {
     t.sqlite.prepare("UPDATE settings SET fo_ban_enabled = 1").run();
     const flat = (n: unknown, out: string[] = []): string[] => {
       if (n == null || typeof n === "boolean") return out;
@@ -127,7 +127,7 @@ describe("/risk prints the ban-day state (FE-03)", () => {
       return out;
     };
     try {
-      expect(flat(riskPage()).join("")).toMatch(/F&O ban list for \d{4}-\d{2}-\d{2}: unknown/);
+      expect(flat((await riskPage())).join("")).toMatch(/F&O ban list for \d{4}-\d{2}-\d{2}: unknown/);
     } finally {
       t.sqlite.prepare("UPDATE settings SET fo_ban_enabled = 0").run();
     }
@@ -163,7 +163,7 @@ describe("FE-05 heat triple: one function for the desk and /risk", () => {
     expect(JSON.stringify(data)).not.toContain("gapHeat");
   });
 
-  it("/risk prints the same A and B (Pro), nothing when free", () => {
+  it("/risk prints the same A and B (Pro), nothing when free", async () => {
     const flat = (n: unknown, out: string[] = []): string[] => {
       if (n == null || typeof n === "boolean") return out;
       if (typeof n === "string" || typeof n === "number") return (out.push(String(n)), out);
@@ -172,12 +172,12 @@ describe("FE-05 heat triple: one function for the desk and /risk", () => {
       if (q) flat(q.children, out);
       return out;
     };
-    const proText = flat(riskPage()).join("");
+    const proText = flat((await riskPage())).join("");
     expect(proText).toContain(" at stops · ");
     expect(proText).toContain("if they gap");
     ent.pro = false;
     try {
-      expect(flat(riskPage()).join("")).not.toContain("if they gap");
+      expect(flat((await riskPage())).join("")).not.toContain("if they gap");
     } finally {
       ent.pro = true;
     }

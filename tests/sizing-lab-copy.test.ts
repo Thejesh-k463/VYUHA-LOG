@@ -46,7 +46,7 @@ const CLIENT = "components/sizing/lab-client.tsx";
 const TILES = "components/sizing/tiles.tsx";
 const DIALOG = "components/sizing/write-back-dialog.tsx";
 const CONFIG = "components/sizing/lab-config.ts";
-const PAGE = "app/sizing-lab/page.tsx";
+const PAGE = "app/(app)/sizing-lab/page.tsx";
 
 const FILES = [
   CLIENT,
@@ -174,7 +174,7 @@ describe("the write-back is an explicit route handler, never a server action", (
  * screen computes, and neither tells the reader to go there.
  */
 describe("the Lab and the calculator each name the other (U5)", () => {
-  const CALC_PAGE = "app/calculator/page.tsx";
+  const CALC_PAGE = "app/(app)/calculator/page.tsx";
 
   it("the Lab links to the calculator, and says what it computes", () => {
     const src = read(CLIENT);

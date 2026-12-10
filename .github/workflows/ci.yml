@@ -159,6 +159,10 @@ jobs:
   desktop-bundle-macos:
     name: Desktop bundle assembles (macOS)
     runs-on: macos-15   # see the matrix note above — macos-14 is retired
+    # v5.0 W1: the runner's default Node heap (~2 GB) ran `next build`'s type check out of memory (run 48642145305);
+    # next.config.ts now checks the app only (1.74 GB measured) and this gives it headroom (the runner has 7 GB).
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@v4
 

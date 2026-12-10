@@ -126,7 +126,7 @@ export const REGISTRY: FieldRule[] = [
     // under a rule no other writer used (it read none at all: it substituted a
     // margin-config estimate). A directory, not the one file, so the next query
     // that reads the field is scanned without anyone remembering to add it.
-    roots: ["components/trackers", "components/live", "app/equity", "app/targets", "lib/queries"],
+    roots: ["components/trackers", "components/live", "app/equity", "app/(app)/equity", "app/(app)/targets", "lib/queries"],
     provenance:
       "wave 2L re-check close-readers#1 and #4: `p.fundedAmount <= 0` filed an unpriced row under 'user funded', " +
       "`> 0` hid it from both, `toPaise(p.fundedAmount)` would print a STATED ₹0 on the desk for a row nobody " +
@@ -143,7 +143,7 @@ export const REGISTRY: FieldRule[] = [
     forbidden: "`?? 0`, `&&`, `||`, `> 0` / `>= 0` / `< 0` / `<= 0`, `!x`, `x ? :`, `Boolean(x)`, `if (x)`",
     allowed: "`== null` / `!= null`, `statesOwnCapital(p)`, `toPaiseOrNull(x)`, a null-checked local, passing it on unchanged",
     triggers: ["ownCapital", "ownCapitalP"],
-    roots: ["components/trackers", "components/live", "app/equity", "app/targets"],
+    roots: ["components/trackers", "components/live", "app/equity", "app/(app)/equity", "app/(app)/targets"],
     provenance:
       "wave 2L re-check close-readers#4: `ownCapitalP` appeared in no test at all, so `toPaise(p.ownCapital ?? 0)` " +
       "would typecheck and make the desk print '₹0' for a leg that states none — and the per-row cell's extra " +
@@ -357,7 +357,7 @@ export const REGISTRY: FieldRule[] = [
     allowed: "`== null` / `!= null`, a null-checked local, passing it on unchanged (the writer's own validation of the typed input)",
     // Ticket files only: `riskAmount` is also the TRADES column (frozen R), read under its own rules elsewhere.
     triggers: ["tradeTickets", "TradeTicket", "trade-tickets"],
-    roots: ["lib/queries", "components/calculator", "app/api/tickets", "app/review"],
+    roots: ["lib/queries", "components/calculator", "app/api/tickets", "app/(app)/review"],
     provenance:
       "v4.9.0 W2 B-TICKET (FE-01): W2-A design review — `risk_amount_paise` NULL unless a ₹ budget was typed (null != 0); " +
       "registered with the table's first reader (W2.0 NEXT REGISTRATIONS).",

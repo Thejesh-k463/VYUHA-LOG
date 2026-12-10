@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { trades } from "@/lib/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { entryLegOf } from "@/lib/domain/side";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -13,7 +14,7 @@ export const runtime = "nodejs";
  * Only the trailing SL is changed; original SL / target / initial risk are untouched.
  * Refuses to set a stop above the current price (would be invalid for a long).
  */
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   if (!body) return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
 
@@ -37,4 +38,4 @@ export async function POST(req: Request) {
 
   for (const p of ["/risk", "/equity", "/active", "/"]) revalidatePath(p);
   return NextResponse.json({ ok: true, trailingSl, message: "Stop trailed to breakeven." });
-}
+});

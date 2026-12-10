@@ -309,7 +309,7 @@ describe("UJ-2 — the closed OpenAlgo gate says why, and keeps the saved instan
     expect(block).toContain("{openAlgoConns.map((c) => {");
     expect(block).toContain("{c.openalgoHost ?? \"host unknown\"} · key {c.apiKeyMasked}");
     expect(SETTINGS_INTEGRATIONS_HREF).toBe("/settings#settings-integrations");
-    const settings = fs.readFileSync(path.join(process.cwd(), "app", "settings", "page.tsx"), "utf8");
+    const settings = fs.readFileSync(path.join(process.cwd(), "app", "(app)", "settings", "page.tsx"), "utf8");
     expect(settings).toContain('<Section id="settings-integrations">');
   });
 });

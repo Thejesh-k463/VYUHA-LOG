@@ -135,7 +135,7 @@ describe("sectorTierMarker — a marker only below the best tiers", () => {
 });
 
 describe("source pin — the risk page resolves tiers and the cockpit shows them", () => {
-  const page = readFileSync("app/risk/page.tsx", "utf8");
+  const page = readFileSync("app/(app)/risk/page.tsx", "utf8");
   const cockpit = readFileSync("components/risk/risk-cockpit-client.tsx", "utf8");
 
   it("app/risk/page.tsx calls getSectorResolution() (not the tier-less getSectorMap) and passes sectorTier", () => {

@@ -4,11 +4,12 @@ import { db } from "@/lib/db";
 import { marginConfig } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
 import { recordAudit } from "@/lib/audit";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
 /** Update one broker+segment's margin % (the /risk margin gauge's editable rate table). */
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") {
     return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
@@ -39,4 +40,4 @@ export async function POST(req: Request) {
   });
   revalidatePath("/risk");
   return NextResponse.json({ ok: true, message: `${broker} · ${segment} margin set to ${pct}%.` });
-}
+});

@@ -184,7 +184,7 @@ describe("harvest page — realised gains are net, matching /reports/tax", () =>
     // v3.5.0: the loop routes every closed equity row through classifyGain so
     // the net basis AND the 31-Jan-2018 FMV adjustment match /reports/tax —
     // one figure per FY across both tax surfaces.
-    const src = read("app/reports/harvest/page.tsx");
+    const src = read("app/(app)/reports/harvest/page.tsx");
     // v4.9.0 fix wave (MB-F5 / fork) — the loop builds the rows; THE one
     // bucketing (`realisedCgBucketsOf`, shared with /reports/advance-tax)
     // routes each through classifyGain and sums it PER BUCKET.
@@ -202,7 +202,7 @@ describe("harvest page — realised gains are net, matching /reports/tax", () =>
   });
 
   it("the advance-tax page mirrors the same classifyGain loop", () => {
-    const src = read("app/reports/advance-tax/page.tsx");
+    const src = read("app/(app)/reports/advance-tax/page.tsx");
     expect(src).toMatch(/realisedCgBucketsOf\(cgRows\)/);
     // PER-SHARE column → TOTAL units for classifyGain (the tax-itr.ts scaling).
     // Passing the raw per-share figure overstated realised LTCG on every
@@ -212,7 +212,7 @@ describe("harvest page — realised gains are net, matching /reports/tax", () =>
   });
 
   it("derives the FY window from settings.fyStartMonth, never a -03-31 literal", () => {
-    const src = read("app/reports/harvest/page.tsx");
+    const src = read("app/(app)/reports/harvest/page.tsx");
     expect(src).toContain("fyWindowFor(today, fyStartMonth)");
     expect(src).not.toMatch(/-03-31`/); // the old `${fyStartYear + 1}-03-31`
   });

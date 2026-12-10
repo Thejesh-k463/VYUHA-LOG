@@ -7,6 +7,7 @@ import { accounts, settings } from "@/lib/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { deleteAccount, previewAccountDelete } from "@/lib/queries/account-delete";
 import { applyPlanChange, previewPlanChange } from "@/lib/queries/broker-plan";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 export const runtime="nodejs";
 const upsert=z.object({action:z.literal("upsert"),id:z.number().int().positive().optional(),name:z.string().trim().min(1).max(60),broker:z.string().max(30).nullable().optional(),accountRef:z.string().max(80).nullable().optional(),taxIdentity:z.string().max(80).nullable().optional(),equityCapital:z.number().nonnegative().nullable().optional(),activeCapital:z.number().nonnegative().nullable().optional(),/** v4.5.0 wave TP — OPTIONAL, no longer `.default(false)`. A partial upsert
    *  (the tax-person field saves id + name + taxIdentity) used to carry a
@@ -37,7 +38,7 @@ const destructive=z.discriminatedUnion("action",[
   z.object({action:z.literal("delete"),id:z.number().int().positive(),mode:z.enum(["purge","merge"]),targetId:z.number().int().nullable().optional(),connections:z.enum(["delete","move"]).default("delete")}),
   z.object({action:z.literal("deletePreview"),id:z.number().int().positive(),mode:z.enum(["purge","merge"]),targetId:z.number().int().nullable().optional()}),
 ]);
-export async function POST(req:Request){const body=await req.json().catch(()=>null);
+export const POST = tenantRoute(async function POST(req:Request){const body=await req.json().catch(()=>null);
   if(body?.action==="planPreview"){
     const q=planPreview.safeParse(body);
     if(!q.success)return NextResponse.json({ok:false,message:q.error.issues[0]?.message},{status:400});
@@ -78,4 +79,4 @@ export async function POST(req:Request){const body=await req.json().catch(()=>nu
   // path back (defect D8, 2026-08-12). Selection moves to a live account
   // (default first) the moment its account is archived.
   if(id&&values.archived){const sel=db.select({id:settings.selectedAccountId}).from(settings).limit(1).get()?.id;if(sel===id){const live=db.select({id:accounts.id,isDefault:accounts.isDefault}).from(accounts).where(eq(accounts.archived,false)).all();const next=live.find((a)=>a.isDefault)??live[0];if(next)db.update(settings).set({selectedAccountId:next.id,updatedAt:new Date().toISOString()}).run();revalidatePath("/","layout");}}
-  recordAudit({entity:"account",entityId,action:id?"update":"create",summary:values.name,after:write,source:"ui"});revalidatePath("/settings");if(reaccrued)revalidatePath("/equity");return NextResponse.json({ok:true,id:entityId,...(brokerChanged?{planCleared:true}:{}),...(reaccrued?{reaccrued,reaccrueMessage:planMoves!.message}:{})});}
+  recordAudit({entity:"account",entityId,action:id?"update":"create",summary:values.name,after:write,source:"ui"});revalidatePath("/settings");if(reaccrued)revalidatePath("/equity");return NextResponse.json({ok:true,id:entityId,...(brokerChanged?{planCleared:true}:{}),...(reaccrued?{reaccrued,reaccrueMessage:planMoves!.message}:{})});});

@@ -357,7 +357,7 @@ describe("2 · W6 side → the readers of a closed short (W9 Fyers parser → W6
     const harvestRow = trades.getHarvestTrades([FYERS_ACC]).find((r) => r.id === short.id)!;
     expect(closedOnOrAfter(harvestRow, "2026-04-01"), "closed this FY").toBe(true);
     expect(harvestRow.sellDate! >= "2026-04-01", "the pre-fix read (sellDate) said last FY").toBe(false);
-    for (const page of ["app/reports/harvest/page.tsx", "app/reports/advance-tax/page.tsx"]) {
+    for (const page of ["app/(app)/reports/harvest/page.tsx", "app/(app)/reports/advance-tax/page.tsx"]) {
       const code = fs.readFileSync(page, "utf8").replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, "");
       expect(/closedOnOrAfter\(t, fyStart\)/.test(code), `${page} windows through closedOnOrAfter`).toBe(true);
       expect(/t\.sellDate\s*(?:>=|<)\s*fyStart/.test(code), `${page} has no sellDate window left`).toBe(false);
@@ -487,7 +487,7 @@ describe("3 · W7 purchase rows through POST /api/ais, beside the realised sale 
     expect(totals["2024-25 purchase"]).toBe(10000);
     expect(realised.map((r) => [r.buyDate, r.buyValue])).toEqual([["2025-03-10", 5000]]);
     // …and the /trades AcquisitionPanel does not offer a staged row (no refusal loop).
-    const page = fs.readFileSync("app/trades/page.tsx", "utf8");
+    const page = fs.readFileSync("app/(app)/trades/page.tsx", "utf8");
     expect(/\.filter\(\(t\) => !hasKnownBasis\(t\) && !t\.staged\)/.test(page), "pending excludes staged rows").toBe(true);
   });
 

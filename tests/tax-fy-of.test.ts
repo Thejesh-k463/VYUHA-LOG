@@ -44,7 +44,7 @@ describe("fyOf — the one FY bucketer (D3)", () => {
   it("no private FY bucketer survives in the tax modules", () => {
     for (const f of [
       "lib/analytics/tax.ts", "lib/analytics/itr.ts", "lib/analytics/itr-schedule.ts", "lib/analytics/capital-gains.ts",
-      "lib/corporate-actions-apply.ts", "lib/queries/bf-losses.ts", "lib/queries/reference.ts", "app/reports/tax/page.tsx",
+      "lib/corporate-actions-apply.ts", "lib/queries/bf-losses.ts", "lib/queries/reference.ts", "app/(app)/reports/tax/page.tsx",
     ]) {
       expect(readFileSync(f, "utf8"), f).not.toMatch(/function fyOf(Date)?\(/);
     }

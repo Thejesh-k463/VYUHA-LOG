@@ -6,6 +6,7 @@ import { trades } from "@/lib/db/schema";
 import { DERIVATIVE_MARK_MESSAGE, isDerivativeInstrument, writeTypedMark } from "@/lib/queries/mtm";
 import { eq, sql } from "drizzle-orm";
 import { sideOf } from "@/lib/domain/side";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -20,7 +21,7 @@ const numOrNull = (v: unknown): number | null => {
  * MTM price for an open position. Recomputes riskAmount (= |entry − SL| × open qty)
  * and R-multiple so the rest of the app uses the real stop, not the flat default.
  */
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   if (!body) return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
 
@@ -110,4 +111,4 @@ export async function POST(req: Request) {
     ok: true,
     message: derivativeMark ? `Saved. The current price was not stored: ${DERIVATIVE_MARK_MESSAGE.charAt(0).toLowerCase()}${DERIVATIVE_MARK_MESSAGE.slice(1)}` : "Saved.",
   });
-}
+});

@@ -36,7 +36,7 @@ const ROOT = path.resolve(__dirname, "..");
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 const NOTE = read("components/system/telegram-failure-note.tsx");
 const RUNNER = read("components/system/telegram-runner.tsx");
-const LAYOUT = read("app/layout.tsx");
+const LAYOUT = read("app/(app)/layout.tsx");
 
 const rec = { date: "2026-09-01", reason: "Telegram returned 401 (unauthorized).", at: "2026-09-01T10:05:00.000Z" };
 

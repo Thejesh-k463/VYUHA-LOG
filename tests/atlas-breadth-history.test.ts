@@ -125,7 +125,7 @@ describe("getTradeBreadth — the per-trade read", () => {
   });
 
   it("the selected-trades report prints the stamp per trade (app/trades/report/page.tsx)", async () => {
-    const page = (await import("@/app/trades/report/page")).default;
+    const page = (await import("@/app/(app)/trades/report/page")).default;
     const flat = (n: unknown, out: string[] = []): string[] => {
       if (n == null || typeof n === "boolean") return out;
       if (typeof n === "string" || typeof n === "number") return (out.push(String(n)), out);

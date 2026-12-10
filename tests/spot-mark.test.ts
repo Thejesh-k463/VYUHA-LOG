@@ -470,7 +470,7 @@ describe("the editor component", () => {
   });
 
   it("is the ONLY door the page opens: /risk imports no server action for it", () => {
-    const page = fs.readFileSync(path.join(process.cwd(), "app", "risk", "page.tsx"), "utf8");
+    const page = fs.readFileSync(path.join(process.cwd(), "app", "(app)", "risk", "page.tsx"), "utf8");
     expect(page).not.toMatch(/@\/app\/equity\/actions/);
     expect(page).not.toMatch(/saveMtmPrices/);
     expect(page).not.toMatch(/saveSpotMark/);
@@ -494,7 +494,7 @@ describe("the editor component", () => {
   });
 
   it("the page and the route read the rule from the pure module, not from here", () => {
-    const page = fs.readFileSync(path.join(process.cwd(), "app", "risk", "page.tsx"), "utf8");
+    const page = fs.readFileSync(path.join(process.cwd(), "app", "(app)", "risk", "page.tsx"), "utf8");
     const route = fs.readFileSync(path.join(process.cwd(), "app", "api", "risk", "spot", "route.ts"), "utf8");
     const panel = fs.readFileSync(path.join(process.cwd(), "components", "risk", "expiry-obligations.tsx"), "utf8");
     // Re-pinned for R13: the page also reads the dismissal panel name, the
@@ -623,7 +623,7 @@ beforeAll(async () => {
   t = await openTempDb("spot-mark", { seed: true });
   route = await import("@/app/api/risk/spot/route");
   mtm = await import("@/lib/queries/mtm");
-  const riskPage = (await import("@/app/risk/page")).default as () => unknown;
+  const riskPage = (await import("@/app/(app)/risk/page")).default as () => unknown;
 
   t.db.update(t.schema.settings).set({ selectedAccountId: ACCOUNT }).run();
 
@@ -694,7 +694,7 @@ beforeAll(async () => {
     .values({ symbol: "TCS", tradingsymbol: "TCS", price: 2900, asOfDate: iso(0) })
     .run();
 
-  const tree = riskPage();
+  const tree = (await riskPage());
   const panel = findElem(tree, (e) => typeof e.type === "function" && "summary" in e.props && "spotRefs" in e.props);
   expect(panel, "the risk page no longer renders ExpiryObligations with spotRefs").not.toBeNull();
   panelProps = panel!.props;

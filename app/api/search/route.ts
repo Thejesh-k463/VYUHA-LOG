@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSelectedAccountId } from "@/lib/queries/accounts";
 import { searchAll } from "@/lib/queries/search";
 import { parseCategories, RESULT_CAP, SOURCE_KEYS } from "@/lib/domain/search-scope";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ export const dynamic = "force-dynamic";
  */
 const QUERY_FAULT = /^(fts5: syntax error|unterminated string|malformed MATCH)/i;
 
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   const url = new URL(req.url);
   const q = (url.searchParams.get("q") ?? "").trim();
   if (!q) return NextResponse.json({ ok: false, message: "q is required." }, { status: 400 });
@@ -69,4 +70,4 @@ export async function GET(req: Request) {
     { ok: true, q, categories: categories ?? SOURCE_KEYS, cap: RESULT_CAP, results, tookMs },
     { headers: { "Cache-Control": "no-store" } },
   );
-}
+});

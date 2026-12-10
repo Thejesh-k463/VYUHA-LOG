@@ -67,13 +67,13 @@ const keepMark = (body: unknown) => postJson(dismissRoute.POST, "/api/risk/spot/
 const useClose = (body: unknown) => postJson(spotRoute.POST, "/api/risk/spot", body);
 
 /** The page's panel props and the panel's rendered HTML, as the user would see them. */
-function panel() {
-  const el = findElem(riskPage(), (e) => e.type === ExpiryObligations);
+async function panel() {
+  const el = findElem((await riskPage()), (e) => e.type === ExpiryObligations);
   if (!el) throw new Error("the risk page no longer renders <ExpiryObligations>");
   const props = el.props as unknown as React.ComponentProps<typeof ExpiryObligations>;
   return { props, html: renderToStaticMarkup(React.createElement(ExpiryObligations, props)) };
 }
-const sbinRef = () => panel().props.spotRefs?.SBIN as SpotRef;
+const sbinRef = async () => (await panel()).props.spotRefs?.SBIN as SpotRef;
 
 // HOOK TIME, measured locally 2026-09-14 (three runs): 2388 / 3089 / ~4189 ms
 // cold, of which openTempDb is ~0.8–0.9 s and the `app/risk/page` import graph
@@ -81,7 +81,7 @@ const sbinRef = () => panel().props.spotRefs?.SBIN as SpotRef;
 // the same import. No timeout is raised (vitest.config.ts's 30 s hookTimeout).
 beforeAll(async () => {
   t = await openTempDb("spot-close-notice", { seed: true });
-  riskPage = (await import("@/app/risk/page")).default as () => unknown;
+  riskPage = (await import("@/app/(app)/risk/page")).default as () => unknown;
   spotRoute = await import("@/app/api/risk/spot/route");
   dismissRoute = await import("@/app/api/risk/spot/dismiss/route");
 
@@ -124,8 +124,8 @@ afterAll(() => t?.cleanup());
 const NOTICE = `Official close ${CLOSE_DAY}: ₹820.50 — differs from your mark ₹800.00`;
 
 describe("R13 · an older stored mark + a newer differing close", () => {
-  it("keeps the mark (ruling 225), labels it 'mark' with its day, and renders the notice on the row", () => {
-    const { props, html } = panel();
+  it("keeps the mark (ruling 225), labels it 'mark' with its day, and renders the notice on the row", async () => {
+    const { props, html } = (await panel());
     const ref = props.spotRefs?.SBIN as SpotRef;
     expect(ref).toEqual({ value: 800, source: "mark", asOf: MARK_DAY, close: { price: 820.5, asOf: CLOSE_DAY } });
     // The settlement still prices on the mark: 800 vs a 790 call.
@@ -170,26 +170,26 @@ describe("R13 · 'Keep my mark' — POST /api/risk/spot/dismiss", () => {
     expect(dismissals().map((d) => [d.accountId, d.panel, d.fingerprint])).toEqual([
       [PRIMARY, SPOT_CLOSE_DIFF_PANEL, `SBIN|${CLOSE_DAY}|82050`],
     ]);
-    const { html, props } = panel();
+    const { html, props } = (await panel());
     expect(props.spotCloseDismissed).toEqual([`SBIN|${CLOSE_DAY}|82050`]);
     expect(html).not.toContain("Official close");
     // The mark is untouched — keeping it wrote no price.
-    expect(sbinRef()).toMatchObject({ value: 800, source: "mark", asOf: MARK_DAY });
+    expect((await sbinRef())).toMatchObject({ value: 800, source: "mark", asOf: MARK_DAY });
   });
 
-  it("the dismissal is per ACCOUNT: another book still sees the notice", () => {
+  it("the dismissal is per ACCOUNT: another book still sees the notice", async () => {
     selectAccount(SWING);
     try {
-      expect(panel().props.spotCloseDismissed).toEqual([]);
-      expect(panel().html).toContain(NOTICE);
+      expect((await panel()).props.spotCloseDismissed).toEqual([]);
+      expect((await panel()).html).toContain(NOTICE);
     } finally {
       selectAccount(PRIMARY);
     }
   });
 
-  it("a NEWER close row changes the fingerprint, so the notice is back", () => {
+  it("a NEWER close row changes the fingerprint, so the notice is back", async () => {
     t.db.insert(t.schema.priceHistory).values({ symbol: "SBIN", date: NEWER_CLOSE_DAY, close: 826, source: "bhavcopy" }).run();
-    const { html } = panel();
+    const { html } = (await panel());
     expect(html).toContain(`Official close ${NEWER_CLOSE_DAY}: ₹826.00 — differs from your mark ₹800.00`);
   });
 });
@@ -200,15 +200,15 @@ describe("R13 · 'Use official close' — the SAME door, dated on the close's da
     expect(res.status).toBe(200);
     const rows = t.db.select().from(t.schema.mtmPrices).all().filter((r) => r.symbol === "SBIN");
     expect(rows.map((r) => [r.asOfDate, r.price]).sort()).toEqual([[MARK_DAY, 800], [NEWER_CLOSE_DAY, 826]].sort());
-    const { html } = panel();
-    expect(sbinRef()).toEqual({ value: 826, source: "mark", asOf: NEWER_CLOSE_DAY, close: { price: 826, asOf: NEWER_CLOSE_DAY } });
+    const { html } = (await panel());
+    expect((await sbinRef())).toEqual({ value: 826, source: "mark", asOf: NEWER_CLOSE_DAY, close: { price: 826, asOf: NEWER_CLOSE_DAY } });
     expect(html).not.toContain("Official close");
     expect(html).toContain(`₹826.00 · mark · ${NEWER_CLOSE_DAY}`);
   });
 
   it("a mark entered today (no asOfDate) is newer than every close — still no notice", async () => {
     expect((await useClose({ symbol: "SBIN", price: 830 })).status).toBe(200);
-    expect(sbinRef()).toMatchObject({ value: 830, source: "mark", asOf: todayIstIso() });
-    expect(panel().html).not.toContain("Official close");
+    expect((await sbinRef())).toMatchObject({ value: 830, source: "mark", asOf: todayIstIso() });
+    expect((await panel()).html).not.toContain("Official close");
   });
 });

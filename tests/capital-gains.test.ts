@@ -369,7 +369,7 @@ describe("FY 2024-25 cut-over — the rate comes from the GAINS, a split reducti
   });
 
   it("/reports/tax states the fork rule for the transition year, not the old 'approximation'", () => {
-    const page = readFileSync("app/reports/tax/page.tsx", "utf8").replace(/\s+/g, " ");
+    const page = readFileSync("app/(app)/reports/tax/page.tsx", "utf8").replace(/\s+/g, " ");
     expect(page).not.toContain("approximation for that transition year");
     expect(page).toContain("the split is yours in the return, so the year states no total and lists both alternatives");
   });

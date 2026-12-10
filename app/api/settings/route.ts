@@ -18,6 +18,7 @@ import {
   thresholdsFromObject,
   validateRegimeThresholds,
 } from "@/lib/atlas/regime-thresholds";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -144,7 +145,7 @@ const SettingsSchema = z.object({
  * NOT auto-refreshed — keeping each editor's in-progress selection/edits intact.
  * Consumer routes are revalidated here so dashboards reflect the change on navigation.
  */
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") {
     return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
@@ -409,4 +410,4 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ ok: false, message: "Unknown type" }, { status: 400 });
-}
+});

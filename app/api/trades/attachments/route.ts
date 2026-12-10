@@ -6,6 +6,7 @@ import { db, attachmentsDir } from "@/lib/db";
 import { tradeAttachments, trades } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { recordAudit } from "@/lib/audit";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -34,7 +35,7 @@ function filePathFor(storedName: string): string {
   return p;
 }
 
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   const url = new URL(req.url);
   const tradeId = url.searchParams.get("tradeId");
   const id = url.searchParams.get("id");
@@ -85,9 +86,9 @@ export async function GET(req: Request) {
   }
 
   return NextResponse.json({ ok: false, message: "tradeId or id required" }, { status: 400 });
-}
+});
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const contentType = req.headers.get("content-type") ?? "";
 
   // delete action arrives as JSON
@@ -172,4 +173,4 @@ export async function POST(req: Request) {
     after: { fileName: file.name, sizeBytes: file.size },
   });
   return NextResponse.json({ ok: true, message: "Attached.", id: Number(inserted.lastInsertRowid) });
-}
+});

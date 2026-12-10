@@ -117,12 +117,12 @@ describe("the strip — hydration-safe and pointing at the card", () => {
     expect(TELEGRAM_CARD_HREF).toBe("/settings#settings-telegram");
     const registry = fs.readFileSync(path.join(process.cwd(), "lib/domain/section-registry.ts"), "utf8");
     expect(registry).toMatch(/id: "settings-telegram"/);
-    const page = fs.readFileSync(path.join(process.cwd(), "app/settings/page.tsx"), "utf8");
+    const page = fs.readFileSync(path.join(process.cwd(), "app/(app)/settings/page.tsx"), "utf8");
     expect(page).toMatch(/<Section id="settings-telegram">/);
   });
 
   it("is mounted in the ROOT layout from the existing settings read, beside the failure note", () => {
-    const layout = fs.readFileSync(path.join(process.cwd(), "app/layout.tsx"), "utf8");
+    const layout = fs.readFileSync(path.join(process.cwd(), "app/(app)/layout.tsx"), "utf8");
     expect(layout).toMatch(/<TelegramReconsentStrip telegramEnabled=\{telegram\.enabled\} ackVersion=\{telegram\.ackVersion\} \/>/);
     // The runner only when both switches are on.
     expect(layout).toMatch(/\{telegram\.enabled && telegram\.alertsEnabled && <TelegramAlertRunner /);

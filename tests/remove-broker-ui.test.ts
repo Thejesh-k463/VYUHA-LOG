@@ -26,7 +26,7 @@ import { importShapeSentence } from "@/lib/domain/import-shape";
 const root = process.cwd();
 const panelSrc = fs.readFileSync(path.join(root, "components", "import", "remove-broker-panel.tsx"), "utf8");
 const clientSrc = fs.readFileSync(path.join(root, "components", "import", "import-client.tsx"), "utf8");
-const pageSrc = fs.readFileSync(path.join(root, "app", "import", "page.tsx"), "utf8");
+const pageSrc = fs.readFileSync(path.join(root, "app", "(app)", "import", "page.tsx"), "utf8");
 const shapeSrc = fs.readFileSync(path.join(root, "lib", "domain", "import-shape.ts"), "utf8");
 
 describe("remove-broker panel wiring", () => {

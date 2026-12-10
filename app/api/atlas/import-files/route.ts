@@ -5,6 +5,7 @@ import { guardReadable } from "@/lib/import/parse-guard";
 import { unzipSingleCsv } from "@/lib/jobs/auto-mtm";
 import { getEntitlement } from "@/lib/queries/license";
 import { CROSS_ORIGIN_MESSAGE, isSameOrigin } from "../origin";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 /**
  * `POST /api/atlas/import-files` — the one-time FILE DROP (research answer Q43).
@@ -74,7 +75,7 @@ function proRefusal(): NextResponse | null {
   return null;
 }
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   if (!isSameOrigin(req)) return NextResponse.json({ error: CROSS_ORIGIN_MESSAGE }, { status: 403 });
   const refused = proRefusal();
   if (refused) return refused;
@@ -128,4 +129,4 @@ export async function POST(req: Request) {
     rows,
     results,
   });
-}
+});

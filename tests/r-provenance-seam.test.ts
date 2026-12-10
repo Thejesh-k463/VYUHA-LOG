@@ -164,7 +164,7 @@ describe("the source guard — no Avg R is printed without its provenance", () =
   it("the share card's split is built by the same helper, and travels into the PNG", () => {
     const root = path.resolve(__dirname, "..");
     expect(fs.readFileSync(path.join(root, "lib/analytics/share-card.ts"), "utf8")).toMatch(/avgRSplit/);
-    expect(fs.readFileSync(path.join(root, "app/reports/performance/page.tsx"), "utf8"))
+    expect(fs.readFileSync(path.join(root, "app/(app)/reports/performance/page.tsx"), "utf8"))
       .toMatch(/avgRSplit:\s*rProvenanceLine\(/);
     // ctx.fillText of the sub-line = it is in the exported image, not just the DOM preview.
     expect(fs.readFileSync(path.join(root, "components/reports/share-card.tsx"), "utf8"))

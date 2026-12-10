@@ -93,7 +93,7 @@ describe("the two pure modules stay pure (invariant 2)", () => {
 
 describe("the tab's gating", () => {
   it("the page reads the entitlement, stays force-dynamic, and carries no whole-page gate", () => {
-    const src = read("app/strategies/page.tsx");
+    const src = read("app/(app)/strategies/page.tsx");
     expect(src).toContain("getEntitlement");
     expect(src).toContain('export const dynamic = "force-dynamic"');
     // The guard at tests/pro-gating.test.ts reads the RAW source, so the
@@ -102,7 +102,7 @@ describe("the tab's gating", () => {
   });
 
   it("the analytics are withheld in the PAGE, before the payload — never in the client", () => {
-    expect(read("app/strategies/page.tsx")).toContain("withholdSignalAnalytics(signalRows, pro)");
+    expect(read("app/(app)/strategies/page.tsx")).toContain("withholdSignalAnalytics(signalRows, pro)");
     // The tab wrapper and the panel take a node / already-withheld data; neither
     // may ask the entitlement itself, which would mean the figures were computed.
     for (const f of ["components/strategies/strategies-tabs.tsx", "components/strategies/signal-book.tsx"]) {
@@ -111,7 +111,7 @@ describe("the tab's gating", () => {
   });
 
   it("the existing catalogue JSX still lives in the page, and its tab is force-mounted", () => {
-    const src = read("app/strategies/page.tsx");
+    const src = read("app/(app)/strategies/page.tsx");
     // Ten test files scan THIS source for these three (render-windowing,
     // strategies-page); passing the body through a child would blind them.
     for (const token of ["LazyMount", "<PayoffChart", "StrategiesClient"]) expect(src).toContain(token);

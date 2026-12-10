@@ -380,6 +380,21 @@ if (closeOut) {
   }
 }
 
+// v5.0 W1 (2026-12-11, owed by the W0 prose pass): every "published" / "Latest" version STATE §0 names is the same
+// one. On 2026-12-10 line 24 said published = v4.9.0 while the re-derive step still said "v4.8.0 Latest" and
+// "draft not published" — a session following §0 got a mismatch on its first command. Structural: needs only §0.
+{
+  const published = [
+    ...[...state0.matchAll(/published = \*\*v(\d+\.\d+\.\d+)\*\*/g)].map((x) => x[1]),
+    ...[...state0.matchAll(/\*\*v(\d+\.\d+\.\d+) Latest\*\*/g)].map((x) => x[1]),
+    ...[...state0.matchAll(/v(\d+\.\d+\.\d+) is Latest/g)].map((x) => x[1]),
+  ];
+  const pubSet = [...new Set(published)];
+  if (!published.length) skip("state-published-agrees", "STATE §0 names no published / Latest version", "VYUHA-STATE.md §0");
+  else if (pubSet.length === 1) pass("state-published-agrees", `${published.length} published/Latest claim(s)`, `all v${pubSet[0]}`, "VYUHA-STATE.md §0");
+  else fail("state-published-agrees", `${published.length} published/Latest claim(s)`, `disagree: ${pubSet.map((v) => `v${v}`).join(" vs ")}`, "VYUHA-STATE.md §0");
+}
+
 // ── h. the archive is append-only ───────────────────────────────────────────
 if (closeOut) {
   let stat = "";

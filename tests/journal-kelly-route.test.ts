@@ -153,7 +153,7 @@ describe("source scans (D3, D4)", () => {
   it("neither the route, the Lab page nor the Lab's components run the Clinic report", () => {
     const files = [
       "app/api/sizing/journal-kelly/route.ts",
-      "app/sizing-lab/page.tsx",
+      "app/(app)/sizing-lab/page.tsx",
       "lib/analytics/journal-kelly.ts",
       ...fs.readdirSync(path.join(ROOT, "components/sizing")).map((f) => `components/sizing/${f}`),
     ];

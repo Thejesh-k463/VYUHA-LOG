@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { compoundRealised } from "@/lib/queries/capital";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -10,7 +11,7 @@ export const runtime = "nodejs";
  * (`compoundRealised`) so the temp-DB tests exercise the real path; this
  * route only parses, calls, and revalidates.
  */
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const bucket = body?.bucket === "active" ? "active" : "equity";
 
@@ -25,4 +26,4 @@ export async function POST(req: Request) {
     revalidatePath(p);
   }
   return NextResponse.json(res);
-}
+});

@@ -10,11 +10,12 @@ import { getAliasMap } from "@/lib/queries/aliases";
 import { getSymbolsByIsin } from "@/lib/queries/instruments";
 import { bundledSymbolByIsin } from "@/lib/import/isin-symbol";
 import { canonicaliseWatchlist, ISIN_RE } from "@/lib/import/watchlist";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 const input = z.object({ id: z.number().int().positive().optional(), accountId: z.number().int().nonnegative().optional(), sessionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), market: z.string().min(1).default("NSE"), plannedSymbols: z.array(z.string()).default([]), plannedPlaybookIds: z.array(z.number().int().positive()).default([]), maxTrades: z.number().int().positive().nullable().optional(), maxLoss: z.number().positive().nullable().optional(), cutoffTime: z.string().nullable().optional(), thesis: z.string().nullable().optional(), status: z.enum(["planned", "reviewed"]).default("planned"), reviewNotes: z.string().nullable().optional() });
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const parsed = input.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ ok: false, message: parsed.error.issues[0]?.message ?? "Invalid session plan." }, { status: 400 });
   // The write account is RESOLVED, never trusted: an explicit id is validated
@@ -74,7 +75,7 @@ export async function POST(req: Request) {
   recordAudit({ entity: "session", entityId: v.id, action: existing ? "update" : "create", summary: `${v.sessionDate} session ${v.status}`, after: values, source: "ui" });
   revalidatePath("/sessions");
   return NextResponse.json({ ok: true });
-}
+});
 
 const patchInput = z.object({
   id: z.number().int().positive(),
@@ -89,7 +90,7 @@ const patchInput = z.object({
  * replaces every field, so a status-only client call through it would wipe
  * the watchlist and playbooks to their [] defaults.
  */
-export async function PATCH(req: Request) {
+export const PATCH = tenantRoute(async function PATCH(req: Request) {
   const parsed = patchInput.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ ok: false, message: parsed.error.issues[0]?.message ?? "Invalid review." }, { status: 400 });
   const v = parsed.data;
@@ -129,4 +130,4 @@ export async function PATCH(req: Request) {
   recordAudit({ entity: "session", entityId: existing.id, action: "update", summary: `${existing.sessionDate} session marked ${v.status}`, after: patch, source: "ui" });
   revalidatePath("/sessions");
   return NextResponse.json({ ok: true });
-}
+});

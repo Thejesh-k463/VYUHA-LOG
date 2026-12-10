@@ -6,6 +6,7 @@ import { settings } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { recordAudit } from "@/lib/audit";
 import { markFirstReadSeen } from "@/lib/queries/first-read";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -39,7 +40,7 @@ const schema = z.discriminatedUnion("action", [
 // puts it back.
 const PATHS = ["/", "/settings"];
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const p = schema.safeParse(body);
   if (!p.success) return NextResponse.json({ ok: false, message: p.error.issues[0]?.message ?? "Bad request" }, { status: 400 });
@@ -77,4 +78,4 @@ export async function POST(req: Request) {
     message: complete ? "Setup complete." : "Setup will run again next time you open Vyuha.",
     onboardingCompletedAt,
   });
-}
+});

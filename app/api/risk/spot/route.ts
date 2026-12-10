@@ -6,6 +6,7 @@ import { mtmPrices } from "@/lib/db/schema";
 import { todayIstIso } from "@/lib/domain/trading-day";
 import { writeTypedMark } from "@/lib/queries/mtm";
 import { isContractKey, isIsoDay } from "@/lib/risk/spot-ref";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -50,7 +51,7 @@ export const runtime = "nodejs";
 
 const bad = (message: string) => NextResponse.json({ ok: false, message, updated: 0 }, { status: 400 });
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as { symbol?: unknown; price?: unknown; asOfDate?: unknown } | null;
   if (!body || typeof body !== "object") return bad("Bad request");
 
@@ -115,4 +116,4 @@ export async function POST(req: Request) {
   // Every surface that reads a mark, matching /api/positions/risk.
   for (const path of ["/risk", "/equity", "/active", "/", "/trades"]) revalidatePath(path);
   return NextResponse.json({ ok: true, message: `${symbol} spot stored.`, updated: 1 });
-}
+});

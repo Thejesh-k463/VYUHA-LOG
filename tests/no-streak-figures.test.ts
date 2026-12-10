@@ -20,7 +20,7 @@ const FILES = [
   "components/dashboard/dashboard-client.tsx",
   "components/dashboard/calendar-heatmap.tsx",
   "components/lenses/lenses-client.tsx",
-  "app/arjuns-eye/page.tsx",
+  "app/(app)/arjuns-eye/page.tsx",
   "lib/domain/help-content.ts",
   "lib/domain/section-registry.ts",
 ];

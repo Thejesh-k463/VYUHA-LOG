@@ -15,15 +15,16 @@ import {
   THESIS_GRADES,
   unlinkTicket,
 } from "@/lib/queries/trade-tickets";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** The ticket list for the selected account (All accounts: every account, writes refused). */
-export async function GET() {
+export const GET = tenantRoute(async function GET() {
   const today = todayIstIso();
   return NextResponse.json({ ok: true, today, allView: getSelectedAccountId() === 0, tickets: listTicketViews(today) });
-}
+});
 
 /**
  * Trade Ticket writes (v4.9.0 W2, FE-01). The decisions live in
@@ -65,7 +66,7 @@ const schema = z.discriminatedUnion("action", [
 
 const PATHS = ["/calculator", "/review"];
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const p = schema.safeParse(body);
   if (!p.success) return NextResponse.json({ ok: false, message: p.error.issues[0]?.message ?? "Bad request" }, { status: 400 });
@@ -95,4 +96,4 @@ export async function POST(req: Request) {
   }
   for (const path of PATHS) revalidatePath(path);
   return NextResponse.json(res);
-}
+});

@@ -173,7 +173,7 @@ describe("two accounts in the All view — one person's loss is not 'before' ano
   });
 
   it("Arjun's Eye keys every row on its account's tax person (the All-view seam)", () => {
-    const src = readFileSync(path.join(process.cwd(), "app/arjuns-eye/page.tsx"), "utf8");
+    const src = readFileSync(path.join(process.cwd(), "app/(app)/arjuns-eye/page.tsx"), "utf8");
     expect(src).toContain("const seqKey = sequenceKeyFor(getAccounts());");
     expect(src).toContain("sequenceKey: seqKey(t.accountId),");
     // …and the projection carries the column the key is read from.

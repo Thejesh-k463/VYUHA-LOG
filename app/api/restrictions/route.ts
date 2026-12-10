@@ -9,6 +9,7 @@ import { replaceRestrictionCategories } from "@/lib/queries/restrictions";
 import { recordAudit } from "@/lib/audit";
 import { createHash } from "node:crypto";
 import { readBanFile, recordBanHistory } from "@/lib/jobs/fo-ban";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -21,7 +22,7 @@ export const runtime = "nodejs";
  *   { action: "load", text, asOfDate, source }  → replace the whole list (paste)
  *   { action: "clear" }                          → empty the list
  */
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") {
     return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
@@ -101,4 +102,4 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ ok: false, message: "Unknown action" }, { status: 400 });
-}
+});

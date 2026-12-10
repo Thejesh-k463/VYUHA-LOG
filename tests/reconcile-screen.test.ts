@@ -196,7 +196,7 @@ describe("the view model prints reconcile()'s numbers and computes none of its o
 });
 
 describe("the page does its arithmetic nowhere but in reconcile()", () => {
-  const pageSrc = () => fs.readFileSync(path.join(ROOT, "app", "reports", "reconcile", "page.tsx"), "utf8");
+  const pageSrc = () => fs.readFileSync(path.join(ROOT, "app", "(app)", "reports", "reconcile", "page.tsx"), "utf8");
   const tableSrc = () =>
     fs.readFileSync(path.join(ROOT, "components", "reports", "reconcile-tables.tsx"), "utf8");
 

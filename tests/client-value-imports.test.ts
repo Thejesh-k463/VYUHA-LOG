@@ -385,7 +385,7 @@ describe("no server module imports a VALUE from a \"use client\" module", () => 
     expect(sources.size).toBeGreaterThan(300);
     expect([...sources.values()].filter(isClientModule).length).toBeGreaterThan(50);
     // The two files the defect lived in are actually in the scan.
-    expect(sources.has("app/risk/page.tsx")).toBe(true);
+    expect(sources.has("app/(app)/risk/page.tsx")).toBe(true);
     expect(sources.has("components/risk/spot-mark-editor.tsx")).toBe(true);
     expect(isClientModule(sources.get("components/risk/spot-mark-editor.tsx")!)).toBe(true);
   });

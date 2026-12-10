@@ -7,12 +7,13 @@ import { sql } from "drizzle-orm";
 import { BROKERS } from "@/lib/domain/constants";
 import { resolveMtfMarginDb } from "@/lib/queries/mtf-margins";
 import { mtfSourceLabel, MTF_BUNDLE_AS_OF } from "@/lib/risk/mtf-margins";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
 /** GET ?broker=&symbol= — resolve one stock's MTF own-margin % with its source.
  *  The Trades form's auto-split calls this as the user types. */
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   const u = new URL(req.url);
   const broker = String(u.searchParams.get("broker") ?? "").toLowerCase();
   const symbol = String(u.searchParams.get("symbol") ?? "").toUpperCase().trim();
@@ -21,7 +22,7 @@ export async function GET(req: Request) {
   }
   const r = resolveMtfMarginDb(broker, symbol);
   return NextResponse.json({ ok: true, ...r, label: mtfSourceLabel(r), bundleAsOf: MTF_BUNDLE_AS_OF });
-}
+});
 
 /**
  * POST — upload a broker's MTF list to refresh/extend the per-stock margins.
@@ -32,7 +33,7 @@ export async function GET(req: Request) {
  * Rows land in mtf_margins (unique broker+symbol, upsert) and take precedence
  * over the bundled snapshot. marginPct is the trader's OWN contribution %.
  */
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as { broker?: string; text?: string; asOf?: string } | null;
   const broker = String(body?.broker ?? "").toLowerCase();
   const text = String(body?.text ?? "");
@@ -90,4 +91,4 @@ export async function POST(req: Request) {
   });
   for (const p of ["/risk", "/trades"]) revalidatePath(p);
   return NextResponse.json({ ok: true, message: `${rows.length} per-stock margins saved for ${broker} (as of ${asOf}).` });
-}
+});

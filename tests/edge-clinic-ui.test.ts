@@ -78,7 +78,7 @@ describe("clinicStateFor — what a free copy may receive", () => {
   });
 
   it("the hub page hands state to components ONLY through clinicStateFor(…, getEntitlement().pro)", () => {
-    for (const rel of ["app/reports/edge-clinic/page.tsx"]) {
+    for (const rel of ["app/(app)/reports/edge-clinic/page.tsx"]) {
       const src = read(rel);
       const reads = src.match(/getClinicState\(\)/g) ?? [];
       const cut = src.match(/clinicStateFor\(getClinicState\(\), getEntitlement\(\)\.pro\)/g) ?? [];
@@ -90,7 +90,7 @@ describe("clinicStateFor — what a free copy may receive", () => {
   // v4.8.0 P2: Arjun's Eye no longer reads the whole state (a second book projection, a digest and a parse of the
   // full cached report, to print one finding) — it reads the stored card summary, cut by the SAME entitlement.
   it("Arjun's Eye reads ONLY the card summary, and hands it to the card ONLY through clinicCardFor(…, getEntitlement().pro)", () => {
-    const src = read("app/arjuns-eye/page.tsx");
+    const src = read("app/(app)/arjuns-eye/page.tsx");
     const reads = src.match(/getClinicCard\(\)/g) ?? [];
     const cut = src.match(/<ArjunClinicCard card=\{clinicCardFor\(getClinicCard\(\), getEntitlement\(\)\.pro\)\} \/>/g) ?? [];
     expect(reads.length, "the page reads the clinic card").toBeGreaterThan(0);

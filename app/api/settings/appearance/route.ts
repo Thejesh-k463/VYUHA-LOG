@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { settings } from "@/lib/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { PANEL_STYLES, parseCustomTheme, serializeCustomTheme } from "@/lib/domain/appearance";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -48,7 +49,7 @@ const AppearanceSchema = z.object({
   // route owns that column.
 });
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") {
     return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
@@ -91,4 +92,4 @@ export async function POST(req: Request) {
   // layout, so every route must re-render with the stored look.
   revalidatePath("/", "layout");
   return NextResponse.json({ ok: true, message: "Appearance saved." });
-}
+});

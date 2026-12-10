@@ -302,6 +302,18 @@ describe("web edition — one file per tenant, resolver Proxies", () => {
     expect(await ctx.runWithTenant(tB, () => dbmod.tenantDirs().attachments)).toBe(path.join(path.dirname(nB), "attachments"));
   });
 
+  it("2b no request: withRequestTenant / tenantRoute inside runWithTenant use that scope; outside every scope they fail closed", async () => {
+    // vitest has no Next request, so headers() throws here exactly as in a job or the snapshot worker.
+    expect(await ctx.runWithTenant(tA, () => ctx.withRequestTenant(() => ctx.currentTenant()))).toBe(tA);
+    expect(await ctx.runWithTenant(tB, () => ctx.withRequestTenant(() => ctx.currentTenant()))).toBe(tB);
+    await expect(ctx.withRequestTenant(() => ctx.currentTenant())).rejects.toMatchObject({ code: "TENANT_MISSING" });
+    const route = ctx.tenantRoute(async () => Response.json({ t: ctx.currentTenant() }));
+    expect(await (await ctx.runWithTenant(tA, () => route())).json()).toEqual({ t: tA });
+    const bare = await route();
+    expect(bare.status).toBe(500);
+    expect(await bare.json()).toEqual({ error: "TENANT_MISSING" });
+  });
+
   it("2 interleaving: two tenants across setImmediate, 200 random orders, each sees its own book", async () => {
     const seen: string[] = [];
     const order: string[] = [];

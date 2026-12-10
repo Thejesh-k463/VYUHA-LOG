@@ -39,11 +39,11 @@ import {
 } from "@/components/sizing/lab-config";
 
 let t: TempDb;
-let page: typeof import("@/app/sizing-lab/page");
+let page: typeof import("@/app/(app)/sizing-lab/page");
 
 beforeAll(async () => {
   t = await openTempDb("sizing-lab-page", { seed: true });
-  page = await import("@/app/sizing-lab/page");
+  page = await import("@/app/(app)/sizing-lab/page");
 });
 
 afterAll(() => t?.cleanup());
@@ -262,7 +262,7 @@ describe("the prefill is actually wired up", () => {
   const FROM_LIVE = /from:\s*"live"/;
 
   it("the page awaits searchParams and passes them to the client", () => {
-    const s = src("app/sizing-lab/page.tsx");
+    const s = src("app/(app)/sizing-lab/page.tsx");
     expect(s).toMatch(/await\s+searchParams/);
     expect(s).toMatch(/query=\{/);
   });

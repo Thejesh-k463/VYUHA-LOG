@@ -8,6 +8,8 @@ import { catchUpDailyMark } from "@/lib/quotes/persist-mark";
 import { getLiveFeedProvider } from "@/lib/quotes/registry";
 import { quoteKeyId, type Quote, type QuoteKey, type Unsubscribe } from "@/lib/quotes/types";
 import { positionKeys } from "@/lib/live/position-keys";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
+import { AsyncResource } from "node:async_hooks";
 
 /**
  * `GET /api/live/stream` — the Live Desk's one Server-Sent Events channel.
@@ -33,6 +35,21 @@ import { positionKeys } from "@/lib/live/position-keys";
  * `getTrackerTrades()`. Never a module global — a cached account id in a
  * long-lived stream is a cross-tenant leak the day this ships on the web. This
  * route reads only; id 0 stays a view.
+ *
+ * TENANCY (v5.0 W1, review R1 revisions 6 + 7): this stream OUTLIVES
+ * tenantRoute's lease — the handler returns the Response long before the
+ * stream ends. It is safe only because `new ReadableStream({ start })` runs
+ * start() synchronously INSIDE the tenant scope, so its timers and
+ * `catchUpDailyMark()` inherit the request's tenant, and every DB access
+ * re-resolves through the `db` / `sqlite` proxies. NOT yet tenant-safe: the
+ * provider INSTANCE (lib/quotes/registry.ts) is process-wide, so its own poll
+ * timers run in whichever request first built it — W2 C-STATE. NEVER capture
+ * `currentHandle()` (or any resolved connection) in this file — a held handle
+ * is the lease-less, evictable thing the proxies exist to avoid
+ * (tests/tenant-route-binding.test.ts fails on the identifier). `cancel()` and
+ * the `abort` listener are invoked from the CALLER's context, not the scope, so
+ * the teardown they run (which calls the provider's `unsubscribe()`) is bound
+ * to the stream's tenant at creation with `AsyncResource.bind`.
  */
 
 export const runtime = "nodejs";
@@ -78,7 +95,7 @@ function transportOf(batch: readonly Quote[]): "stream" | "poll" {
   return batch.some((q) => q.staleness === "tick") ? "stream" : "poll";
 }
 
-export async function GET(req: Request): Promise<Response> {
+export const GET = tenantRoute(async function GET(req: Request): Promise<Response> {
   if (!isSameOrigin(req)) {
     return NextResponse.json(
       { ok: false, message: "This stream only answers the app itself." },
@@ -132,7 +149,8 @@ export async function GET(req: Request): Promise<Response> {
       };
       const send = (event: string, data: unknown) => write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
-      shutdown = () => {
+      // Bound to THIS scope (revision 7): cancel() and the abort event call it from outside.
+      shutdown = AsyncResource.bind(() => {
         if (closed) return;
         closed = true;
         if (flushTimer) clearInterval(flushTimer);
@@ -149,7 +167,7 @@ export async function GET(req: Request): Promise<Response> {
         } catch {
           /* already closed by the platform */
         }
-      };
+      });
 
       if (req.signal.aborted) return shutdown();
       req.signal.addEventListener("abort", shutdown);
@@ -312,4 +330,4 @@ export async function GET(req: Request): Promise<Response> {
       "X-Accel-Buffering": "no",
     },
   });
-}
+});

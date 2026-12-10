@@ -39,6 +39,9 @@ jobs:
     # read secrets) and gate steps on env instead.
     env:
       HAS_CODE_SIGNING: ${{ secrets.AZURE_CLIENT_ID != '' }}
+      # v5.0 W1: headroom for `next build`'s type check (ran out of the ~2 GB default heap on macOS CI, run
+      # 48642145305; next.config.ts now checks the app only — 1.74 GB measured).
+      NODE_OPTIONS: --max-old-space-size=4096
 
     strategy:
       # One platform failing must not delete the others' artifacts from the draft.

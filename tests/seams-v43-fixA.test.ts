@@ -130,7 +130,7 @@ beforeAll(async () => {
   ({ StaleLotFix } = await import("@/components/quality/stale-lot-fix"));
   ({ StrategyCard } = await import("@/components/strategies/strategy-card"));
   ({ ExpiryObligations } = await import("@/components/risk/expiry-obligations"));
-  riskPage = (await import("@/app/risk/page")).default as () => unknown;
+  riskPage = (await import("@/app/(app)/risk/page")).default as () => unknown;
   t.db
     .insert(t.schema.accounts)
     .values([
@@ -677,8 +677,8 @@ describe("S7 · the eq_delivery STT in charge_config is the rate the Risk panel 
   const isoDay = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
   const SHORT_ID = 96601;
 
-  const panel = () => {
-    const el = findElem(riskPage(), (e) => e.type === ExpiryObligations);
+  const panel = async () => {
+    const el = findElem((await riskPage()), (e) => e.type === ExpiryObligations);
     if (!el) throw new Error("the risk page no longer renders <ExpiryObligations>");
     const props = el.props as unknown as React.ComponentProps<typeof ExpiryObligations>;
     const o = props.summary.obligations.find((x) => x.id === SHORT_ID);
@@ -687,7 +687,7 @@ describe("S7 · the eq_delivery STT in charge_config is the rate the Risk panel 
   const setDeliveryStt = (pct: number) =>
     t.sqlite.prepare("UPDATE charge_config SET stt_pct = ? WHERE segment = 'eq_delivery'").run(pct);
 
-  it("the seeded 0.1% → ₹700 on a short SBIN 1400 CE × 500; a 0.12% row → ₹840 — and the footer names the rate it used", () => {
+  it("the seeded 0.1% → ₹700 on a short SBIN 1400 CE × 500; a 0.12% row → ₹840 — and the footer names the rate it used", async () => {
     selectAccount(RISK);
     t.db
       .insert(t.schema.trades)
@@ -714,14 +714,14 @@ describe("S7 · the eq_delivery STT in charge_config is the rate the Risk panel 
       .run();
     t.db.insert(t.schema.priceHistory).values({ symbol: "SBIN", date: isoDay(-1), close: 1500, source: "bhavcopy" }).run();
 
-    const seeded = panel();
+    const seeded = (await panel());
     expect(seeded.o?.deliveryAction).toBe("Give delivery (sell)");
     expect(seeded.o?.physicalStt, "0.1% × 1400 × 500, no exercise STT for the writer").toBe(700);
     expect(seeded.html).toContain("0.1% of the strike value");
 
     setDeliveryStt(0.0012);
     try {
-      const edited = panel();
+      const edited = (await panel());
       expect(edited.o?.physicalStt, "the panel must charge the rate charge_config holds, not a default").toBe(840);
       expect(edited.html).toContain("0.12% of the strike value");
     } finally {

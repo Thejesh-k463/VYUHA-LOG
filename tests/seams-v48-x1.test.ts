@@ -79,8 +79,8 @@ let openalgo: typeof import("@/lib/import/api/openalgo");
 let importClient: typeof import("@/components/import/import-client");
 let brokerConnect: typeof import("@/components/import/broker-connect");
 let StaleLotFix: typeof import("@/components/quality/stale-lot-fix").StaleLotFix;
-let dqPage: typeof import("@/app/data-quality/page");
-let strategiesPage: typeof import("@/app/strategies/page");
+let dqPage: typeof import("@/app/(app)/data-quality/page");
+let strategiesPage: typeof import("@/app/(app)/strategies/page");
 let upstoxInstrumentKey: typeof import("@/lib/quotes/upstox").upstoxInstrumentKey;
 let classifyPreview: typeof import("@/lib/jobs/auto-pull").classifyPreview;
 
@@ -163,8 +163,8 @@ beforeAll(async () => {
   importClient = await import("@/components/import/import-client");
   brokerConnect = await import("@/components/import/broker-connect");
   ({ StaleLotFix } = await import("@/components/quality/stale-lot-fix"));
-  dqPage = await import("@/app/data-quality/page");
-  strategiesPage = await import("@/app/strategies/page");
+  dqPage = await import("@/app/(app)/data-quality/page");
+  strategiesPage = await import("@/app/(app)/strategies/page");
   ({ upstoxInstrumentKey } = await import("@/lib/quotes/upstox"));
   ({ classifyPreview } = await import("@/lib/jobs/auto-pull"));
 }, 30_000);
@@ -249,9 +249,9 @@ describe("S2 · a month-level pair: listed with BOTH names and the note; joined 
     expect(out.result?.autoClose).toMatchObject({ closedWhole: 0, refusedMonthOnly: 1 });
   });
 
-  it("S2a the REAL /data-quality page renders the lot's name, the sale's own name and the month-only note — and so does the card fed the pairs over JSON (the RSC wire)", () => {
+  it("S2a the REAL /data-quality page renders the lot's name, the sale's own name and the month-only note — and so does the card fed the pairs over JSON (the RSC wire)", async () => {
     select(D);
-    const page = decode(renderToStaticMarkup(dqPage.default() as React.ReactElement));
+    const page = decode(renderToStaticMarkup((await dqPage.default()) as React.ReactElement));
     const wire = JSON.parse(JSON.stringify(dq.getStaleOpenSection())) as ReturnType<typeof dq.getStaleOpenSection>;
     const card = decode(renderToStaticMarkup(React.createElement(StaleLotFix, { pairs: wire.pairs, sales: wire.sales })));
     for (const html of [page, card]) {
@@ -415,7 +415,7 @@ describe("S3 + S4 · the OpenAlgo pull through app/api/import/broker/route.ts, a
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe("S5 · a renamed ticker (TATAMOTORS → the ISIN listed as TMPV) still joins its option legs", () => {
-  it("the /strategies page names 'Tata Motors Ltd' (stored under the company name, TATAMOTORS' ISIN) the Covered Call of its TATAMOTORS call; the Upstox cash key resolves the same ISIN", () => {
+  it("the /strategies page names 'Tata Motors Ltd' (stored under the company name, TATAMOTORS' ISIN) the Covered Call of its TATAMOTORS call; the Upstox cash key resolves the same ISIN", async () => {
     const A = 220;
     newAccount(A, "seam former symbol");
     t.db
@@ -426,7 +426,7 @@ describe("S5 · a renamed ticker (TATAMOTORS → the ISIN listed as TMPV) still 
       ] as never)
       .run();
     select(A);
-    const text = textOf(renderToStaticMarkup(strategiesPage.default() as React.ReactElement));
+    const text = textOf(renderToStaticMarkup((await strategiesPage.default()) as React.ReactElement));
     expect(text).toContain("|TATAMOTORS|Covered Call|");
     expect(upstoxInstrumentKey({ symbol: "TATAMOTORS", exchange: "NSE" })).toBe("NSE_EQ|INE155A01022");
     expect(bundledIsinBySymbol("TATAMOTORS")).toBe("INE155A01022");

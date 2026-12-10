@@ -77,6 +77,7 @@ import { AccountRequiredError, getWriteAccountId } from "@/lib/queries/accounts"
 import { istWallClockIso, todayIstIso } from "@/lib/domain/trading-day";
 import { listBrokerConnections } from "@/lib/queries/broker-connections";
 import { encryptSecret, readSecret, sweepPlaintextSecrets } from "@/lib/vault";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -475,7 +476,7 @@ function currentOpenAlgoGate() {
   return openAlgoGate({ enabled: row?.enabled ?? false, ackVersion: row?.ackVersion ?? null });
 }
 
-export async function GET() {
+export const GET = tenantRoute(async function GET() {
   sweepPlaintextSecrets(); // upgrade any pre-vault plaintext rows (v2.99.80)
   // Scoping, the legacy openalgo → openalgo:<underlying> rename and account
   // names all live in the query module — the aggregate view lists EVERY
@@ -573,7 +574,7 @@ export async function GET() {
       return out;
     }),
   });
-}
+});
 
 // ---------------------------------------------------------------------------
 // v4.7.0 wave C6 — the three native read-only pulls (Fyers, Kotak Neo, Nuvama)
@@ -783,7 +784,7 @@ async function pullKotak(c: PullBrokerCtx): Promise<NextResponse | ParsedFile> {
   return kotakToParsedFile(n.trades, n.refused, n.notes);
 }
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") {
     return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
@@ -1763,4 +1764,4 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ ok: false, message: "Unknown action" }, { status: 400 });
-}
+});

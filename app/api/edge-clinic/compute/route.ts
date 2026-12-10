@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { computeClinic } from "@/lib/queries/edge-clinic";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,11 +20,11 @@ export const dynamic = "force-dynamic";
  * Response 200: `{ ok: true, status: "fresh" | "computed", scopeKey, computedAt }`.
  * Response 500: `{ ok: false, message }`.
  */
-export async function POST() {
+export const POST = tenantRoute(async function POST() {
   try {
     const r = await computeClinic();
     return NextResponse.json({ ok: true, ...r });
   } catch (e) {
     return NextResponse.json({ ok: false, message: e instanceof Error ? e.message : "Clinic compute failed" }, { status: 500 });
   }
-}
+});

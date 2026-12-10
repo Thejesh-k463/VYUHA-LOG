@@ -44,7 +44,7 @@ const stripComments = (src: string) =>
   src.replace(/(?<![\w,*])\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
 const CARD = "components/import/broker-connect.tsx";
-const RECONCILE = "app/reports/reconcile/page.tsx";
+const RECONCILE = "app/(app)/reports/reconcile/page.tsx";
 const IMPORT_CLIENT = "components/import/import-client.tsx";
 
 /* ───────────────────────── the labels, read from source ──────────────────── */

@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
  * app's data folder, and lib/jobs/snapshots.ts writes `snapshots\` beside it.
  * Source pin: the page names the app-data folder and both sub-folders.
  */
-const page = readFileSync(path.join(process.cwd(), "app/backup/page.tsx"), "utf8");
+const page = readFileSync(path.join(process.cwd(), "app/(app)/backup/page.tsx"), "utf8");
 const server = readFileSync(path.join(process.cwd(), "scripts/desktop-server.mjs"), "utf8");
 
 describe("Backup page names the real backup folders", () => {

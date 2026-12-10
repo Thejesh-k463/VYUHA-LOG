@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { deleteChallan, upsertChallan } from "@/lib/queries/challans";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -40,7 +41,7 @@ const schema = z.discriminatedUnion("action", [
 // instalment) and the ITR pack's taxes-paid table.
 const PATHS = ["/reports/advance-tax", "/reports/itr"];
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const p = schema.safeParse(body);
   if (!p.success) return NextResponse.json({ ok: false, message: p.error.issues[0]?.message }, { status: 400 });
@@ -61,4 +62,4 @@ export async function POST(req: Request) {
   if (!res.ok) return NextResponse.json(res, { status: res.forbidden ? 403 : 400 });
   for (const path of PATHS) revalidatePath(path);
   return NextResponse.json(res);
-}
+});

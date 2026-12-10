@@ -127,7 +127,7 @@ let settingsQ: typeof import("@/lib/queries/settings");
 let licenseQ: typeof import("@/lib/queries/license");
 let registry: typeof import("@/lib/quotes/registry");
 let persistMark: typeof import("@/lib/quotes/persist-mark");
-let page: typeof import("@/app/settings/page");
+let page: typeof import("@/app/(app)/settings/page");
 let card: typeof import("@/components/settings/telegram-card");
 let renderToStaticMarkup: typeof import("react-dom/server").renderToStaticMarkup;
 let AppRouterContext: React.Context<unknown>;
@@ -294,7 +294,7 @@ function cardAlertsLine(p: import("@/components/settings/telegram-card").Telegra
 }
 
 /** The TelegramCard element exactly as the real SettingsPage() builds it. */
-function pageCardProps(): import("@/components/settings/telegram-card").TelegramCardProps {
+async function pageCardProps(): Promise<import("@/components/settings/telegram-card").TelegramCardProps> {
   const find = (node: unknown, depth = 0): React.ReactElement | null => {
     if (!node || depth > 80) return null;
     if (Array.isArray(node)) {
@@ -309,7 +309,7 @@ function pageCardProps(): import("@/components/settings/telegram-card").Telegram
     if (el.type === card.TelegramCard) return el;
     return find(el.props?.children, depth + 1);
   };
-  const el = find(page.default());
+  const el = find((await page.default()));
   if (!el) throw new Error("SettingsPage rendered no TelegramCard");
   return el.props as import("@/components/settings/telegram-card").TelegramCardProps;
 }
@@ -336,7 +336,7 @@ beforeAll(async () => {
   persistMark = await import("@/lib/quotes/persist-mark");
 });
 beforeAll(async () => {
-  page = await import("@/app/settings/page");
+  page = await import("@/app/(app)/settings/page");
 });
 beforeAll(async () => {
   streamRoute = await import("@/app/api/live/stream/route");
@@ -349,7 +349,7 @@ beforeAll(async () => {
   setClock(NOW);
   vi.stubGlobal("fetch", dispatcher());
   process.env.VYUHA_QUOTE_PROVIDER = "mock";
-  pageCardProps();
+  (await pageCardProps());
   await door();
   await job.runTelegramAlerts(NOW, { send: async () => ({ ok: true }) });
 });
@@ -600,9 +600,9 @@ describe("S2 reason codes: produced by the REAL door from real settings, rendere
 /* ═══════════════ S3 — page props → card; card's route actions → page read → job ═══════════════ */
 
 describe("S3 app/settings/page.tsx builds the card's alerts props; the route round-trips them", () => {
-  it("S3a Pro: the page's alerts props reach the card and render the alerts section with the stored window", () => {
+  it("S3a Pro: the page's alerts props reach the card and render the alerts section with the stored window", async () => {
     setSettings({ telegramAlertFrom: "10:50", telegramAlertTo: "12:00" });
-    const p = pageCardProps();
+    const p = (await pageCardProps());
     expect(p.alerts).toEqual({ pro: true, alertsEnabled: true, alertFrom: "10:50", alertTo: "12:00" });
     const html = renderCard(p);
     expect(html).toContain('data-testid="telegram-alerts"');
@@ -611,10 +611,10 @@ describe("S3 app/settings/page.tsx builds the card's alerts props; the route rou
     expect(html).not.toContain('data-testid="telegram-alerts-pro"');
   });
 
-  it("S3a' free: the page passes pro=false, the card shows the Pro line and the switch cannot be turned ON", () => {
+  it("S3a' free: the page passes pro=false, the card shows the Pro line and the switch cannot be turned ON", async () => {
     setClock(NOW, false);
     setSettings({ telegramAlertsEnabled: false });
-    const p = pageCardProps();
+    const p = (await pageCardProps());
     expect(p.alerts?.pro).toBe(false);
     const html = renderCard(p);
     expect(html).toContain(card.ALERT_STATUS_COPY["not-pro"]);
@@ -624,7 +624,7 @@ describe("S3 app/settings/page.tsx builds the card's alerts props; the route rou
   it("S3b alerts-toggle: ON for Pro is stored and read back by the page; ON for free is 403; OFF never needs consent", async () => {
     setSettings({ telegramAlertsEnabled: false });
     expect((await tgAction({ action: "alerts-toggle", enabled: true })).status).toBe(200);
-    expect(pageCardProps().alerts?.alertsEnabled).toBe(true);
+    expect((await pageCardProps()).alerts?.alertsEnabled).toBe(true);
 
     setSettings({ telegramAlertsEnabled: false });
     setClock(NOW, false);
@@ -643,11 +643,11 @@ describe("S3 app/settings/page.tsx builds the card's alerts props; the route rou
   it("S3c alerts-window: the route stores the window the card sends, and the JOB's gate obeys it (narrows, never widens)", async () => {
     await breachingLong("ZZSEAMA");
     expect((await tgAction({ action: "alerts-window", from: "10:50", to: "12:00" })).status).toBe(200);
-    expect(pageCardProps().alerts).toMatchObject({ alertFrom: "10:50", alertTo: "12:00" });
+    expect((await pageCardProps()).alerts).toMatchObject({ alertFrom: "10:50", alertTo: "12:00" });
     // 10:42 is inside market hours but outside the user's window → wait until 10:50.
     expect(await door()).toEqual({ ok: true, refused: "market-closed", nextInMs: 8 * 60_000 });
     expect((await tgAction({ action: "alerts-window", from: null, to: null })).status).toBe(200);
-    expect(pageCardProps().alerts).toMatchObject({ alertFrom: null, alertTo: null });
+    expect((await pageCardProps()).alerts).toMatchObject({ alertFrom: null, alertTo: null });
     expect(await door()).toMatchObject({ refused: null, sent: 1 });
   });
 
@@ -764,7 +764,7 @@ describe("S5 the feed versions (A2) → resolveLiveFeed (registry) → feed-reac
     expect(body).toMatchObject({ refused: "feed-reaccept", detail: feed.blockedReason });
     expect(JSON.stringify(body)).not.toContain(TOKEN);
     applyAlertAnswer(body, NOW);
-    const { line } = cardAlertsLine(pageCardProps());
+    const { line } = cardAlertsLine((await pageCardProps()));
     // The registry's own reason sends the user to Integrations, and the card now shows it verbatim.
     expect(line).toContain("Integrations");
     expect(line).toContain(feed.blockedReason!);
@@ -774,7 +774,7 @@ describe("S5 the feed versions (A2) → resolveLiveFeed (registry) → feed-reac
     const off = await registry.resolveLiveFeed();
     expect(off.blockedReason).toMatch(/integration is off/i);
     applyAlertAnswer(await door(), NOW);
-    const offLine = cardAlertsLine(pageCardProps()).line;
+    const offLine = cardAlertsLine((await pageCardProps())).line;
     expect(offLine).toContain(off.blockedReason!);
     expect(offLine).not.toMatch(/disclosure changed/i);
   });

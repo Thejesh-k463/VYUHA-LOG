@@ -16,6 +16,7 @@ import { createProvider, getLiveFeedProvider, resolveLiveFeed, SHIPPED_PROVIDER_
 import { openPositionKeys, persistDailyMarks } from "@/lib/quotes/persist-mark";
 import { getSelectedAccountId } from "@/lib/queries/accounts";
 import { ANGELONE_FEED_ENABLED, OPENALGO_FEED_ENABLED, UPSTOX_FEED_ENABLED } from "@/lib/quotes/types";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 /**
  * `/api/live/feed` — the Live Desk's feed settings and its health line.
@@ -259,7 +260,7 @@ async function healthLine() {
   };
 }
 
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   if (!isSameOrigin(req)) {
     return NextResponse.json({ ok: false, message: "This endpoint only answers the app itself." }, { status: 403 });
   }
@@ -292,9 +293,9 @@ export async function GET(req: Request) {
     lastLiveMarkDate: s?.lastLiveMarkDate ?? null,
     health: await healthLine(),
   });
-}
+});
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   if (!isSameOrigin(req)) {
     return NextResponse.json({ ok: false, message: "This endpoint only answers the app itself." }, { status: 403 });
   }
@@ -384,4 +385,4 @@ export async function POST(req: Request) {
   }
   const result = await persistDailyMarks(quotes, { ignoreClock: true });
   return NextResponse.json({ ok: result.written, message: result.reason, ...result });
-}
+});

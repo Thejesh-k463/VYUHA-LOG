@@ -5,6 +5,7 @@ import { trades, playbooks } from "@/lib/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { recordAudit } from "@/lib/audit";
 import { MISTAKE_TAGS, EMOTION_TAGS, PLAYBOOK_RULE_PREFIX } from "@/lib/analytics/behavior";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -12,7 +13,7 @@ const MISTAKES = new Set<string>(MISTAKE_TAGS);
 const EMOTIONS = new Set<string>(EMOTION_TAGS);
 
 /** Set a trade's behavioral-journal fields: playbook, emotion, mistakes, notes. */
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
 
@@ -127,4 +128,4 @@ export async function POST(req: Request) {
   // /review joins the list: a save takes the trade out of the desk's queue.
   for (const p of ["/trades", "/reports/edge-clinic", "/review"]) revalidatePath(p);
   return NextResponse.json({ ok: true, message: "Journal saved." });
-}
+});

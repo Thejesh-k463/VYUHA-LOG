@@ -11,6 +11,7 @@ import { classifyFileKind, capabilityOf } from "@/lib/import/file-kind";
 import type { ProductHint } from "@/lib/engine/types";
 import { BROKERS, type Broker } from "@/lib/domain/constants";
 import type { ColumnMapping } from "@/lib/import/generic-map";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 // A real broker export is measured in kilobytes; the biggest owner file on
@@ -26,7 +27,7 @@ const MAX_IMPORT_BYTES = 32 * 1024 * 1024;
 // (10s) kills it mid-parse and the client sees a dead socket, not an error.
 export const maxDuration = 60;
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const form = await req.formData().catch(() => null);
   if (!form) return NextResponse.json({ error: "Expected multipart form data." }, { status: 400 });
 
@@ -250,4 +251,4 @@ export async function POST(req: Request) {
     warnings: parsed.warnings,
     preview,
   });
-}
+});

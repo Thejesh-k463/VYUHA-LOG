@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { trades } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { executionHashOfPiece } from "@/lib/import/close-open-lots";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -34,7 +35,7 @@ const STATUS: Record<UnCloseCode, number> = {
   JOURNAL: 409,
 };
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as
     | { tradeId?: unknown; accountId?: unknown; broker?: unknown; execHash?: unknown }
     | null;
@@ -95,4 +96,4 @@ export async function POST(req: Request) {
     for (const p of ["/trades", "/data-quality", "/equity", "/risk", "/active", "/"]) revalidatePath(p);
   }
   return NextResponse.json(res, { status: res.ok ? 200 : STATUS[res.code ?? "SHAPE"] });
-}
+});

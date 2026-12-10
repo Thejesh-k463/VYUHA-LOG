@@ -32,7 +32,7 @@ import { frameFor, isPaletteChord, isPanelToggleChord } from "@/components/syste
 const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), "utf8");
 const PANEL = "components/system/search-panel.tsx";
 const DRAG = "components/system/use-panel-drag.ts";
-const LAYOUT = "app/layout.tsx";
+const LAYOUT = "app/(app)/layout.tsx";
 const PALETTE = "components/system/command-palette.tsx";
 
 describe("the stored envelope", () => {

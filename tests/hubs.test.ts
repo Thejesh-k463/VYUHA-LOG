@@ -28,6 +28,9 @@ import { buildCommands, commandsFor } from "@/components/system/command-palette"
 
 const ROOT = path.resolve(__dirname, "..");
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+/** v5.0 W1: a page sits under a route group ((app) / (public)); the URL drops the group. Tabs stay at app/<href>/_tabs. */
+const pageOf = (href: string) =>
+  ["(app)", "(public)"].map((g) => `app/${g}${href}/page.tsx`).find((r) => fs.existsSync(path.join(ROOT, r))) ?? `app/(app)${href}/page.tsx`;
 const hub = (href: string) => hubForHref(href)!;
 
 const EXPECTED: Record<string, string> = {
@@ -73,7 +76,8 @@ describe("HUBS — the registry's shape", () => {
   it("the Clinic's alias collides with no route on disk", () => {
     // A legacyHref that named a live route would redirect a real screen away.
     for (const alias of Object.keys(CLINIC_ALIAS)) {
-      expect(fs.existsSync(path.join(ROOT, `app${alias}`)), alias).toBe(false);
+      // v5.0 W1: pages live under the (app) / (public) route groups, so look under all three roots.
+      expect(["", "/(app)", "/(public)"].some((g) => fs.existsSync(path.join(ROOT, `app${g}${alias}`))), alias).toBe(false);
     }
   });
 
@@ -239,12 +243,15 @@ describe("routes — the seven old pages redirect, the three hubs gate", () => {
   });
 
   it.each(Object.keys(EXPECTED))("app%s/page.tsx redirects (307) and carries no <ProGate>", (legacy) => {
-    const src = read(`app${legacy}/page.tsx`);
+    const src = read(pageOf(legacy));
     expect(src).toContain("redirect(");
     expect(src).toContain(`legacyRedirect("${legacy}")`);
     expect(src, "a cached 308 would outlive 4.7.0's re-map").not.toMatch(/permanentRedirect\s*\(/);
     expect(src).not.toContain("<ProGate>");
-    expect(fs.existsSync(path.join(ROOT, `app${legacy}/loading.tsx`)), `app${legacy}/loading.tsx must be gone`).toBe(false);
+    expect(
+      ["", "/(app)", "/(public)"].some((g) => fs.existsSync(path.join(ROOT, `app${g}${legacy}/loading.tsx`))),
+      `app/**${legacy}/loading.tsx must be gone (any route group)`,
+    ).toBe(false);
   });
 
   // v4.7.0 C2: the Edge Clinic's Clinic tab is PARTIAL (a free teaser), so that
@@ -252,7 +259,7 @@ describe("routes — the seven old pages redirect, the three hubs gate", () => {
   const TAB_GATED = new Set(["/reports/edge-clinic"]);
 
   it.each(HUBS.filter((h) => !TAB_GATED.has(h.href)).map((h) => h.href))("app%s/page.tsx: ONE <ProGate> wrapping whichever body the URL selected", (href) => {
-    const src = read(`app${href}/page.tsx`);
+    const src = read(pageOf(href));
     // ONE gate, wrapping whichever body the URL selected — a page that gated
     // only some tabs (`tab.id === "rom" ? <ProGate>… : body`) would still
     // contain the literal and pass the per-file pro-gating scan.
@@ -262,7 +269,7 @@ describe("routes — the seven old pages redirect, the three hubs gate", () => {
 
   it("app/reports/edge-clinic/page.tsx holds NO gate; every whole-page tab gates its own body; the Clinic tab gets clinicStateFor(…, pro)", () => {
     const h = hub("/reports/edge-clinic");
-    const src = read(`app${h.href}/page.tsx`);
+    const src = read(pageOf(h.href));
     expect(src, "a page-level gate would gate the free teaser").not.toContain("<ProGate>");
     expect(src).toContain("getEntitlement");
     expect(src).toMatch(/clinicStateFor\(getClinicState\(\), getEntitlement\(\)\.pro\)/);
@@ -278,13 +285,13 @@ describe("routes — the seven old pages redirect, the three hubs gate", () => {
   });
 
   it.each(HUBS.map((h) => h.href))("app%s/page.tsx: force-dynamic, reads ?tab= through resolveTab, one body per tab", (href) => {
-    const src = read(`app${href}/page.tsx`);
+    const src = read(pageOf(href));
     expect(src).toContain("BODIES[tab.id]()");
     expect(src).toContain("resolveTab(");
     expect(src).toContain('export const dynamic = "force-dynamic"');
     expect(src).toContain("searchParams: Promise<");
     expect(src).toContain("<HubTabs");
-    expect(fs.existsSync(path.join(ROOT, `app${href}/loading.tsx`))).toBe(true);
+    expect(fs.existsSync(path.join(ROOT, `app/(app)${href}/loading.tsx`))).toBe(true);
     // one body per tab, in the private _tabs folder (never a route)
     for (const t of hub(href).tabs) expect(fs.existsSync(path.join(ROOT, `app${href}/_tabs/${t.id}.tsx`)), `${href} ${t.id}`).toBe(true);
   });
@@ -376,7 +383,7 @@ describe("the Help Desk (/help) still shows every entry after the hubs", () => {
     expect(navGroupHrefs("System")).toEqual(NAV_ITEMS.filter((i) => i.group === "System").map((i) => i.href));
   });
   it("app/help/page.tsx groups through navGroupHrefs, not a bare NAV_ITEMS filter", () => {
-    const src = read("app/help/page.tsx");
+    const src = read("app/(app)/help/page.tsx");
     expect(src).toContain("navGroupHrefs(label)");
     expect(src).not.toMatch(/NAV_ITEMS\.filter\([^)]*\)\.map\(\(i\) => i\.href\)/);
   });

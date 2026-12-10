@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { dismissPanel } from "@/lib/queries/dismissals";
 import { isContractKey, isIsoDay, SPOT_CLOSE_DIFF_PANEL, spotCloseFingerprint } from "@/lib/risk/spot-ref";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -38,7 +39,7 @@ const bad = (message: string) => NextResponse.json({ ok: false, message }, { sta
  *  64 characters `/api/dismissals` allows for any panel. */
 const MAX_SYMBOL = 40;
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as
     | { symbol?: unknown; closeAsOf?: unknown; closePrice?: unknown }
     | null;
@@ -60,4 +61,4 @@ export async function POST(req: Request) {
 
   revalidatePath("/risk");
   return NextResponse.json({ ok: true, message: `${symbol}: mark kept against the ${body.closeAsOf} close.` });
-}
+});

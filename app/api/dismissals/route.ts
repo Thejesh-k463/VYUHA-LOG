@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { dismissPanel, undismissPanels } from "@/lib/queries/dismissals";
 import type { DismissiblePanel } from "@/lib/domain/dismissals";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -13,7 +14,7 @@ const Body = z.union([
   z.object({ action: z.literal("restore"), panel: z.enum(PANELS).optional() }),
 ]);
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
 
@@ -32,4 +33,4 @@ export async function POST(req: Request) {
   if (!res.ok) return NextResponse.json(res, { status: res.forbidden ? 403 : 400 });
   for (const p of ["/trades", "/"]) revalidatePath(p);
   return NextResponse.json(res);
-}
+});

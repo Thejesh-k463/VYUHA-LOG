@@ -141,7 +141,7 @@ describe("no configured capital — never fabricate a denominator (AGENTS.md #6)
   // The page now gates every capital-relative figure on `capitalKnown`; this
   // reads the real source so the fallback cannot quietly come back.
   const pageSrc = fs.readFileSync(
-    path.join(__dirname, "..", "app", "reports", "performance", "page.tsx"),
+    path.join(__dirname, "..", "app", "(app)", "reports", "performance", "page.tsx"),
     "utf8",
   );
 

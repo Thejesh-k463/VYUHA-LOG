@@ -125,7 +125,7 @@ describe("every figure prints its formula (build prompt Q-5)", () => {
   it("says what it does NOT do, without describing a feed that does not exist (Q-12)", () => {
     expect(panel).not.toMatch(/separate, signed, opt-in feed/);
     expect(panel).toMatch(/no feed/i);
-    const page = read("app/atlas/page.tsx");
+    const page = read("app/(app)/atlas/page.tsx");
     expect(page).not.toMatch(/separate signed feed/i);
     expect(page).toMatch(/no such feed/i);
   });

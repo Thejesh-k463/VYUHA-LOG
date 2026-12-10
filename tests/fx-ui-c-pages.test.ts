@@ -37,12 +37,12 @@ type Page = (p: { searchParams: Promise<Record<string, string>> }) => React.Reac
 
 /** [route, page module, the <h1> text, the page's own body wrapper class]. */
 const PAGES: [string, () => Promise<{ default: unknown }>, string, string][] = [
-  ["/options-journal", () => import("@/app/options-journal/page"), "Options Seller Journal", "space-y-5 p-6"],
-  ["/reports/ais", () => import("@/app/reports/ais/page"), "AIS / 26AS Reconciliation", "space-y-5 p-6"],
-  ["/reports/reconcile", () => import("@/app/reports/reconcile/page"), "Broker Truth", "space-y-5 p-6"],
-  ["/review", () => import("@/app/review/page"), "Trade Review Desk", "space-y-5 p-6"],
-  ["/sizing-lab", () => import("@/app/sizing-lab/page"), "Sizing Lab", "p-6"],
-  ["/arjuns-eye", () => import("@/app/arjuns-eye/page"), "Arjun&#x27;s Eye", "space-y-5 p-6"],
+  ["/options-journal", () => import("@/app/(app)/options-journal/page"), "Options Seller Journal", "space-y-5 p-6"],
+  ["/reports/ais", () => import("@/app/(app)/reports/ais/page"), "AIS / 26AS Reconciliation", "space-y-5 p-6"],
+  ["/reports/reconcile", () => import("@/app/(app)/reports/reconcile/page"), "Broker Truth", "space-y-5 p-6"],
+  ["/review", () => import("@/app/(app)/review/page"), "Trade Review Desk", "space-y-5 p-6"],
+  ["/sizing-lab", () => import("@/app/(app)/sizing-lab/page"), "Sizing Lab", "p-6"],
+  ["/arjuns-eye", () => import("@/app/(app)/arjuns-eye/page"), "Arjun&#x27;s Eye", "space-y-5 p-6"],
 ];
 
 let t: TempDb;

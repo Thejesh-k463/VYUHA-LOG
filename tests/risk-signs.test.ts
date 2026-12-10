@@ -182,8 +182,8 @@ describe("signedNumber — one sign, zero unsigned, the caller's own rounding", 
  */
 const SIGN_SITES: { rel: string; imports: RegExp }[] = [
   { rel: "app/reports/capital/_tabs/rom.tsx", imports: /signedPct/ }, // v4.6.0 W3: the old /reports/rom body
-  { rel: "app/reports/monthly/page.tsx", imports: /signedNumber/ },
-  { rel: "app/reports/performance/page.tsx", imports: /signedNumber/ },
+  { rel: "app/(app)/reports/monthly/page.tsx", imports: /signedNumber/ },
+  { rel: "app/(app)/reports/performance/page.tsx", imports: /signedNumber/ },
   { rel: "components/cash/ledger-import.tsx", imports: /signedNumber/ },
   { rel: "components/risk/greeks-panel.tsx", imports: /signOf/ },
   { rel: "components/risk/var-panel.tsx", imports: /signOf/ },
@@ -224,7 +224,7 @@ describe("the drawdown keeps a HARD minus, and says why at the site", () => {
   // performance.ts returns maxDrawdownPct = r2(Math.abs(maxDdFrac) * 100) — a
   // positive MAGNITUDE by construction, so signOf() would print "+".
   it("both drawdown sites carry the by-construction comment", () => {
-    for (const rel of ["app/reports/monthly/page.tsx", "app/reports/performance/page.tsx"]) {
+    for (const rel of ["app/(app)/reports/monthly/page.tsx", "app/(app)/reports/performance/page.tsx"]) {
       const src = srcOf(rel);
       expect(src, `${rel} lost the hard-minus justification`).toMatch(/positive magnitude by construction/);
     }

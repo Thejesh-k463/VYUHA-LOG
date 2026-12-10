@@ -569,7 +569,7 @@ export function reads(p: P, list: P[]) {
   it("fmv-per-share: every grandfathering consumer's input carries the FMV as a total", () => {
     expect(hits("fmv-per-share"), RULE["fmv-per-share"].forbidden).toEqual([]);
     // Not empty-satisfiable: the builders of a consumer's input ARE in the rule's scope.
-    for (const f of ["lib/analytics/itr.ts", "lib/queries/tax-itr.ts", "app/reports/harvest/page.tsx", "app/reports/advance-tax/page.tsx"]) {
+    for (const f of ["lib/analytics/itr.ts", "lib/queries/tax-itr.ts", "app/(app)/reports/harvest/page.tsx", "app/(app)/reports/advance-tax/page.tsx"]) {
       const text = fs.readFileSync(f, "utf8");
       expect(text.includes("fmv31Jan2018") && RULE["fmv-per-share"].triggers.some((t) => text.includes(t)), f).toBe(true);
     }
@@ -645,8 +645,8 @@ export function reads(p: P, list: P[]) {
       "components/live/load-desk.ts",
       "components/live/tracker-client.tsx",
       "components/trackers/tracker-client.tsx",
-      "app/targets/equity/page.tsx",
-      "app/equity/page.tsx",
+      "app/(app)/targets/equity/page.tsx",
+      "app/(app)/equity/page.tsx",
     ]) {
       expect(files.some((f) => f.endsWith(must)), `${must} is inside the walk`).toBe(true);
     }

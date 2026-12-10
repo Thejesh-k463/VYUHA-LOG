@@ -416,7 +416,7 @@ describe("the bundled snapshot", () => {
 
   it("/instruments (row 10) states the universe's and the index map's as-of and sha256 — from the modules, never as literals", () => {
     const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
-    const src = strip(fs.readFileSync(path.resolve("app/instruments/page.tsx"), "utf8"));
+    const src = strip(fs.readFileSync(path.resolve("app/(app)/instruments/page.tsx"), "utf8"));
     expect(src).toMatch(/import\s*\{[^}]*UNIVERSE_AS_OF[^}]*\}\s*from\s*"@\/lib\/analytics\/stock-universe"/);
     expect(src).toMatch(/import\s*\{[^}]*getMapDigests[^}]*\}\s*from\s*"@\/lib\/queries\/atlas"/);
     for (const id of ["stock-universe-provenance", "index-map-provenance", "market-calendar-provenance"]) expect(src).toContain(`data-testid="${id}"`);

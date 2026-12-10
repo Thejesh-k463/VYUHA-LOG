@@ -64,7 +64,7 @@ beforeAll(async () => {
   t = await openTempDb("seams-v47-c0", { seed: true });
   await loadOracleConsumers();
   taxItr = await import("@/lib/queries/tax-itr");
-  itrPage = (await import("@/app/reports/itr/page")).default as typeof itrPage;
+  itrPage = (await import("@/app/(app)/reports/itr/page")).default as typeof itrPage;
   book = await seedOracleBook(t);
 }, 120_000);
 afterAll(() => t?.cleanup());

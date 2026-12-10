@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { closeStaleLot, type StaleCloseCode } from "@/lib/import/commit";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -38,7 +39,7 @@ const STATUS: Record<StaleCloseCode, number> = {
   DELETE_FAILED: 500,
 };
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as { lotId?: unknown; saleId?: unknown; exitDate?: unknown; monthOnlyAcknowledged?: unknown } | null;
   const lotId = Number(body?.lotId);
   const saleId = Number(body?.saleId);
@@ -59,4 +60,4 @@ export async function POST(req: Request) {
     for (const p of ["/data-quality", "/trades", "/equity", "/risk", "/active", "/"]) revalidatePath(p);
   }
   return NextResponse.json(res, { status: res.ok ? 200 : STATUS[res.code ?? "NO_PAIR"] });
-}
+});

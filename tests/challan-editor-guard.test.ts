@@ -53,8 +53,8 @@ const read = (p: string) => stripComments(readFileSync(path.join(root, p), "utf8
 
 const EDITOR = "components/reports/challan-editor.tsx";
 const CALC = "components/reports/advance-tax-calc.tsx";
-const PLANNER_PAGE = "app/reports/advance-tax/page.tsx";
-const ITR_PAGE = "app/reports/itr/page.tsx";
+const PLANNER_PAGE = "app/(app)/reports/advance-tax/page.tsx";
+const ITR_PAGE = "app/(app)/reports/itr/page.tsx";
 const SCHEDULE = "lib/analytics/itr-schedule.ts";
 
 describe("challan editor writes through the route, never a server action", () => {

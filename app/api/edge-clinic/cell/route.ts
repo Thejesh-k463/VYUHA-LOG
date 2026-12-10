@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getEntitlement } from "@/lib/queries/license";
 import { getTradeCellLine } from "@/lib/queries/edge-clinic";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic";
  * `getSelectedAccountId()` scope, an unknown trade, or no cached report / cell.
  * 400 → `{ ok: false, message }` for a missing or malformed tradeId.
  */
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   const raw = new URL(req.url).searchParams.get("tradeId") ?? "";
   const tradeId = /^\d{1,12}$/.test(raw) ? Number(raw) : NaN;
   if (!Number.isInteger(tradeId) || tradeId <= 0) {
@@ -23,4 +24,4 @@ export async function GET(req: Request) {
   }
   if (!getEntitlement().pro) return NextResponse.json({ ok: true, line: null });
   return NextResponse.json({ ok: true, line: getTradeCellLine(tradeId) });
-}
+});

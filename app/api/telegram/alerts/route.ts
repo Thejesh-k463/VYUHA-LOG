@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isSameOrigin } from "@/lib/security/same-origin";
 import { runTelegramAlerts } from "@/lib/jobs/telegram-alerts";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export const dynamic = "force-dynamic";
  */
 
 
-export async function POST(req: Request): Promise<Response> {
+export const POST = tenantRoute(async function POST(req: Request): Promise<Response> {
   if (!isSameOrigin(req)) {
     return NextResponse.json({ ok: false, message: "This door only answers the app itself." }, { status: 403 });
   }
@@ -61,4 +62,4 @@ export async function POST(req: Request): Promise<Response> {
     checked: out.checked,
     nextInMs: out.nextInMs,
   });
-}
+});

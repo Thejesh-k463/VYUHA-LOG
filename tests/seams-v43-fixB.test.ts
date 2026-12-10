@@ -188,11 +188,11 @@ beforeAll(async () => {
 beforeAll(async () => {
   ({ DuplicateFix } = await import("@/components/quality/duplicate-fix"));
   ({ ExpiryObligations } = await import("@/components/risk/expiry-obligations"));
-  riskPage = (await import("@/app/risk/page")).default as () => unknown;
-  strategiesPage = (await import("@/app/strategies/page")).default as () => unknown;
+  riskPage = (await import("@/app/(app)/risk/page")).default as () => unknown;
+  strategiesPage = (await import("@/app/(app)/strategies/page")).default as () => unknown;
   selectAccount(RISK);
-  renderToStaticMarkup(strategiesPage() as React.ReactElement);
-  riskPage();
+  renderToStaticMarkup((await strategiesPage()) as React.ReactElement);
+  (await riskPage());
   selectAccount(0);
 }, 120_000);
 
@@ -553,7 +553,7 @@ describe("B3 · an Angel One / Upstox sale out of a held lot is a dated stale pa
     });
   let text = "";
 
-  it("B3c · /strategies (free build): INFY's sold holding no longer covers its call — a naked Short Call with an Unlimited loss", () => {
+  it("B3c · /strategies (free build): INFY's sold holding no longer covers its call — a naked Short Call with an Unlimited loss", async () => {
     t.db
       .insert(t.schema.trades)
       .values([
@@ -577,7 +577,7 @@ describe("B3 · an Angel One / Upstox sale out of a held lot is a dated stale pa
       .run();
     selectAccount(ANGEL);
     freezeAt("2026-09-08T09:30:00.000Z");
-    text = textOf(renderToStaticMarkup(strategiesPage() as React.ReactElement));
+    text = textOf(renderToStaticMarkup((await strategiesPage()) as React.ReactElement));
     const infy = cardOf(text, "INFY");
     expect(infy).toHaveLength(1);
     // THE assertions (Custom (2 legs), bounded, on revert of the netting: the sold 100 shares covered the call).
@@ -850,8 +850,8 @@ function findElem(node: unknown, pick: (e: Elem) => boolean): Elem | null {
 describe("B8 · a stored mark older than the official close: the row says so, 'Keep my mark' hides it for that close, 'Use official close' re-prices the settlement (SPOT, end to end)", () => {
   const SHORT_ID = 99_001;
   const dayOffset = (n: number) => new Date(Date.parse(`${todayIstIso()}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-  const panel = () => {
-    const el = findElem(riskPage(), (e) => e.type === ExpiryObligations);
+  const panel = async () => {
+    const el = findElem((await riskPage()), (e) => e.type === ExpiryObligations);
     if (!el) throw new Error("the risk page no longer renders <ExpiryObligations>");
     const props = el.props as unknown as React.ComponentProps<typeof ExpiryObligations>;
     return {
@@ -870,7 +870,7 @@ describe("B8 · a stored mark older than the official close: the row says so, 'K
       throw new Error(`unexpected fetch ${url}`);
     });
 
-  it("B8a · mark ₹1,390 (3 days ago) vs close ₹1,500 (yesterday): OTM on the mark, and the row states the newer close", () => {
+  it("B8a · mark ₹1,390 (3 days ago) vs close ₹1,500 (yesterday): OTM on the mark, and the row states the newer close", async () => {
     selectAccount(RISK);
     t.db
       .insert(t.schema.trades)
@@ -896,7 +896,7 @@ describe("B8 · a stored mark older than the official close: the row says so, 'K
     t.db.insert(t.schema.mtmPrices).values({ symbol: "SBIN", tradingsymbol: "SBIN", price: 1390, asOfDate: dayOffset(-3) }).run();
     t.db.insert(t.schema.priceHistory).values({ symbol: "SBIN", date: dayOffset(-1), close: 1500, source: "bhavcopy" }).run();
 
-    const p = panel();
+    const p = (await panel());
     expect(p.spot).toEqual({ value: 1390, source: "mark", asOf: dayOffset(-3), close: { price: 1500, asOf: dayOffset(-1) } });
     expect(p.o?.moneyness, "the mark wins even when older (ruling 225)").toBe("OTM");
     expect(p.html).toContain(`Official close ${dayOffset(-1)}: ₹1,500.00 — differs from your mark ₹1,390.00`);
@@ -905,14 +905,14 @@ describe("B8 · a stored mark older than the official close: the row says so, 'K
   it("B8b · 'Keep my mark' posts the close the row showed; the page reads that dismissal back for this account and prints no notice", async () => {
     selectAccount(RISK);
     wireRoutes();
-    const before = panel();
+    const before = (await panel());
     const notice = spotCloseNotice("SBIN", before.spot!, before.props.spotCloseDismissed);
     expect(notice).not.toBeNull();
     let refreshed = 0;
     const kept = await editor.submitKeepMark("SBIN", notice!.close, () => refreshed++);
     expect(kept.ok, kept.message).toBe(true);
     expect(refreshed).toBe(1);
-    const after = panel();
+    const after = (await panel());
     // THE assertion (the notice survives on revert: the page never reads the kept fingerprint).
     expect(after.html).not.toContain("Official close");
     expect(after.o?.moneyness).toBe("OTM");
@@ -921,11 +921,11 @@ describe("B8 · a stored mark older than the official close: the row says so, 'K
   it("B8c · 'Use official close' stores the close's own day: the chip reads 'mark · yesterday', ITM, ₹700 of delivery STT", async () => {
     selectAccount(RISK);
     wireRoutes();
-    const before = panel();
+    const before = (await panel());
     let refreshed = 0;
     const res = await editor.submitSpotMark("SBIN", before.spot!.close!.price, () => refreshed++, before.spot!.close!.asOf);
     expect(res.ok, res.message).toBe(true);
-    const after = panel();
+    const after = (await panel());
     // THE assertions (on revert of the route's asOfDate: the mark is dated TODAY).
     expect(after.spot?.asOf).toBe(dayOffset(-1));
     expect(after.html).toContain(spotChipLabel({ value: 1500, source: "mark", asOf: dayOffset(-1) }));

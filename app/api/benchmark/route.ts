@@ -5,6 +5,7 @@ import { benchmarkPrices } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { parseBenchmarkCsv } from "@/lib/analytics/benchmark";
 import { DEFAULT_BENCHMARK } from "@/lib/queries/benchmark";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -17,7 +18,7 @@ function symbolOf(body: Record<string, unknown>): string {
   return s || DEFAULT_BENCHMARK;
 }
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body !== "object") {
     return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
@@ -48,4 +49,4 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ ok: false, message: "Unknown action" }, { status: 400 });
-}
+});

@@ -9,6 +9,7 @@ import { LEDGER_PAGE_SIZE, LEDGER_TYPES, type LedgerType } from "@/lib/analytics
 import { recordAudit } from "@/lib/audit";
 import { getSelectedAccountId, getWriteAccountId } from "@/lib/queries/accounts";
 import { countLedgerEntries, getLedgerRunningRows } from "@/lib/queries/ledger";
+import { tenantRoute } from "@/lib/platform/storage/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -19,7 +20,7 @@ export const runtime = "nodejs";
  * as part of a render. Balances come from the same SQL window the page uses,
  * scoped to the selected account like every other read.
  */
-export async function GET(req: Request) {
+export const GET = tenantRoute(async function GET(req: Request) {
   const url = new URL(req.url);
   if (url.searchParams.get("all") === "1") {
     // limit < 0 is SQLite's "no limit".
@@ -32,7 +33,7 @@ export async function GET(req: Request) {
   const limit = Number.isFinite(rawLimit) ? Math.min(1000, Math.max(1, Math.trunc(rawLimit))) : LEDGER_PAGE_SIZE;
   const rows = getLedgerRunningRows({ limit, offset });
   return NextResponse.json({ ok: true, rows, total: countLedgerEntries() });
-}
+});
 
 // Types whose sign is fixed regardless of how the magnitude is entered.
 const FIXED_SIGN: Partial<Record<LedgerType, 1 | -1>> = {
@@ -50,7 +51,7 @@ function revalidate() {
   for (const p of ["/cash", "/", "/equity", "/active", "/risk"]) revalidatePath(p);
 }
 
-export async function POST(req: Request) {
+export const POST = tenantRoute(async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") {
     return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
@@ -123,4 +124,4 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ ok: false, message: "Unknown action" }, { status: 400 });
-}
+});

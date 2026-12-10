@@ -33,6 +33,7 @@ import {
   convertToStaged,
   hasLadder,
 } from "@/lib/queries/staged";
+import { withRequestTenant } from "@/lib/platform/storage/tenant-context";
 
 export type ActionState = {
   ok: boolean;
@@ -152,6 +153,7 @@ export async function createManualTrade(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  return withRequestTenant(async () => {
   const badNumber = numberProblem(formData);
   if (badNumber) return { ok: false, message: badNumber };
   const base = ManualSchema.safeParse({
@@ -311,9 +313,11 @@ export async function createManualTrade(
     if (e instanceof AccountRequiredError) return { ok: false, code: e.code, message: e.message };
     return { ok: false, message: (e as Error).message };
   }
+  });
 }
 
 export async function overrideTrade(formData: FormData): Promise<void> {
+  return withRequestTenant(async () => {
   const id = Number(formData.get("tradeId"));
   if (!Number.isFinite(id)) return;
   const segment = str(formData.get("segment"));
@@ -327,9 +331,11 @@ export async function overrideTrade(formData: FormData): Promise<void> {
   });
   revalidatePath("/trades");
   revalidatePath("/");
+  });
 }
 
 export async function deleteTrade(formData: FormData): Promise<void> {
+  return withRequestTenant(async () => {
   const id = Number(formData.get("tradeId"));
   if (!Number.isFinite(id)) return;
   // Routed through the delete engine rather than deleting the row directly.
@@ -338,10 +344,12 @@ export async function deleteTrade(formData: FormData): Promise<void> {
   // forever, with no audit entry to say the trade had existed.
   deleteTradesByIds([id], "deleted from the trades table");
   revalidateAfterTradeChange();
+  });
 }
 
 /** Delete a resolved set of ids — the exact list the confirmation showed. */
 export async function deleteTradesAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  return withRequestTenant(async () => {
   const raw = String(formData.get("ids") ?? "");
   const reason = String(formData.get("reason") ?? "bulk delete");
   const ids = raw.split(",").map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0);
@@ -349,10 +357,12 @@ export async function deleteTradesAction(_prev: ActionState, formData: FormData)
   const res = deleteTradesByIds(ids, reason);
   if (res.ok) revalidateAfterTradeChange();
   return { ok: res.ok, message: res.message };
+  });
 }
 
 /** Delete an import batch, optionally cascading to the trades it created. */
 export async function deleteImportBatchAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  return withRequestTenant(async () => {
   const batchId = Number(formData.get("batchId"));
   const cascade = String(formData.get("cascade") ?? "") === "true";
   if (!Number.isFinite(batchId)) return { ok: false, message: "Invalid import." };
@@ -362,6 +372,7 @@ export async function deleteImportBatchAction(_prev: ActionState, formData: Form
     revalidatePath("/import");
   }
   return { ok: res.ok, message: res.message };
+  });
 }
 
 function revalidateAfterTradeChange() {
@@ -370,6 +381,7 @@ function revalidateAfterTradeChange() {
 
 /** Close an open position at an exit price/date — any segment (equity/MTF/options/futures). */
 export async function closeTradeAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  return withRequestTenant(async () => {
   const id = Number(formData.get("tradeId"));
   const badNumber = numberProblem(formData);
   if (badNumber) return { ok: false, message: badNumber };
@@ -382,6 +394,7 @@ export async function closeTradeAction(_prev: ActionState, formData: FormData): 
   // R2-DQ N11 — a staged position's refusal (code STAGED) reaches the dialog
   // as its sentence; the table routes a staged row to its ladder before this.
   return { ok: res.ok, message: res.message };
+  });
 }
 
 /**
@@ -392,6 +405,7 @@ export async function closeTradeAction(_prev: ActionState, formData: FormData): 
  * form's own blank-means-null convention (num() || null).
  */
 export async function updateTradeAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  return withRequestTenant(async () => {
   const id = Number(formData.get("tradeId"));
   if (!Number.isFinite(id)) return { ok: false, message: "Invalid trade." };
   const badNumber = numberProblem(formData);
@@ -454,6 +468,7 @@ export async function updateTradeAction(_prev: ActionState, formData: FormData):
   const res = updateManualTrade(id, fields);
   if (res.ok) revalidateAfterTradeChange();
   return res;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -476,11 +491,13 @@ function tradeDirection(id: number): "long" | "short" {
 /** Turn a plain trade into a staged one by seeding the ladder from its own
  *  numbers. Lossless — a one-entry ladder aggregates back to itself. */
 export async function enableStagedAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  return withRequestTenant(async () => {
   const id = Number(formData.get("tradeId"));
   if (!Number.isFinite(id)) return { ok: false, message: "Invalid trade." };
   const res = convertToStaged(id);
   if (res.ok) revalidateAfterTradeChange();
   return { ok: res.ok, message: res.message };
+  });
 }
 
 /**
@@ -492,6 +509,7 @@ export async function enableStagedAction(_prev: ActionState, formData: FormData)
  * rest of the app.
  */
 export async function addEntryLegAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  return withRequestTenant(async () => {
   const id = Number(formData.get("tradeId"));
   const badNumber = numberProblem(formData);
   if (badNumber) return { ok: false, message: badNumber };
@@ -526,6 +544,7 @@ export async function addEntryLegAction(_prev: ActionState, formData: FormData):
   });
   if (res.ok) revalidateAfterTradeChange();
   return { ok: res.ok, message: res.message };
+  });
 }
 
 /**
@@ -534,6 +553,7 @@ export async function addEntryLegAction(_prev: ActionState, formData: FormData):
  * "book half at target and trail the rest" needs no mode switch.
  */
 export async function addExitLegAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  return withRequestTenant(async () => {
   const id = Number(formData.get("tradeId"));
   const badNumber = numberProblem(formData);
   if (badNumber) return { ok: false, message: badNumber };
@@ -566,10 +586,12 @@ export async function addExitLegAction(_prev: ActionState, formData: FormData): 
   });
   if (res.ok) revalidateAfterTradeChange();
   return { ok: res.ok, message: res.message };
+  });
 }
 
 /** Edit one fill — quantity, price, date, or its own stop. */
 export async function updateLegAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  return withRequestTenant(async () => {
   const legId = Number(formData.get("legId"));
   const tradeId = Number(formData.get("tradeId"));
   if (!Number.isFinite(legId)) return { ok: false, message: "Invalid leg." };
@@ -591,20 +613,24 @@ export async function updateLegAction(_prev: ActionState, formData: FormData): P
   );
   if (res.ok) revalidateAfterTradeChange();
   return { ok: res.ok, message: res.message };
+  });
 }
 
 /** Remove a fill. Refused when it would leave the ladder inconsistent. */
 export async function deleteLegAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  return withRequestTenant(async () => {
   const legId = Number(formData.get("legId"));
   const tradeId = Number(formData.get("tradeId"));
   if (!Number.isFinite(legId)) return { ok: false, message: "Invalid leg." };
   const res = deleteLeg(legId, Number.isFinite(tradeId) ? tradeDirection(tradeId) : undefined);
   if (res.ok) revalidateAfterTradeChange();
   return { ok: res.ok, message: res.message };
+  });
 }
 
 /** Write one stop across every OPEN tranche — the "apply to all" button. */
 export async function applyStopAllAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  return withRequestTenant(async () => {
   const id = Number(formData.get("tradeId"));
   if (!Number.isFinite(id)) return { ok: false, message: "Invalid trade." };
 
@@ -624,6 +650,7 @@ export async function applyStopAllAction(_prev: ActionState, formData: FormData)
   );
   if (res.ok) revalidateAfterTradeChange();
   return { ok: res.ok, message: res.message };
+  });
 }
 
 /**
@@ -640,6 +667,7 @@ export async function applyStopAllAction(_prev: ActionState, formData: FormData)
  * the thing in doubt.
  */
 export async function setAcquisitionAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  return withRequestTenant(async () => {
   const id = Number(formData.get("tradeId"));
   if (!Number.isFinite(id)) return { ok: false, message: "Invalid trade." };
 
@@ -727,6 +755,7 @@ export async function setAcquisitionAction(_prev: ActionState, formData: FormDat
       ? "Cost basis set — this trade now counts toward your edge."
       : "Marked. Add a cost per share to include it in win rate and expectancy.",
   };
+  });
 }
 
 /**
@@ -752,6 +781,7 @@ export async function setAcquisitionAction(_prev: ActionState, formData: FormDat
  * the column (invariant 9).
  */
 export async function pushTradeToIpoAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  return withRequestTenant(async () => {
   const id = Number(formData.get("tradeId"));
   if (!Number.isFinite(id)) return { ok: false, message: "Invalid trade." };
 
@@ -855,4 +885,5 @@ export async function pushTradeToIpoAction(_prev: ActionState, formData: FormDat
     ok: true,
     message: `Created an IPO record for ${row.symbol}. Open IPOs and enter the issue price — that supplies the cost basis, and a listing price gives the holding its mark.`,
   };
+  });
 }
