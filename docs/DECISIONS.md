@@ -10934,3 +10934,94 @@ visit (the Clinic computes only on its page); `monthlyByHead` stays net P&L (own
 **Decided / done.** Nothing in VYUHA touches DNS, Cloudflare or the store's repo. `v490-web` is not merged as a website change; its content (direct trial downloads with the exact release asset names, the tightened privacy wording, the corrected OneTradeJournal row) and the withdrawn "0.69%" claim were sent to the store's session as source text, for the owner's decision there. Checked for the store: the licence public key body in `lib/license.ts` is present in the store's `shared/vyuha-4.7.0-public.json` and `git diff v4.7.0 HEAD -- lib/license.ts` changes no key line, so keys it verifies stay valid for v4.9.0.
 
 **Recommended, the owner's to do.** Retire the Pages deployment (remove the custom domain in the repo's Pages settings; disable `pages.yml`) so no push tries to publish an unreachable site — NOT done here. A future VYUHA web application goes on a SUBDOMAIN of the same zone (for example `app.vyuhalens.com`) on its own host, never on the apex and never as a path under the store. **Later the same day — the owner: "Do these two now".** Done: `gh workflow disable pages.yml` (state `disabled_manually`; the workflow file is unchanged, so the tests that read it are unaffected) and the Pages custom domain removed (`PUT /pages` with `cname: null`). Checked after: the store answers 200 from Cloudflare on the apex and `/products/vyuha`, `www` still 301s, `/api/config` still reports production with checkout enabled. Side effect, NOT acted on: with the custom domain gone, the last Pages deploy (2026-11-21, the pre-v4.9.0 pages) is readable again at `https://thejesh-k463.github.io/VYUHA-LOG/sales/landing-page.html` (200; no "0.69%" text found in it); unpublishing the Pages site ends that and is the owner's call. His words on v5.0, verbatim: "In V 5.0 We have to do it so carefully align and orchestrate everything related. we have to move to web application in V5.0 with perfection and also need to add features that beats any journal in the Indian market first and then global. one serious competitor is nexusjournal we have done analysis long back but recently they have upgraded a lot, need to check and beat them in every way possible" and, on domains: "If it is best i am okay buy new domain also i don't want anything to disturb the payment system." Advice given: no new domain and no store migration; the web app on a subdomain. Open gap: the store's revocation records are not linked to VYUHA's signed revocation list — a refund there does not disable a key in the app unless he also revokes it with `scripts/license-revoke.mjs`.
+
+## 2026-12-10 (session 45) — v5.0 web application: the research, the skeptic's corrections, and the questions still OPEN
+
+**The owner's words (verbatim, the 2026-12-10 entry above):** "In V 5.0 We have to do it so carefully align and orchestrate everything related. we have to move to web application in V5.0 with perfection and also need to add features that beats any journal in the Indian market first and then global. one serious competitor is nexusjournal we have done analysis long back but recently they have upgraded a lot, need to check and beat them in every way possible" and "If it is best i am okay buy new domain also i don't want anything to disturb the payment system." The session brief fixed the following: the store stays on vyuhalens.com; the web app goes on `app.vyuhalens.com`; checkout stays on the store; one login = the store's account, with entitlement cached; a hosted journal gets its own privacy section; all 10 invariants hold. It also said: build nothing.
+
+**What was done (the `vyuha-ambition` skill; nothing built; research outside the repo in `VYUHA/LIVE-DESK-RESEARCH/28-V500-WEB/`):** six read-only Opus lanes, about 26 web searches in all (from the lanes' own footers), then one skeptic.
+- `11` Nexus: diff against the 2026-11-20 teardown.
+- `12` Indian journals and brokers' own tools.
+- `13` global journals.
+- `14` VYUHA at HEAD: inventory, plus what is desktop-bound.
+- `15` the store's sign-in and entitlement surface, plus the PLATFORM rulings (read-only).
+- `16` architecture and costs, plus DPDP / CERT-In.
+- This session's syntheses: `01-RULINGS-CONFLICT`, `20-FEATURE-TABLE`, `21-ARCHITECTURE-OPTIONS`, `22-CANDIDATES`, `QTABLE-v500-web`.
+- **Skeptic: 74 claims checked; outcomes 56 confirmed, 10 contradicted, 8 overreach, 3 unverifiable** (`30-SKEPTIC.md`). The outcomes sum to 77 because the skeptic's tallies overlap; its file gives no reconciliation. Every contradiction was corrected in place the same session.
+
+**Findings that change the plan:**
+1. **Nexus (public pages only).** The visible change since 2026-11-20 is modest:
+   - the free cap went from 25 to 15 trades, and editing still stops at the cap;
+   - its 161 theme pages became daily scanner-fed market pages;
+   - its title now reads "Stock Screener";
+   - five broker pages were re-reviewed on 2026-11-26.
+
+   It still states no AI, no mobile, no cloud journal and no changelog (eight changelog paths return 404). The owner's premise "upgraded a lot" is NOT confirmed inside the public fetch boundary. In-app changes are invisible from there.
+2. **Every serious rival now ships AI over the user's trades:** OneTradeJournal, TradeLyser, TradesViz, TradeZella and TraderSync (TraderSync from a snippet). TradesViz keeps the numbers out of the LLM and has a read-only MCP. VYUHA has none built.
+3. **OneTradeJournal's own pages (read 2026-12-10)** say: ₹1,999/yr, a free plan with unlimited trades, 4-broker sync, file import and estimated charges.
+4. **The store cannot serve another site's sign-in today.**
+   - Its session cookie is host-only.
+   - It has no OIDC, JWT or CORS.
+   - `/api/orders` answers same-origin only.
+   - The installed better-auth 1.7.9 ships no oauth-provider plugin.
+
+   A store-side change is needed: the store's session builds it, and it deploys on the owner's word.
+5. **One SQLite file per user keeps invariants 8/9 working inside a tenant, but it is NOT a one-file change.** The skeptic found at least 10 breakers, including a cross-tenant leak in `lib/queries/search.ts:67` (a module-level prepared statement; read by this session) and `lib/queries/edge-clinic.ts:61` (an in-flight map keyed by account id only). Effort is L, behind a two-tenants-same-account-id leak test.
+6. **Recorded PLATFORM rulings D53 / D54 / D66 / D67 (India-only hosted data; ₹0 until users) are NOT adopted by any VYUHA record.** The store keeps identities in Cloudflare D1 ("Its servers may be outside India", store policy draft :85).
+
+**Rulings this direction touches (each an OPEN owner question; `01-RULINGS-CONFLICT.md`):**
+- E9 (:10452) "no account, no telemetry";
+- Q2 (:10498) v5.0.0 = desktop book of record;
+- "Vyuha Desktop stays a full product" (:3119-3124);
+- PLATFORM D22 "Both until parity";
+- PLAN §1i KILLED accounts / hosted sync;
+- Q61/Q62 (:3385-3400) Phase 1 web = file import;
+- Q63 vs Q7b (an owner-paid trial AI key on web vs no owner-paid tier on desktop);
+- Q56 the Complete bundle;
+- the `app` DNS record in the store's zone (no VYUHA session touches it).
+
+**Docs vs code inconsistencies found (reported, not fixed here):**
+- `lib/domain/pricing-comparison.ts:97-103` still says OneTradeJournal "₹3,999/yr (or ₹499/mo)" and "no broker sync or CSV import", against its own pages read 2026-12-10. For the v4.9.0 claims audit; the landing copy is the store's.
+- `lib/db/schema.ts:1373` says broker credentials are "Stored PLAINTEXT", but the code encrypts them. VERIFIED by this session: `app/api/import/broker/route.ts:1039-1041` encrypts the key, token and auth on write, and `lib/vault.ts:258-265` sweeps any plaintext `apiKey` / `accessToken` to ciphertext. So the comment is stale; the code is right.
+- STATE §0.1 row 33 still said the `v490-web` merge "deploys vyuhalens.com" and that the live site carries "0.69%". §0.4 item 30 still listed the merge and publish. §0 :33 said the Pages site is "unreachable", but it serves the 2026-11-21 copy again. README :31 linked the Pages site. All were corrected this session after the doc-auditor prose pass. Not fixed: `.claude/skills/release/SKILL.md:135,221` "the live landing page" names no host (the store publishes).
+
+**Decided:** nothing. The owner questions go out group by group: rulings first, because the architecture recommendations flip on E9 and on whether the PLATFORM rulings bind. Spend: six lanes plus the skeptic (7 Opus agents), then one pricing/licence fetch and one doc-auditor. Weekly usage was 63 % at the start.
+
+**Group 1 ANSWERED by the owner (2026-12-10, AskUserQuestion; recommended options first; answers verbatim):**
+- **E9 scope.** Answer: "Desktop only (Recommended)".
+  - E9 "no account, no telemetry" now binds the DESKTOP edition only.
+  - The web app is a separate product with the store's login and its own privacy section. It has no telemetry either.
+  - PLAN §1i's KILL of "accounts, hosted sync" is reopened for the web app only (D3: its killing row, E9, changed).
+- **v5.0 scope.** Answer: "v5.0 = web + the 22 together". The recommended option was rejected: "22 items as v4.10; v5.0 = web".
+  - v5.0.0 = the web app PLUS the 22 PLAN §3 items and the O-1..O-5 slots, as one release.
+  - This supersedes Q2 (:10498, "desktop book of record") as the release's identity. Desktop keeps shipping as a full product (:3119-3124 stands).
+- **Where it is built.** Answer: "This repo + adopt PLATFORM rules (Recommended)".
+  - The web app is built in THIS repo, on one codebase with desktop. PLATFORM stays paused.
+  - PLATFORM D53 (per-user SQLite behind a storage port, scale-out by numbers), D54 (signed whole-book check-out/check-in, no silent merge), D67 ("₹0 until users": a free beta host, then paid at the first paying users), D100 (export any time) and D101 (30-day deletion grace) become VYUHA rulings for the web app. D66 is narrowed by the next answer.
+- **Identity and residency.** Answer, verbatim: "I meant metaphorically as Indian product , servers and any other items require will use as is , vyuha is developed as Indian product and then made for global , it is not absolute rule what is said previously".
+  - PLATFORM D66 "India only" is NOT adopted as a hosting rule; "Indian product" is identity, not server location. Servers are chosen on merit, and the store's identities stay where they are.
+  - Hosts excluded only by D66 are back in the field: Fly, Cloudflare, Turso, Neon, Railway and Render.
+  - Still binding as law, not product choice: CERT-In's 6-hour incident report and 180-day logs (FAQ 35 allows logs outside India if producible). FAQ 36, "records of financial transactions in Indian jurisdiction", may cover a trade journal; that is for the E8 legal read.
+
+**Pricing and licence facts fetched for group 2** (researcher, read 2026-12-10; `16-ARCHITECTURE-EVIDENCE.md` addendum):
+- S3 Standard Mumbai is $0.025/GB-month for the first 50 TB. Egress is $0.1093/GB after 100 GB/month free across AWS.
+- Oracle Always Free: A1 = 2 OCPUs / 12 GB, 200 GB block storage, 20 GB object storage, 10 TB/month egress. Compute must be in the home region (one region only). An idle instance "may be reclaimed". That Mumbai can be the home region is INFERRED.
+- The OAuth/OIDC provider is the separate package `@better-auth/oauth-provider`. Its latest needs `better-auth ^1.7.30`; the store has 1.7.9.
+- Licences: sqlite-wasm is Apache-2.0 plus public domain, wa-sqlite is MIT, and PGlite is Apache-2.0 / PostgreSQL. None is GPL or AGPL.
+
+**Group 2 ANSWERED by the owner (2026-12-10; verbatim):**
+- **Data model.** Answer: "Recommended option make sure every item and coding from here on built as modern and latest architecture and also Modular such that from here on any upgrade or edit is a simple plug in mechanism".
+  - One SQLite file per user (W-A), behind D53's storage port.
+  - STANDING RULE from here on: modern, modular architecture in which an upgrade or edit plugs in, e.g. ports and adapters for storage, sign-in, hosting, quotes and AI.
+  - The 10+ cross-user leak points are fixed first, and a two-users-same-account leak test gates any beta user.
+- **Beta host.** Answer: "Can't we go ahead with cloudflare, i am confused what is the best option oracle or same cloudflare as payment gateway website?". NOT settled.
+  - It is an owner question back to the session.
+  - Researched next: Cloudflare (Workers + per-user Durable Object SQLite / D1, Containers) against Oracle's free tier, under D67 "₹0 until users" and the store's isolation.
+- **Sign-in.** Answer: "Store becomes sign-in provider (Recommended)".
+  - The store's session adds `@better-auth/oauth-provider` (better-auth 1.7.9 → ≥ 1.7.30) and an entitlement endpoint. It builds and tests them; it deploys only on the owner's word.
+  - The web app is the store's only OAuth client. A store refund turns web Pro off.
+- **DNS.** Answer: "That statement (never to touch that zone) is not a rule that is to make payment gateway website sensitive data unaffected , do it when it is best point of time and update me i will approve and sign in when you want".
+  - STATE's "never touch DNS or Cloudflare" is narrowed to its purpose: the store's payment data stays unaffected.
+  - A session adds the `app` record at the right time, with his approval and his sign-in.
+
+**Found while answering (reported, not fixed — build nothing):** the share card prints `thejesh-k463.github.io/VYUHA-LOG` (pinned by `tests/share-card.test.ts:137`). The v4.9.0 release session unpublished that Pages site on 2026-12-10 (the owner's "Yes, unpublish it"; `DELETE …/pages` returned 204), so every share card now points to a dead address. It should point to the store's `/products/vyuha`. This is a release decision for the v4.9.0 session or the owner.
