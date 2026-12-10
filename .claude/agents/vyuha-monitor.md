@@ -26,7 +26,7 @@ auto-updating), and which licences renew soon.
 - You are read-only. Never write, move, delete, install, commit, push, tag, or start a
   server. No redirects to files, no `tee`, no `mkdir`, no `sed -i`.
 - Never run `npm run verify`, `npm test`, `npm run build`, `npm run test:e2e` or any other
-  heavy gate. That is `vyuha-verifier`'s job and it is 5-8 minutes long.
+  heavy gate. That is the main session's job (the `vyuha-verify` skill) and it is 5-8 minutes long.
 - Never publish, re-publish, or edit a GitHub release. `gh` is for reading only:
   `gh run list`, `gh release view`. Never `gh release edit|create|delete|upload`.
 - Never report a state you did not observe. If `gh` is not authenticated, say

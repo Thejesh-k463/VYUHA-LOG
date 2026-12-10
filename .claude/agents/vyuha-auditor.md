@@ -78,8 +78,8 @@ Your dimension and target arrive in the prompt. Exactly one dimension per invoca
 
 1. Restate, in one line, the dimension and the exact target (a diff range, a wave's file
    list, or an area). If the prompt named no dimension, STOP and say so — do not choose one.
-2. Read `AGENTS.md` (invariants + conventions) and, for `docs-claims`, the newest
-   `## 2. Current state` block of `VYUHA-STATE.md`.
+2. Read `AGENTS.md` (invariants + conventions) and, for `docs-claims`, §0 of
+   `VYUHA-STATE.md` (the `## §0 START HERE` block — the current state; `## 2.` is history).
 3. Enumerate the surface: `git diff --stat <range>` or `git diff --name-only <range>`, or
    `rg --files <area>`. State how many files you are auditing.
 4. Generate candidates — be greedy here. Anything that could violate your dimension. Number
