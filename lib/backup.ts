@@ -8,7 +8,7 @@ import type Database from "better-sqlite3";
 import { db, sqlite, schema } from "@/lib/db";
 import { rerunDataFixesAfterRestore } from "@/lib/db/data-fixes";
 import { refreshChargeConfig, refreshMarginConfig } from "@/lib/db/seed-core";
-import { attachmentsDir } from "@/lib/db";
+import { tenantDirs } from "@/lib/db";
 import {
   BACKUP_VERSION,
   BACKUP_TABLES,
@@ -122,6 +122,9 @@ export function dumpFrom(conn: Database.Database, opts: { redactSecrets: boolean
 export function dumpDatabase(includeAttachments = true): BackupEnvelope {
   const { tables, counts } = dumpFrom(sqlite, { redactSecrets: true });
   const attachments: NonNullable<BackupEnvelope["attachments"]> = [];
+  // v5.0 W2 (C-DATA, R1 §4 row 4 + R1-REVIEW revision 2): the tenant's own dir, resolved per call.
+  // Never the poisoned const — `existsSync` on it answers false and a web backup silently lost its screenshots.
+  const attachmentsDir = tenantDirs().attachments;
   if (includeAttachments && fs.existsSync(attachmentsDir)) {
     for (const row of db.select().from(schema.tradeAttachments).all()) {
       const stored = path.basename(row.storedName);
@@ -262,6 +265,8 @@ export function restoreDatabase(dump: unknown): { ok: boolean; message: string; 
   // `stagingDir` is a plain const rather than a nullable, and `replaceAttachments`
   // carries the decision: a `string | null` in the path.join below makes the
   // bundler's static file-pattern analysis widen to the whole project tree.
+  // One resolution for the whole restore (v5.0 W2, C-DATA): staging and the swap use the same tenant dir.
+  const attachmentsDir = tenantDirs().attachments;
   const stagingDir = `${attachmentsDir}.restoring`;
   const replaceAttachments = incoming.length > 0;
   if (replaceAttachments) {

@@ -1,22 +1,24 @@
 import "server-only";
 import fs from "node:fs";
 import path from "node:path";
-import { createCipheriv, createDecipheriv, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { db, vaultKeyFile as VAULT_KEY_PATH } from "@/lib/db";
+import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from "node:crypto";
+import { db, tenantDirs } from "@/lib/db";
 import { settings, brokerConnections } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import {
-  VAULT_VERSION,
   isVaultCiphertext,
   parseVaultString,
   formatVaultString,
   validateVaultKeyFile,
   type SecretRead,
   type VaultKeyFile,
-  type VaultProvider,
 } from "./vault-format";
-import { getMachineId } from "./machine-id.server";
+import { edition } from "@/lib/platform/edition";
+import { currentTenant, type TenantId } from "@/lib/platform/storage/tenant-context";
+import { VAULT_AAD_V1, type KekPort, type OpenedDek, type SecretsProvider } from "@/lib/platform/kek/port";
+import { wrapDpapi, unwrapDpapi } from "@/lib/platform/kek/dpapi";
+import { wrapMachine, unwrapMachine } from "@/lib/platform/kek/machine-scrypt";
+import { serverKekPort } from "@/lib/platform/kek/server-kek";
 
 /**
  * SECRETS AT REST — envelope encryption for the credentials this app holds.
@@ -54,6 +56,14 @@ import { getMachineId } from "./machine-id.server";
  * simply reads as unlicensed with the reason shown, and a broker pull says
  * "re-enter the credential". Losing the decryption key must cost the user a
  * re-paste, never a crash and never their journal.
+ *
+ * ── v5.0 W2 (C-SECRETS): the KEK port ───────────────────────────────────────
+ *
+ * The wrap above is now an adapter behind `lib/platform/kek/port.ts`, chosen by EDITION:
+ * desktop = DPAPI / machine-scrypt, byte-identical to v4.x (`desktopKek` below); web = a DEK per
+ * TENANT in that tenant's own dir, wrapped by the server KEK (`server-kek.ts`), failing closed with
+ * no server KEK. The DEK cache is keyed by tenant and the sweep runs once per tenant per process —
+ * one process serves many books on web (design R1 §4 rows 3 / 3b).
  */
 
 // ---------------------------------------------------------------------------
@@ -61,35 +71,15 @@ import { getMachineId } from "./machine-id.server";
 // ---------------------------------------------------------------------------
 
 type DekState =
-  | { state: "ok"; dek: Buffer; provider: VaultProvider }
+  | { state: "ok"; dek: Buffer; provider: SecretsProvider }
   | { state: "unreadable"; reason: string };
 
-// Cached across dev hot-reloads, like the DB connection.
-const globalForVault = globalThis as unknown as { __vyuhaVaultDek?: DekState };
+// Cached across dev hot-reloads, like the DB connection — and KEYED BY TENANT (R1 §4 row 3): one web
+// process serves many books, each with its own DEK. Desktop has the one tenant "default".
+const globalForVault = globalThis as unknown as { __vyuhaVaultDeks?: Map<TenantId, DekState> };
+const dekCache = (): Map<TenantId, DekState> => (globalForVault.__vyuhaVaultDeks ??= new Map());
 
-const AAD = Buffer.from("vyuha-vault-v1");
-
-function dpapiRun(op: "Protect" | "Unprotect", data: Buffer, entropy: Buffer): Buffer {
-  // The blobs travel as base64 in ENVIRONMENT VARIABLES, not in the command
-  // string — nothing user-controlled is interpolated into the script, so
-  // there is nothing to inject into. (Not argv: Windows PowerShell's
-  // `-Command` glues every following token into the command line rather than
-  // populating $args — measured, it was how the first version silently fell
-  // back to the machine wrap on every Windows box.)
-  const script = [
-    "Add-Type -AssemblyName System.Security;",
-    "$d=[Convert]::FromBase64String($env:VYUHA_DPAPI_DATA);",
-    "$e=[Convert]::FromBase64String($env:VYUHA_DPAPI_ENTROPY);",
-    `[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::${op}($d,$e,[Security.Cryptography.DataProtectionScope]::CurrentUser))`,
-  ].join(" ");
-  const out = execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], {
-    timeout: 15_000,
-    windowsHide: true,
-    encoding: "utf8",
-    env: { ...process.env, VYUHA_DPAPI_DATA: data.toString("base64"), VYUHA_DPAPI_ENTROPY: entropy.toString("base64") },
-  });
-  return Buffer.from(out.trim(), "base64");
-}
+const AAD = Buffer.from(VAULT_AAD_V1);
 
 function wrapDek(dek: Buffer): VaultKeyFile {
   const salt = randomBytes(16);
@@ -99,84 +89,80 @@ function wrapDek(dek: Buffer): VaultKeyFile {
   // win32-only test covers the DPAPI path explicitly.
   if (process.platform === "win32" && process.env.VYUHA_VAULT_PROVIDER !== "machine") {
     try {
-      const wrapped = dpapiRun("Protect", dek, salt);
-      return {
-        vyuhaVault: true, v: VAULT_VERSION, provider: "dpapi",
-        salt: salt.toString("base64"), wrapped: wrapped.toString("base64"),
-        createdAt: new Date().toISOString(),
-      };
+      return wrapDpapi(dek, salt);
     } catch {
       // PowerShell constrained/missing — the machine wrap below still holds
       // the off-machine guarantee, which is the load-bearing one.
     }
   }
-  const kek = scryptSync(getMachineId(), salt, 32);
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", kek, iv);
-  cipher.setAAD(AAD);
-  const wrapped = Buffer.concat([cipher.update(dek), cipher.final()]);
-  return {
-    vyuhaVault: true, v: VAULT_VERSION, provider: "machine",
-    salt: salt.toString("base64"), wrapped: wrapped.toString("base64"),
-    iv: iv.toString("base64"), tag: cipher.getAuthTag().toString("base64"),
-    createdAt: new Date().toISOString(),
-  };
+  return wrapMachine(dek, salt);
 }
 
 function unwrapDek(file: VaultKeyFile): Buffer {
-  const salt = Buffer.from(file.salt, "base64");
-  const wrapped = Buffer.from(file.wrapped, "base64");
-  if (file.provider === "dpapi") {
-    return dpapiRun("Unprotect", wrapped, salt);
-  }
-  const kek = scryptSync(getMachineId(), salt, 32);
-  const decipher = createDecipheriv("aes-256-gcm", kek, Buffer.from(file.iv!, "base64"));
-  decipher.setAAD(AAD);
-  decipher.setAuthTag(Buffer.from(file.tag!, "base64"));
-  return Buffer.concat([decipher.update(wrapped), decipher.final()]);
+  if (file.provider === "dpapi") return unwrapDpapi(file);
+  return unwrapMachine(file);
 }
 
+/** The DESKTOP adapter: today's vault.key handling, unchanged (v2.99.80 → v4.9.0). */
+const desktopKek: KekPort = {
+  kind: "desktop",
+  openDek(_tenant, keyFile): OpenedDek {
+    if (fs.existsSync(keyFile)) {
+      const parsed = JSON.parse(fs.readFileSync(keyFile, "utf8")) as VaultKeyFile;
+      const check = validateVaultKeyFile(parsed);
+      if (!check.ok) return { ok: false, reason: check.error! };
+      return { ok: true, dek: unwrapDek(parsed), provider: parsed.provider };
+    }
+    // First run: mint the DEK. 0o600 where the OS honours modes; Windows
+    // ACLs already scope %APPDATA% to the user.
+    const dek = randomBytes(32);
+    const file = wrapDek(dek);
+    fs.mkdirSync(path.dirname(keyFile), { recursive: true });
+    fs.writeFileSync(keyFile, JSON.stringify(file), { mode: 0o600 });
+    return { ok: true, dek, provider: file.provider };
+  },
+};
+
+/** Web never reaches the desktop adapter — no machine key, no DPAPI, whatever VYUHA_VAULT_PROVIDER says. */
+const kekPort = (): KekPort => (edition() === "web" ? serverKekPort : desktopKek);
+
 function loadDek(): DekState {
-  if (globalForVault.__vyuhaVaultDek) return globalForVault.__vyuhaVaultDek;
+  // Outside the try: no tenant in scope is a programming error (TENANT_MISSING), never a cached "unreadable".
+  const tenant = currentTenant();
+  const cache = dekCache();
+  const hit = cache.get(tenant);
+  if (hit) return hit;
 
   let state: DekState;
   try {
-    if (fs.existsSync(VAULT_KEY_PATH)) {
-      const parsed = JSON.parse(fs.readFileSync(VAULT_KEY_PATH, "utf8")) as VaultKeyFile;
-      const check = validateVaultKeyFile(parsed);
-      if (!check.ok) {
-        state = { state: "unreadable", reason: check.error! };
-      } else {
-        const dek = unwrapDek(parsed);
-        if (dek.length !== 32) throw new Error("unwrapped key has the wrong length");
-        state = { state: "ok", dek, provider: parsed.provider };
-      }
+    const opened = kekPort().openDek(tenant, tenantDirs().vaultKey);
+    if (!opened.ok) {
+      state = { state: "unreadable", reason: opened.reason };
     } else {
-      // First run: mint the DEK. 0o600 where the OS honours modes; Windows
-      // ACLs already scope %APPDATA% to the user.
-      const dek = randomBytes(32);
-      const file = wrapDek(dek);
-      fs.mkdirSync(path.dirname(VAULT_KEY_PATH), { recursive: true });
-      fs.writeFileSync(VAULT_KEY_PATH, JSON.stringify(file), { mode: 0o600 });
-      state = { state: "ok", dek, provider: file.provider };
+      if (opened.dek.length !== 32) throw new Error("unwrapped key has the wrong length");
+      state = { state: "ok", dek: opened.dek, provider: opened.provider };
     }
   } catch (e) {
     state = {
       state: "unreadable",
       reason: `the vault key cannot be opened on this machine (${e instanceof Error ? e.message.split("\n")[0] : "unknown error"})`,
     };
+    // WEB: a THROWN error (a transient fs error, the server key not yet provisioned) is never cached —
+    // the next call retries, so one bad moment does not lock a tenant out until the process restarts.
+    // Desktop keeps v4.x's cache-until-reset (a failed DPAPI unwrap would otherwise spawn PowerShell per read).
+    if (edition() === "web") return state;
   }
 
-  globalForVault.__vyuhaVaultDek = state;
+  cache.set(tenant, state);
   return state;
 }
 
-/** Test seam — forces the next call to re-open vault.key. */
+/** Test seam — forces the next call to re-open vault.key (every tenant's). */
 export function resetVaultCache(): void {
-  globalForVault.__vyuhaVaultDek = undefined;
+  globalForVault.__vyuhaVaultDeks?.clear();
 }
 
-export function vaultStatus(): { ok: boolean; provider?: VaultProvider; reason?: string } {
+export function vaultStatus(): { ok: boolean; provider?: SecretsProvider; reason?: string } {
   const s = loadDek();
   return s.state === "ok" ? { ok: true, provider: s.provider } : { ok: false, reason: s.reason };
 }
@@ -234,7 +220,9 @@ export function secretsEqual(a: string, b: string): boolean {
 // The plaintext sweep
 // ---------------------------------------------------------------------------
 
-let sweptThisProcess = false;
+// The tenants whose book this process has swept (R1 §4 row 3b): once per TENANT per process —
+// a process-wide flag let A's sweep stand in for B's, leaving B's plaintext unswept.
+const sweptTenants = new Set<TenantId>();
 
 /**
  * Upgrade any pre-vault PLAINTEXT secret to ciphertext, in place.
@@ -242,12 +230,16 @@ let sweptThisProcess = false;
  * Lazy (first entitlement/broker read) rather than a SQL migration, because
  * SQLite cannot run the crypto: encryption is an application-layer act, and a
  * migration file claiming to have done it would be a lie in the journal.
- * Idempotent, once per process, and best-effort — a broken vault skips the
+ * Idempotent, once per tenant per process, and best-effort — a broken vault skips the
  * sweep (there is nothing safe to encrypt WITH) rather than failing reads.
  */
 export function sweepPlaintextSecrets(): void {
-  if (sweptThisProcess) return;
-  sweptThisProcess = true;
+  const tenant = currentTenant();
+  if (sweptTenants.has(tenant)) return;
+  // Desktop: marked before the attempt, once per process, exactly as v4.x. Web: marked only after the
+  // sweep RAN to the end, so an unreadable vault or a failed write is retried on the next call.
+  const web = edition() === "web";
+  if (!web) sweptTenants.add(tenant);
   if (loadDek().state !== "ok") return;
 
   try {
@@ -267,6 +259,7 @@ export function sweepPlaintextSecrets(): void {
         .where(eq(brokerConnections.id, row.id))
         .run();
     }
+    if (web) sweptTenants.add(tenant);
   } catch {
     // Best-effort by design: the values are still readable as plaintext and
     // the next process start retries. Failing a READ over an upgrade write
@@ -276,5 +269,5 @@ export function sweepPlaintextSecrets(): void {
 
 /** Test seam. */
 export function resetSweepFlag(): void {
-  sweptThisProcess = false;
+  sweptTenants.clear();
 }

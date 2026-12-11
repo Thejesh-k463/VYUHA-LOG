@@ -12,6 +12,8 @@ import { getContractMarkMap } from "@/lib/queries/fo-marks";
 import { detectBreaches, type AlertPositionInput, type Breach } from "@/lib/risk/alerts";
 import { storedMarkFor } from "@/lib/analytics/positions";
 import { sideOf } from "@/lib/domain/side";
+import { edition } from "@/lib/platform/edition";
+import { sharedState } from "@/lib/platform/storage/tenant-memo";
 
 // T3.8 — opt-in EOD auto-MTM. The user's toggle in Settings is the ONLY thing
 // that allows a network fetch; everything fails silently offline (offline-first
@@ -122,6 +124,71 @@ function looksLikeBhavcopy(text: string): boolean {
  * the fallback is what answered.
  */
 export async function fetchBhavcopyForDate(isoDate: string): Promise<BhavcopyFetch | null> {
+  if (edition() !== "web") return fetchBhavcopyOnce(isoDate, getBytes);
+  // v5.0 W2 (C-STATE fix round): on WEB many books share one process and one IP. The session's file is
+  // PUBLIC market data, so a date is fetched ONCE — callers in flight together share the request, and a
+  // VALIDATED file (fetchBhavcopyOnce returned it) is kept for NSE_BHAV_KEEP_MS — and every request to
+  // NSE goes through ONE process-wide queue at BACKFILL's stated pace (one at a time, NSE_PACE_MS
+  // apart), however many books walk at once. The per-book lock still guards each book's envelope and
+  // its writes. Desktop (one book, its own lock and pace): unchanged.
+  const shared = sharedState("auto-mtm.bhavcopy-files", () => ({
+    inflight: new Map<string, Promise<BhavcopyFetch | null>>(),
+    kept: new Map<string, { at: number; got: BhavcopyFetch }>(),
+  }));
+  const kept = shared.kept.get(isoDate);
+  if (kept && Date.now() - kept.at < NSE_BHAV_KEEP_MS) return kept.got;
+  if (kept) shared.kept.delete(isoDate);
+  const running = shared.inflight.get(isoDate);
+  if (running) return running;
+  const p = fetchBhavcopyOnce(isoDate, (url) => pacedNse(() => getBytes(url)))
+    .then((got) => {
+      if (got) {
+        shared.kept.set(isoDate, { at: Date.now(), got });
+        while (shared.kept.size > NSE_BHAV_KEEP) shared.kept.delete(shared.kept.keys().next().value as string);
+      }
+      return got;
+    })
+    .finally(() => {
+      if (shared.inflight.get(isoDate) === p) shared.inflight.delete(isoDate);
+    });
+  shared.inflight.set(isoDate, p);
+  return p;
+}
+
+/** Web: the gap between two NSE requests from this process (BACKFILL_RATE_LIMIT_MS's 1.5 s). */
+export const NSE_PACE_MS = 1_500;
+/** Web: how long / how many validated session files are kept for the next book. */
+export const NSE_BHAV_KEEP_MS = 900_000; // 15 minutes
+export const NSE_BHAV_KEEP = 4;
+
+const nsePacer = () =>
+  sharedState("auto-mtm.nse-pacer", () => ({ tail: Promise.resolve() as Promise<unknown>, lastStart: 0, paceMs: NSE_PACE_MS }));
+
+/** Tests only: shorten the process-wide pace (returns the previous value). */
+export function __setNsePaceMsForTests(ms: number): number {
+  const q = nsePacer();
+  const prev = q.paceMs;
+  q.paceMs = ms;
+  return prev;
+}
+
+/** Web: ONE process-wide sequential queue for NSE requests, at least `paceMs` between their starts. */
+function pacedNse<T>(fn: () => Promise<T>): Promise<T> {
+  const q = nsePacer();
+  const run = q.tail.then(async () => {
+    const wait = q.lastStart + q.paceMs - Date.now();
+    if (wait > 0) await new Promise<void>((r) => setTimeout(r, wait));
+    q.lastStart = Date.now();
+    return fn();
+  });
+  q.tail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+async function fetchBhavcopyOnce(isoDate: string, getBytes: (url: string) => Promise<Buffer | null>): Promise<BhavcopyFetch | null> {
   const udiffUrl = `${NSE_UDIFF}/BhavCopy_NSE_CM_0_0_0_${isoDate.replace(/-/g, "")}_F_0000.csv.zip`;
   const zip = await getBytes(udiffUrl);
   if (zip) {

@@ -12,7 +12,14 @@ import {
   withFeedAck,
 } from "@/lib/domain/live-feed-disclosure";
 import { clampRefreshSeconds, type OpenAlgoHealth } from "@/lib/quotes/openalgo";
-import { createProvider, getLiveFeedProvider, resolveLiveFeed, SHIPPED_PROVIDER_IDS } from "@/lib/quotes/registry";
+import {
+  createProvider,
+  getLiveFeedProvider,
+  LiveFeedWebOffError,
+  resolveLiveFeed,
+  SHIPPED_PROVIDER_IDS,
+  webLiveFeedRefusal,
+} from "@/lib/quotes/registry";
 import { openPositionKeys, persistDailyMarks } from "@/lib/quotes/persist-mark";
 import { getSelectedAccountId } from "@/lib/queries/accounts";
 import { ANGELONE_FEED_ENABLED, OPENALGO_FEED_ENABLED, UPSTOX_FEED_ENABLED } from "@/lib/quotes/types";
@@ -334,6 +341,10 @@ export const POST = tenantRoute(async function POST(req: Request) {
   }
 
   if (body.action === "provider") {
+    // v5.0 W2 — PLATFORM D48 "the web tier never holds broker credentials" (+ Q61: web = file import): a
+    // credentialed feed cannot even be SAVED on the web edition. A no-op on desktop (webLiveFeedRefusal → null).
+    const webOff = webLiveFeedRefusal(body.provider);
+    if (webOff) return NextResponse.json({ ok: false, code: webOff.code, message: webOff.message }, { status: webOff.status });
     if (body.provider === "openalgo") {
       // The gate, server-side. Both halves: the integration is on AND the
       // acknowledgement covers the disclosure as it reads today.
@@ -378,6 +389,10 @@ export const POST = tenantRoute(async function POST(req: Request) {
   try {
     quotes = [...(await provider.snapshot(keys)).values()];
   } catch (e) {
+    // The web edition's refusal stub (LIVE_FEED_WEB_OFF) is a feature that is off, not a broken feed.
+    if (e instanceof LiveFeedWebOffError) {
+      return NextResponse.json({ ok: false, code: e.code, message: e.message }, { status: e.status });
+    }
     return NextResponse.json(
       { ok: false, message: e instanceof Error ? e.message : "The feed could not be read." },
       { status: 502 },

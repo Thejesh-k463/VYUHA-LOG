@@ -18,7 +18,7 @@
  * alias is function-local), or `<expr>@<enclosing function>` when it is written without an alias.
  *
  * NOT representable here (no module-state shape to scan) — §2 rows W2 still owns even at 0 RECORDED-W2:
- * 4 (db path consts and their 7 importers), 3c (DPAPI / one machine secret), 8 (migrations only at
+ * 4 (db path consts — their importers were moved to tenantDirs() in W2 C-DATA; tests/seams-v50-w2.test.ts guards it), 3c (DPAPI / one machine secret), 8 (migrations only at
  * desktop boot), 9 (cwd-derived paths), 10 (the snapshot worker's file from sqlite.name). Row 2's key
  * function `scopeKeyOf` (edge-clinic.ts:61) is a pure function; its state is the `g@inflight` slot below.
  */
@@ -41,7 +41,8 @@ export type TenantStateEntry = { file: string; kind: StateKind; name: string } &
   | { status: "BENIGN"; reason: string }
 );
 
-const W2 = (file: string, kind: StateKind, name: string, breaker: number, lane: W2Lane, note?: string): TenantStateEntry => ({
+/** Exported (and unused since W2 emptied the list) so a future breaker can be RECORDED the same way. */
+export const W2 = (file: string, kind: StateKind, name: string, breaker: number, lane: W2Lane, note?: string): TenantStateEntry => ({
   file,
   kind,
   name,
@@ -54,31 +55,25 @@ const OK = (file: string, kind: StateKind, name: string, reason: string): Tenant
 
 /** Scan at HEAD 459e3d9 (2026-12-10): 39 findings. */
 export const TENANT_STATE_REGISTRY: TenantStateEntry[] = [
-  // ── RECORDED-W2: breakers W2 removes ─────────────────────────────────────
-  // §2 row 1 — statements prepared once against the process's one connection.
-  W2("lib/queries/search.ts", "let", "tradeStmt", 1, "C-STATE", "WeakMap<Database, Stmt>"),
-  W2("lib/queries/search.ts", "let", "ledgerStmt", 1, "C-STATE", "WeakMap<Database, Stmt>"),  W2("lib/queries/search.ts", "let", "auditStmt", 1, "C-STATE", "WeakMap<Database, Stmt>"),
-  // §2 row 2 — the in-flight map is keyed by account id only.
-  W2("lib/queries/edge-clinic.ts", "globalThis", "g@inflight", 2, "C-STATE", "key `${tenantId}:acct:${id}`"),
+  // ── RECORDED-W2: breakers W2 removes — EMPTY since W2 (2026-12-11); each row below is its fixed form ──
+  // §2 rows 1, 2, 6, 7a-7d — FIXED in W2 C-STATE (2026-12-11): search statements memoised per real connection,
+  // the edge-clinic in-flight map, the live-feed provider, telegram / fo-ban / fo-bhavcopy / the backfill lock all
+  // keyed by tenant through lib/platform/storage/tenant-memo.ts (its tables are invisible to this scanner — the
+  // tenant-memo helper itself is registered below and tests/tenant-leak-state.test.ts pins each row's behaviour).
+  OK("lib/platform/storage/tenant-memo.ts", "globalThis", "g", "W2 C-STATE: the tenant-keyed tables (TenantId → state) plus the shared PUBLIC NSE files (ban list, F&O bhavcopy) fetched once per process on web; no book data shared"),
+  OK("lib/quotes/openalgo-stream.ts", "globalThis", "processSlot", "W2 C-STATE: the desktop-only socket slot (__vyuhaOpenAlgoSocket, read by two tests); web uses a per-tenant tenant-memo slot captured at stream creation"),
   // §2 row 3 / 3b — one DEK per process; the vault sweep runs once per process.
-  W2("lib/vault.ts", "globalThis", "globalForVault", 3, "C-SECRETS", "KEK port, DEK per tenant"),
-  W2("lib/vault.ts", "let", "sweptThisProcess", 3, "C-SECRETS", "3b: sweep once per tenant, not per process"),
+  // FIXED in W2 C-SECRETS (2026-12-11): the DEK cache is a Map<TenantId, DekState> and the sweep flag a Set<TenantId>.
+  OK("lib/vault.ts", "globalThis", "globalForVault", "row 3 fixed in W2: Map<TenantId, DekState> — each tenant's DEK under its own key"),
+  OK("lib/vault.ts", "set", "sweptTenants", "row 3b fixed in W2: the sweep runs once per TENANT per process; holds tenant ids only"),
   // §2 row 5 (lib/db/index.ts globalForDb + the load-time connection) — FIXED in W1 B-PORT (2026-12-11):
   // lib/db now resolves through lib/platform/storage; its new slots are registered BENIGN below.
-  // §2 row 6 — the cached live-feed provider's key lacks the tenant.
-  W2("lib/quotes/registry.ts", "let", "cachedLiveFeedProvider", 6, "C-STATE", "add tenant to the key"),
-  // §2 row 7 — process singletons (snapshots → C-DATA, the rest → C-STATE; §7 MISSING 8).
-  W2("lib/jobs/telegram-alerts.ts", "let", "inFlight", 7, "C-STATE"),
-  W2("lib/jobs/fo-ban.ts", "let", "pendingRun", 7, "C-STATE"),
-  W2("lib/jobs/fo-bhavcopy.ts", "globalThis", "g@lastNseDataRuns", 7, "C-STATE"),
-  W2("lib/jobs/bhavcopy-backfill.ts", "globalThis", "g@takeBhavcopyJobLock", 7, "C-STATE", "the job lock (acquire)"),
-  W2("lib/jobs/bhavcopy-backfill.ts", "globalThis", "<expr>@releaseBhavcopyJobLock", 7, "C-STATE", "the job lock (release)"),
-  W2("lib/quotes/openalgo-stream.ts", "globalThis", "processSlot", 7, "C-STATE"),
-  W2("lib/jobs/snapshots.ts", "let", "busy", 7, "C-DATA", "§7 MISSING 8: snapshots.ts:220 → C-DATA"),
+  // §2 row 7e (snapshots) — FIXED in W2 C-DATA.
+  OK("lib/jobs/snapshots.ts", "map", "busyByTenant", "row 7e fixed in W2 C-DATA: keyed by TenantId; holds only each book's chain tail, no rows; an entry is dropped when its chain drains"),
 
   // ── BENIGN: cannot carry one user's data to another ─────────────────────
   // §2 rows 11-14 as corrected by §7.
-  OK("lib/revocation.ts", "globalThis", "globalForRevocation", "§2 row 11: ONE licence revocation list for the whole process, the same for every user; only its file path moves to the port (row 4)"),
+  OK("lib/revocation.ts", "globalThis", "globalForRevocation", "§2 row 11: ONE licence revocation list for the whole process, the same for every user; its file path comes from the port (storagePort().machineFiles(), W2 C-DATA) and is null on web"),
   OK("lib/analytics/monte-carlo.ts", "map", "mcMemo", "§2 row 12 / §7 O2: pure memo keyed by its full inputs — the same inputs give the same answer for any user"),
   OK("lib/backup.ts", "map", "derivedKeys", "§2 row 13: restore-key cache keyed by sha256(salt‖password); a hit needs the same password and salt"),
   OK("lib/machine-id.server.ts", "let", "cached", "§2 row 14: the desktop machine id; desktop-only, never read on the web edition"),

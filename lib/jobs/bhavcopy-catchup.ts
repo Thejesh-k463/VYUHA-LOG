@@ -40,10 +40,14 @@ import {
  *   - the pace: `BACKFILL_RATE_LIMIT_MS`, one file per interval, sequential.
  *   - the envelope: the backfill's own `bhavcopy_backfill_progress`, so a running
  *     backfill blocks the catch-up and a running catch-up blocks the backfill —
- *     one job at a time, ever.
+ *     one job at a time per book (on desktop, one book: one job, ever).
  *   - the lock: `takeBhavcopyJobLock` (bhavcopy-backfill.ts), the SAME
- *     process-level lock the backfill button takes, so the window between
- *     reading an idle envelope and writing `running` admits no second starter.
+ *     lock the backfill button takes — one per BOOK since v5.0 W2 (on desktop,
+ *     one book, so still one per process) — so the window between reading an
+ *     idle envelope and writing `running` admits no second starter in that
+ *     book. Across books on web, the NSE requests are serialised and paced by
+ *     ONE process-wide queue inside `fetchBhavcopyForDate`, which also fetches
+ *     each date once for every book.
  *   - the apply: `applyBhavcopyMtm`, so every file lands in the audit log the
  *     same way a download or a drop does.
  *

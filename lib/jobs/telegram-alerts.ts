@@ -13,6 +13,7 @@ import { alertFeedState, alertsGate, ALERT_CHECK_MS, type AlertRefusal } from "@
 import { ALERT_DAILY_CAP, planAlerts, receiptKey, type AlertCandidate } from "@/lib/telegram/alert-plan";
 import { formatAlert, formatAlertSummary } from "@/lib/telegram/format";
 import { sendTelegram, type SendResult } from "@/lib/telegram/send";
+import { tenantInflight, tenantStore } from "@/lib/platform/storage/tenant-memo";
 
 // TELEGRAM STOP/TARGET ALERTS — the server job (v4.7.0 C5; ruling Q18, owner
 // answers TG1–TG6; design C5-DESIGN-2026-10-04 D1–D10 as amended by review
@@ -367,14 +368,12 @@ async function runOnce(now: Date, deps: TelegramAlertDeps): Promise<TelegramAler
   return { refused: null, checked, breaches: breaches.length, sent, failed, summarySent, nextInMs: gate.nextInMs };
 }
 
-/** The run in flight in THIS process — a concurrent caller awaits it (D9). */
-let inFlight: Promise<TelegramAlertsOutcome> | null = null;
+/**
+ * The run in flight for THIS book — a concurrent caller in the same book awaits it (D9). v5.0 W2
+ * (C-STATE, §4 row 7a): keyed by tenant, so one book's run never swallows another's.
+ */
+const inFlightByTenant = tenantStore(() => new Map<string, Promise<TelegramAlertsOutcome>>());
 
 export function runTelegramAlerts(now: Date = new Date(), deps: TelegramAlertDeps = {}): Promise<TelegramAlertsOutcome> {
-  if (inFlight) return inFlight;
-  const run: Promise<TelegramAlertsOutcome> = runOnce(now, deps).finally(() => {
-    if (inFlight === run) inFlight = null;
-  });
-  inFlight = run;
-  return run;
+  return tenantInflight(inFlightByTenant, "run", () => runOnce(now, deps));
 }

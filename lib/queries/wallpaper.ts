@@ -2,7 +2,7 @@ import { todayIstIso } from "@/lib/domain/trading-day";
 import "server-only";
 import fs from "node:fs";
 import path from "node:path";
-import { db, attachmentsDir } from "@/lib/db";
+import { db, tenantDirs } from "@/lib/db";
 import { settings } from "@/lib/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { DEFAULT_WALLPAPER_OPACITY } from "@/lib/domain/appearance";
@@ -15,7 +15,8 @@ import { DEFAULT_WALLPAPER_OPACITY } from "@/lib/domain/appearance";
 
 /** `<data-dir>/wallpaper`, sibling of attachments/. Created on demand. */
 export function wallpaperDir(): string {
-  const dir = path.join(path.dirname(attachmentsDir), "wallpaper");
+  // v5.0 W2 (C-DATA, R1 §4 row 4): the port's per-tenant path (desktop: the same <dir>/wallpaper).
+  const dir = tenantDirs().wallpaper;
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }

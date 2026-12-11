@@ -21,30 +21,14 @@ import {
  * Plus the cross-tenant half: the SAME process holds a second tenant B (seeded, empty of
  * oracle rows); B's six consumers must read none of A's book, before and after A's reads.
  *
- * W1 WORKAROUND, named so C-DATA deletes it: seeding deletes one trade through the real
- * /trades delete, which writes a Trash snapshot via `trashDir` — a const B-PORT poisons on
- * web until C-DATA moves lib/trash.ts to `tenantDirs()` (§2 row 4,
- * tests/tenant-leak-data.test.ts). The mock below gives the three consts that per-tenant
- * meaning NOW, as GETTERS over the original `tenantDirs()` (resolved per access, so each
- * tenant gets its own dir). Remove it when C-DATA's importers stop reading the consts.
+ * W1 had a `@/lib/db` mock here turning the poisoned path consts into `tenantDirs()` getters
+ * (seeding deletes one trade through the real /trades delete, which writes a Trash snapshot).
+ * W2 (C-DATA) removed it: lib/trash.ts, lib/backup.ts and the other importers read
+ * `tenantDirs()` at call time, and lib/vault.ts (C-SECRETS) reads `tenantDirs().vaultKey`, so the
+ * oracle now runs against the REAL lib/db module.
  */
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
-vi.mock("@/lib/db", async (importOriginal) => {
-  const orig = await importOriginal<typeof import("@/lib/db")>();
-  return {
-    ...orig,
-    get trashDir() {
-      return orig.tenantDirs().trash;
-    },
-    get attachmentsDir() {
-      return orig.tenantDirs().attachments;
-    },
-    get vaultKeyFile() {
-      return orig.tenantDirs().vaultKey;
-    },
-  };
-});
 
 let t: TwoTenants;
 let T: TempDb;

@@ -12,6 +12,7 @@ import {
   type ResolvedAngelToken,
 } from "./angelone-tokens";
 import { createRateGuard, type RateGuard } from "./rate-guard";
+import { tenantBinder } from "@/lib/platform/storage/tenant-memo";
 import {
   angelOneCadenceSeconds,
   quoteKeyId,
@@ -652,6 +653,10 @@ export function createAngelOneProvider(opts: AngelOneProviderOptions = {}): Quot
   const now = opts.now ?? (() => Date.now());
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const login: AngelOneLogin = opts.loginImpl ?? angelOneLogin;
+  // v5.0 W2 (C-STATE, review R1 revision 7): the book this instance was built for, captured once.
+  const bind = tenantBinder();
+  /** v5.0 W2: live subscriptions on this instance (the registry's web bound never disposes a streaming one). */
+  let liveSubs = 0;
   const doQuote: AngelQuoteFetcher = opts.quoteImpl ?? angelQuoteFetcher;
   const lookupsPerCycle = opts.lookupsPerCycle ?? ANGELONE_LOOKUPS_PER_CYCLE;
   const resolver: AngelTokenResolver =
@@ -992,15 +997,22 @@ export function createAngelOneProvider(opts: AngelOneProviderOptions = {}): Quot
         }
       };
 
-      const timer = setInterval(() => void poll(), periodMs);
+      // v5.0 W2: each tick reads the gate (the DATABASE) in the creator's book (web; identity on desktop).
+      const timer = setInterval(bind(() => void poll()), periodMs);
+      liveSubs += 1;
       const stop: Unsubscribe = () => {
         if (stopped) return; // idempotent, by contract
         stopped = true;
+        liveSubs -= 1;
         clearInterval(timer);
         signal?.removeEventListener("abort", stop);
       };
       signal?.addEventListener("abort", stop);
       return stop;
+    },
+
+    activeSubscriptions(): number {
+      return liveSubs;
     },
 
     /**

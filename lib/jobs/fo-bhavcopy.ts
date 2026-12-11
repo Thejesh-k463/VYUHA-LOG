@@ -7,6 +7,8 @@ import { unzipSingleCsv } from "@/lib/jobs/auto-mtm";
 import { latestBhavcopyDate } from "@/lib/domain/market-calendar";
 import { nseDataGate } from "@/lib/domain/nse-data-disclosure";
 import { strikeToPaise } from "@/lib/domain/contract-key";
+import { edition } from "@/lib/platform/edition";
+import { sharedState, tenantState } from "@/lib/platform/storage/tenant-memo";
 
 // v4.9.0 W2 FE-02 — the opt-in NSE F&O bhavcopy job. OFF by default: nothing
 // is requested until the user switches "F&O marks" on in Settings AND has
@@ -138,12 +140,63 @@ export interface FetchDeps {
 
 const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/** Web only: how long one downloaded NSE archive file serves every book, and how many are kept. */
+export const NSE_ARCHIVE_TTL_MS = 900_000; // 15 minutes
+export const NSE_ARCHIVE_KEEP = 4;
+
 /**
  * GET one nsearchives file. 404 → absent (never retried); network error, 403,
  * 429 and 5xx → retried up to FO_MAX_ATTEMPTS, FO_REQUEST_GAP_MS apart; any
  * other status → failed. Shared by the ban job.
+ *
+ * v5.0 W2 (C-STATE, §4 row 7b — SHARED, not per book): an NSE archive file is public market data, the
+ * same bytes for every book. On WEB the download happens ONCE per process — concurrent callers share the
+ * request in flight, and an `ok` file is kept for NSE_ARCHIVE_TTL_MS (at most NSE_ARCHIVE_KEEP files; the
+ * F&O zip is megabytes) so a server tick that runs the job book after book fetches it once. Every gate,
+ * "already stored" check and WRITE stays per book in the caller. Desktop (one book): unchanged, no memo.
  */
 export async function getNseArchive(url: string, deps: FetchDeps = {}): Promise<FoFetch> {
+  if (edition() !== "web") return fetchNseArchive(url, deps);
+  const shared = sharedState("nse-archive.files", () => ({
+    inflight: new Map<string, Promise<FoFetch>>(),
+    kept: new Map<string, { at: number; got: FoFetch }>(),
+  }));
+  const kept = shared.kept.get(url);
+  if (kept && Date.now() - kept.at < NSE_ARCHIVE_TTL_MS) return kept.got;
+  if (kept) shared.kept.delete(url);
+  const running = shared.inflight.get(url);
+  if (running) return running;
+  const p = fetchNseArchive(url, deps)
+    .then((got) => {
+      if (got.status === "ok") {
+        shared.kept.delete(url);
+        shared.kept.set(url, { at: Date.now(), got });
+        while (shared.kept.size > NSE_ARCHIVE_KEEP) shared.kept.delete(shared.kept.keys().next().value as string);
+      }
+      return got;
+    })
+    .finally(() => {
+      if (shared.inflight.get(url) === p) shared.inflight.delete(url);
+    });
+  shared.inflight.set(url, p);
+  return p;
+}
+
+/**
+ * A caller whose validation REFUSED the body it got (an HTML throttle page, a truncated zip, too few
+ * rows) calls this, so the shared copy is dropped and the next book downloads afresh instead of being
+ * served the same bad body for NSE_ARCHIVE_TTL_MS. Web only; a no-op on desktop (nothing is kept).
+ */
+export function refuseNseArchive(url: string, got: FoFetch): void {
+  if (edition() !== "web") return;
+  const shared = sharedState("nse-archive.files", () => ({
+    inflight: new Map<string, Promise<FoFetch>>(),
+    kept: new Map<string, { at: number; got: FoFetch }>(),
+  }));
+  if (shared.kept.get(url)?.got === got) shared.kept.delete(url);
+}
+
+async function fetchNseArchive(url: string, deps: FetchDeps): Promise<FoFetch> {
   const sleep = deps.sleep ?? realSleep;
   let detail = "no attempt";
   for (let attempt = 1; attempt <= FO_MAX_ATTEMPTS; attempt++) {
@@ -223,10 +276,10 @@ export interface NseDataRuns {
   marks: NseDataRun | null;
   ban: NseDataRun | null;
 }
-const RUNS_KEY = "__vyuhaNseDataRuns";
+// v5.0 W2 (C-STATE, §4 row 7b): the remembered outcome is PER BOOK (each book's gate, its own write);
+// only the NSE download itself is shared (`getNseArchive`, web).
 export function lastNseDataRuns(): NseDataRuns {
-  const g = globalThis as unknown as Record<string, NseDataRuns | undefined>;
-  return (g[RUNS_KEY] ??= { marks: null, ban: null });
+  return tenantState("nse-data.last-runs", (): NseDataRuns => ({ marks: null, ban: null }));
 }
 export function rememberNseDataRun(kind: keyof NseDataRuns, outcome: { ran: boolean; reason: string }): void {
   lastNseDataRuns()[kind] = { at: new Date().toISOString(), ran: outcome.ran, reason: outcome.reason };
@@ -268,9 +321,15 @@ async function runFoMarksOnce(deps: FetchDeps & { now?: Date }): Promise<FoMarks
   if (got.status === "absent") return { ran: false, reason: `NSE has no F&O file for ${date}`, date, stored: 0 };
   if (got.status === "failed") return { ran: false, reason: `download failed (${got.detail})`, date, stored: 0 };
   const csv = unzipSingleCsv(got.bytes);
-  if (!csv) return { ran: false, reason: "the download is not NSE's zip", date, stored: 0 };
+  if (!csv) {
+    refuseNseArchive(got.url, got);
+    return { ran: false, reason: "the download is not NSE's zip", date, stored: 0 };
+  }
   const parsed = parseFoBhavcopy(csv, date);
-  if (!parsed.ok) return { ran: false, reason: `refused: ${parsed.reason}`, date, stored: 0 };
+  if (!parsed.ok) {
+    refuseNseArchive(got.url, got);
+    return { ran: false, reason: `refused: ${parsed.reason}`, date, stored: 0 };
+  }
   const mine = parsed.rows.filter((r) => underlyings.has(r.tckrSymb));
   const stored = storeFoMarks(mine, sha256Hex(got.bytes));
   const pruned = pruneFoMarks();

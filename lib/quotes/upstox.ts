@@ -5,6 +5,7 @@ import { bundledIsinBySymbol } from "@/lib/import/isin-symbol";
 import { isCashKey } from "./mapping";
 import { clampRefreshSeconds, REFRESH_SECONDS_DEFAULT, REFRESH_SECONDS_MIN } from "./openalgo";
 import { createRateGuard } from "./rate-guard";
+import { tenantBinder } from "@/lib/platform/storage/tenant-memo";
 import {
   quoteKeyId,
   toPaise,
@@ -410,6 +411,10 @@ export function createUpstoxProvider(opts: UpstoxProviderOptions = {}): QuotePro
   const now = opts.now ?? (() => Date.now());
   const doGet: UpstoxGetter = opts.getImpl ?? upstoxGet;
   const isinOf = opts.isinOf ?? bundledIsinBySymbol;
+  // v5.0 W2 (C-STATE, review R1 revision 7): the book this instance was built for, captured once.
+  const bind = tenantBinder();
+  /** v5.0 W2: live subscriptions on this instance (the registry's web bound never disposes a streaming one). */
+  let liveSubs = 0;
   const periodMs = clampRefreshSeconds(opts.refreshSeconds ?? REFRESH_SECONDS_DEFAULT) * 1000;
   const guard = createRateGuard(UPSTOX_RATE_LIMIT_PER_SECOND);
 
@@ -522,15 +527,22 @@ export function createUpstoxProvider(opts: UpstoxProviderOptions = {}): QuotePro
         }
       };
 
-      const timer = setInterval(() => void poll(), periodMs);
+      // v5.0 W2: each tick reads the gate (the DATABASE) in the creator's book (web; identity on desktop).
+      const timer = setInterval(bind(() => void poll()), periodMs);
+      liveSubs += 1;
       const stop: Unsubscribe = () => {
         if (stopped) return; // idempotent, by contract
         stopped = true;
+        liveSubs -= 1;
         clearInterval(timer);
         signal?.removeEventListener("abort", stop);
       };
       signal?.addEventListener("abort", stop);
       return stop;
+    },
+
+    activeSubscriptions(): number {
+      return liveSubs;
     },
 
     /**

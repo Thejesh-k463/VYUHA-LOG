@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { db, attachmentsDir } from "@/lib/db";
+import { db, tenantDirs } from "@/lib/db";
 import { tradeAttachments, trades } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { recordAudit } from "@/lib/audit";
@@ -29,7 +29,8 @@ function filePathFor(storedName: string): string {
   // v4.9.0 FX-DATA (SCA-C23): the prefix compare includes the separator — a
   // bare `startsWith(dir)` let a restored `../attachments.restoring/x` reach
   // the SIBLING `attachments*` folders. The directory itself is no file either.
-  const root = path.resolve(attachmentsDir);
+  // v5.0 W2 (C-DATA, R1 §4 row 4): the tenant's own attachments dir, resolved per call.
+  const root = path.resolve(tenantDirs().attachments);
   const p = path.resolve(root, storedName);
   if (!p.startsWith(root + path.sep)) throw new Error("bad path");
   return p;
@@ -138,7 +139,7 @@ export const POST = tenantRoute(async function POST(req: Request) {
   if (file.size > MAX_BYTES) return NextResponse.json({ ok: false, message: "Max 8 MB per image." }, { status: 400 });
 
   const storedName = `${crypto.randomBytes(16).toString("hex")}${ext}`;
-  fs.mkdirSync(attachmentsDir, { recursive: true });
+  fs.mkdirSync(tenantDirs().attachments, { recursive: true });
   fs.writeFileSync(filePathFor(storedName), Buffer.from(await file.arrayBuffer()));
 
   // Optional strip thumbnail, generated client-side (canvas). A sidecar by

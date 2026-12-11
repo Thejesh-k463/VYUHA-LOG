@@ -1,6 +1,9 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { db, sqlite } from "@/lib/db";
+import { isWebEdition } from "@/lib/platform/edition";
+import { currentHandle } from "@/lib/platform/storage/tenant-context";
+import { perConnection } from "@/lib/platform/storage/tenant-memo";
 import { advanceTaxChallans, instruments, playbooks, symbolAliases, tradingSessions } from "@/lib/db/schema";
 import { getEntitlement } from "@/lib/queries/license";
 import { classificationByIsin } from "@/lib/analytics/instruments";
@@ -64,13 +67,20 @@ const TRADE_FTS_SQL =
   "WHERE trades_fts MATCH @match AND (@account = 0 OR trades.account_id = @account) " +
   `ORDER BY rank LIMIT ${RESULT_CAP}`;
 
-let tradeStmt: ReturnType<typeof sqlite.prepare> | null = null;
+/**
+ * v5.0 W2 (C-STATE, §4 row 1): a prepared statement belongs to ONE connection, so each is memoised
+ * per REAL connection — on web the tenant's resolved handle (the `sqlite` export is a resolver Proxy
+ * there and would hand back the first tenant's statement to every tenant), on desktop the one
+ * connection as before. A WeakMap: an evicted web handle takes its statements with it.
+ */
+type Conn = typeof sqlite;
+const liveConnection = (): Conn => (isWebEdition() ? currentHandle().sqlite : sqlite);
+const tradeStmt = perConnection((c: Conn) => c.prepare(TRADE_FTS_SQL));
 
 function tradeHits(q: string, accountId: number): TradeHit[] {
   const match = ftsMatch(q);
   if (!match) return [];
-  tradeStmt ??= sqlite.prepare(TRADE_FTS_SQL);
-  return tradeStmt.all({ match, account: accountId > 0 ? accountId : 0 }) as TradeHit[];
+  return tradeStmt(liveConnection()).all({ match, account: accountId > 0 ? accountId : 0 }) as TradeHit[];
 }
 
 /**
@@ -291,13 +301,12 @@ const LEDGER_FTS_SQL =
   "WHERE ledger_fts MATCH @match AND (@account = 0 OR ledger_entries.account_id = @account) " +
   `ORDER BY rank LIMIT ${RESULT_CAP}`;
 
-let ledgerStmt: ReturnType<typeof sqlite.prepare> | null = null;
+const ledgerStmt = perConnection((c: Conn) => c.prepare(LEDGER_FTS_SQL));
 
 function readLedger(q: string, accountId: number): SearchResult[] {
   const match = ftsMatch(q);
   if (!match) return [];
-  ledgerStmt ??= sqlite.prepare(LEDGER_FTS_SQL);
-  const rows = ledgerStmt.all({ match, account: accountId > 0 ? accountId : 0 }) as LedgerHit[];
+  const rows = ledgerStmt(liveConnection()).all({ match, account: accountId > 0 ? accountId : 0 }) as LedgerHit[];
   return rows.map((h) => ({
     source: "ledger",
     id: h.id,
@@ -328,14 +337,13 @@ const AUDIT_FTS_SQL =
   "WHERE audit_fts MATCH @match " +
   `ORDER BY rank LIMIT ${RESULT_CAP}`;
 
-let auditStmt: ReturnType<typeof sqlite.prepare> | null = null;
+const auditStmt = perConnection((c: Conn) => c.prepare(AUDIT_FTS_SQL));
 
 /** Global: `audit_log` has no account_id, so `accountId` is accepted and unused. */
 function readAudit(q: string, _accountId: number): SearchResult[] {
   const match = ftsMatch(q);
   if (!match) return [];
-  auditStmt ??= sqlite.prepare(AUDIT_FTS_SQL);
-  const rows = auditStmt.all({ match }) as AuditHit[];
+  const rows = auditStmt(liveConnection()).all({ match }) as AuditHit[];
   return rows.map((h) => ({
     source: "audit",
     id: h.id,

@@ -242,6 +242,11 @@ export interface QuoteProvider {
    * REPLACES. Idempotent; an `Unsubscribe` called after it is safe.
    */
   dispose?(): void;
+  /**
+   * OPTIONAL (v5.0 W2): how many subscriptions this instance is serving now. The registry's web bound
+   * never disposes an instance a desk is streaming from. Absent = 0.
+   */
+  activeSubscriptions?(): number;
 }
 
 /**

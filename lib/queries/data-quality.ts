@@ -1,7 +1,7 @@
 import "server-only";
 import fs from "node:fs";
 import path from "node:path";
-import { db, attachmentsDir } from "@/lib/db";
+import { db, tenantDirs } from "@/lib/db";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { accounts as accountsTable, bfLossLots, instruments, ipos, ledgerEntries, mtmPrices, tradeAttachments, tradeLegs, trades } from "@/lib/db/schema";
 import { trashedTradeIds } from "@/lib/trash";
@@ -324,6 +324,8 @@ export function getDataQualityReport(now = new Date()) {
   const markedTradeIds = new Set(all.filter((t) => markedUpperSymbols.has(t.symbol.toUpperCase())).map((t) => t.id));
   const knownSymbols = new Set(db.select({ symbol: instruments.symbol }).from(instruments).all().map((x) => x.symbol.toUpperCase()));
   const ipoLinkedTradeIds = new Set(db.select({ tradeId: ipos.tradeId }).from(ipos).all().map((x) => x.tradeId).filter((x): x is number => x != null));
+  // v5.0 W2 (C-DATA, R1 §4 row 4): the tenant's own attachments dir, resolved once per report.
+  const attachmentsDir = tenantDirs().attachments;
   const missingAttachmentFiles = db.select().from(tradeAttachments).all().filter((a) => !fs.existsSync(path.join(attachmentsDir, path.basename(a.storedName)))).length;
   // Wave U — accounts on a multi-plan broker that state no plan (A3: ONE
   // predicate, exported, so the import preview's pricing line and this issue

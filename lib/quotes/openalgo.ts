@@ -3,6 +3,7 @@ import { isAckCurrent, openAlgoGate } from "@/lib/domain/openalgo-disclosure";
 import { normalizeHost, OPENALGO_WS_PORT, openAlgoFeedVersionWarning, readOpenAlgoVersion } from "@/lib/import/api/openalgo";
 import { createOpenAlgoStream, num, type OpenAlgoStreamHealth, type OpenAlgoStreamOptions } from "./openalgo-stream";
 import { createRateGuard } from "./rate-guard";
+import { tenantBinder } from "@/lib/platform/storage/tenant-memo";
 import {
   quoteKeyId,
   toPaise,
@@ -341,6 +342,9 @@ export function createOpenAlgoProvider(opts: OpenAlgoProviderOptions = {}): Quot
   const doFetch = opts.fetchImpl ?? fetch;
   const periodMs = clampRefreshSeconds(opts.refreshSeconds ?? REFRESH_SECONDS_DEFAULT) * 1000;
   const guard = createRateGuard();
+  // v5.0 W2 (C-STATE, review R1 revision 7): the book this instance was built for, captured once.
+  // Timer ticks run in its async context (web; identity on desktop) — `readGate()` reads the database.
+  const bind = tenantBinder();
 
   /**
    * v4.7.0 C7 — every live subscription on this instance. ONE poll and ONE
@@ -571,8 +575,12 @@ export function createOpenAlgoProvider(opts: OpenAlgoProviderOptions = {}): Quot
       subs = [...subs, sub];
       signal?.addEventListener("abort", stop);
       if (!pumpTimer) {
-        pumpTimer = setInterval(() => void pump(true), periodMs);
-        void pump(false);
+        // v5.0 W2: the pump reads the gate (the DATABASE) — in the creator's book, whatever context
+        // subscribed: the interval is CREATED inside the creator's async context, so every tick runs there.
+        bind(() => {
+          pumpTimer = setInterval(() => void pump(true), periodMs);
+          void pump(false);
+        })();
       }
       return stop;
     },
@@ -582,6 +590,10 @@ export function createOpenAlgoProvider(opts: OpenAlgoProviderOptions = {}): Quot
      * ENDS every subscription still held — each `onEnd` exactly once — and from
      * then on makes NO request of any kind. Idempotent.
      */
+    activeSubscriptions(): number {
+      return subs.length;
+    },
+
     dispose(): void {
       if (disposed) return;
       disposed = true;

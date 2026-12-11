@@ -1,5 +1,8 @@
 import "server-only";
 import { openAlgoGate } from "@/lib/domain/openalgo-disclosure";
+import { isWebEdition } from "@/lib/platform/edition";
+import { currentHandle, currentTenant, type TenantId } from "@/lib/platform/storage/tenant-context";
+import { sharedState, tenantStore } from "@/lib/platform/storage/tenant-memo";
 import { createEodBhavcopyProvider, EOD_CAPABILITIES } from "./eod-bhavcopy";
 import { createManualProvider, MANUAL_CAPABILITIES } from "./manual";
 import { createMockProvider, MOCK_CAPABILITIES } from "./mock";
@@ -171,7 +174,68 @@ export function resolveProviderId(raw: string | null | undefined): ProviderId {
   return (ALL_IDS as readonly string[]).includes(v) ? (v as ProviderId) : DEFAULT_PROVIDER_ID;
 }
 
+/**
+ * v5.0 W2 — the WEB edition's live-feed gate (PLATFORM D48 "the web tier never holds broker
+ * credentials"; Q61: web = file import, a broker's API only after its own conditions). Every feed that
+ * holds a broker credential or opens a broker / OpenAlgo socket is refused there; the credential-free
+ * ones (end-of-day, typed marks, the mock) stay. Desktop: never refuses.
+ */
+export const WEB_SAFE_PROVIDER_IDS: readonly ProviderId[] = ["eod", "manual", "mock"];
+export const LIVE_FEED_WEB_OFF = "LIVE_FEED_WEB_OFF" as const;
+
+export class LiveFeedWebOffError extends Error {
+  readonly code = LIVE_FEED_WEB_OFF;
+  /** The HTTP answer a route gives it: a feature that is off, not a server fault. */
+  readonly status = 403;
+  constructor(readonly providerId: ProviderId) {
+    super(`The ${providerId} live feed is not offered on the web edition; prices come from end-of-day data or your own imports.`);
+    this.name = "LiveFeedWebOffError";
+  }
+}
+
+/** Tests only (web): let the credentialed feeds be BUILT so their per-tenant cache can be exercised. */
+export function __allowWebLiveFeedsForTests(allow: boolean): void {
+  sharedState("quotes.web-live-feeds-for-tests", () => ({ allow: false })).allow = allow;
+}
+
+/** Null when `id` may run in this edition; otherwise the refusal (code, status, message) a route surfaces. */
+export function webLiveFeedRefusal(id: ProviderId, web: boolean = isWebEdition()): LiveFeedWebOffError | null {
+  if (!web || WEB_SAFE_PROVIDER_IDS.includes(id)) return null;
+  if (sharedState("quotes.web-live-feeds-for-tests", () => ({ allow: false })).allow) return null;
+  return new LiveFeedWebOffError(id);
+}
+
+/** The web refusal as a provider: never throws from health(); snapshot / subscribe throw LiveFeedWebOffError. */
+function createWebOffProvider(id: ProviderId, err: LiveFeedWebOffError): QuoteProvider {
+  return {
+    id,
+    capabilities: {
+      id,
+      label: WITHHELD_FEED_LABELS[id] ?? id,
+      streaming: false,
+      maxSubscriptions: 0,
+      minSnapshotIntervalMs: 0,
+      depth: 0,
+      segments: [],
+      staleness: "delayed",
+      requiresDailyAuth: false,
+      egressDescription: "None. This feed is not offered on the web edition and makes no request.",
+    },
+    async snapshot() {
+      throw err;
+    },
+    subscribe() {
+      throw err;
+    },
+    async health(): Promise<ProviderHealth> {
+      return { ok: false, reason: err.message };
+    },
+  };
+}
+
 export function createProvider(id: ProviderId, refreshSeconds?: number): QuoteProvider {
+  const webOff = webLiveFeedRefusal(id);
+  if (webOff) return createWebOffProvider(id, webOff);
   // THE BROKER FEEDS ARE DECIDED FIRST, before `isPlanned()` narrows their ids
   // away. Upstox: the adapter re-reads the acknowledgement and the saved
   // Analytics token on every call, so building one is never the same as being
@@ -342,7 +406,19 @@ export async function resolveLiveFeed(): Promise<LiveFeedState> {
     liveFeedAckJson: row?.liveFeedAckJson ?? null,
   };
   const stored = resolveProviderId(sel.liveFeedProvider);
-  const effective = selectProviderId(sel);
+  const selected = selectProviderId(sel);
+  // v5.0 W2 (PLATFORM D48, Q61): the web edition runs no credentialed feed — the stored pick collapses to
+  // end-of-day and the card states why (LIVE_FEED_WEB_OFF). Desktop: untouched.
+  const webOff = webLiveFeedRefusal(selected);
+  if (webOff) {
+    return {
+      stored,
+      effective: DEFAULT_PROVIDER_ID,
+      refreshSeconds: clampRefreshSeconds(row?.liveFeedRefreshSeconds ?? undefined),
+      blockedReason: webOff.message,
+    };
+  }
+  const effective = selected;
   // Whichever feed was picked, the reason shown is that feed's own gate — and
   // a feed this build does not OFFER is answered by the release switch, not by
   // its consent gate, which would otherwise report "allowed" and leave the
@@ -429,7 +505,71 @@ export async function resolveLiveFeed(): Promise<LiveFeedState> {
  * makes its published ceiling true process-wide — and it re-reads its gate on
  * every call, so there is nothing in it that must not be shared.
  */
-let cachedLiveFeedProvider: { key: string; provider: QuoteProvider; dbPath: string } | null = null;
+type CachedFeed = { key: string; provider: QuoteProvider; dbPath: string };
+
+/**
+ * v5.0 W2 (C-STATE, §4 row 6): the single slot is PER TENANT. Every web book has an account 1 and no
+ * `VYUHA_DB_PATH`, so one process slot handed book A's instance — A's broker session — to book B's desk
+ * and alert job. Each tenant keeps its own single slot (still never a map of sessions per book); the
+ * web table is bounded (MAX_TENANT_FEEDS, least recently used out, its instance disposed). Desktop: one
+ * tenant, one slot — as before.
+ */
+const MAX_TENANT_FEEDS = 64;
+const feeds = tenantStore((): { cached: CachedFeed | null } => ({ cached: null }));
+const feedSlot = () => feeds.get();
+
+/** The book's database file as part of the key: the env var on desktop (unchanged), the tenant's own file on web. */
+function feedDbIdentity(): string {
+  return isWebEdition() ? currentHandle().dbFile : (process.env.VYUHA_DB_PATH ?? "");
+}
+
+/** Web: mark this tenant's slot most recently USED (a build, a cache hit, a peek). Map order = recency. */
+function touchTenantFeed(): void {
+  if (!isWebEdition()) return;
+  const me = currentTenant();
+  const mine = feeds.table.get(me);
+  if (mine) {
+    feeds.table.delete(me);
+    feeds.table.set(me, mine);
+  }
+}
+
+/**
+ * PURE. Which tenants' instances to drop so at most `max` LIVE instances remain. `table` is in
+ * least-recently-used-first order. A null slot holds nothing and does not count; `me` and any instance
+ * with a live subscription are never chosen (disposing a streaming desk would only reconnect it), so
+ * the bound may be exceeded while every candidate is streaming.
+ */
+export function feedEvictionVictims(
+  table: ReadonlyMap<TenantId, { cached: { provider: Pick<QuoteProvider, "activeSubscriptions"> } | null }>,
+  me: TenantId,
+  max: number,
+): TenantId[] {
+  let live = 0;
+  for (const s of table.values()) if (s.cached) live += 1;
+  const out: TenantId[] = [];
+  for (const [t, s] of table) {
+    if (live <= max) break;
+    if (t === me || !s.cached) continue;
+    if ((s.cached.provider.activeSubscriptions?.() ?? 0) > 0) continue;
+    out.push(t);
+    live -= 1;
+  }
+  return out;
+}
+
+/** Web: after a build, drop empty slots and the least recently used idle instances past the bound. */
+function boundTenantFeeds(): void {
+  if (!isWebEdition()) return;
+  touchTenantFeed();
+  const me = currentTenant();
+  for (const t of feedEvictionVictims(feeds.table, me, MAX_TENANT_FEEDS)) {
+    const slot = feeds.table.get(t);
+    feeds.table.delete(t);
+    if (slot?.cached) disposeQuietly(slot.cached.provider);
+  }
+  for (const [t, s] of feeds.table) if (t !== me && !s.cached) feeds.table.delete(t);
+}
 
 /** The ids whose instance is shared. Everything else is built per call. */
 const MEMOISED_PROVIDER_IDS: readonly ProviderId[] = ["angelone", "upstox", "openalgo"];
@@ -536,7 +676,7 @@ export async function liveFeedInstanceKey(id: ProviderId, refreshSeconds: number
     accountId,
     // Two temp databases in one process are two different books; keying on the
     // file keeps a test's instance out of the next test's database.
-    process.env.VYUHA_DB_PATH ?? "",
+    feedDbIdentity(),
     ...cadence,
     ...consent,
     credentials,
@@ -546,12 +686,16 @@ export async function liveFeedInstanceKey(id: ProviderId, refreshSeconds: number
 /**
  * Drop the shared instance. For tests and for any caller that has just
  * invalidated something the key cannot see; a settings or connection write
- * needs no reset, because the key already carries both.
+ * needs no reset, because the key already carries both. Drops EVERY tenant's
+ * instance and needs no tenant in scope (no production caller; tests call it
+ * from `afterEach`).
  */
 export function resetLiveFeedProviderCache(): void {
-  const previous = cachedLiveFeedProvider;
-  cachedLiveFeedProvider = null;
-  if (previous) disposeQuietly(previous.provider);
+  for (const slot of feeds.table.values()) {
+    const previous = slot.cached;
+    slot.cached = null;
+    if (previous) disposeQuietly(previous.provider);
+  }
 }
 
 /**
@@ -583,24 +727,34 @@ export async function getLiveFeedProvider(): Promise<QuoteProvider> {
   const feed = await resolveLiveFeed();
   const env = process.env.VYUHA_QUOTE_PROVIDER;
   const id = env && env.trim() ? resolveProviderId(env) : feed.effective;
+  // v5.0 W2 (PLATFORM D48 / Q61): the web edition never builds a credentialed feed — a refusal stub,
+  // never cached, never a throw here.
+  if (webLiveFeedRefusal(id)) return createProvider(id, feed.refreshSeconds);
+  const slot = feedSlot();
   if (!MEMOISED_PROVIDER_IDS.includes(id)) {
     // REVIEW R1 b: switching to a feed that is not memoised (end-of-day, typed
     // marks, OpenAlgo switched off) used to return here and leave the cached
     // instance — and its socket — alive in the slot. The effective id differs
     // from the cached one, so the slot is cleared and its instance disposed.
-    const previous = cachedLiveFeedProvider;
+    const previous = slot.cached;
     if (previous) {
-      cachedLiveFeedProvider = null;
+      slot.cached = null;
       disposeQuietly(previous.provider);
     }
     return createProvider(id, feed.refreshSeconds);
   }
 
   const key = await liveFeedInstanceKey(id, feed.refreshSeconds);
-  if (cachedLiveFeedProvider && cachedLiveFeedProvider.key === key) return cachedLiveFeedProvider.provider;
-  const previous = cachedLiveFeedProvider;
+  // Re-read after the await: on web the slot taken above may have been dropped by another book's bound.
+  const live = feedSlot();
+  if (live.cached && live.cached.key === key) {
+    touchTenantFeed();
+    return live.cached.provider;
+  }
+  const previous = live.cached;
   const provider = createProvider(id, feed.refreshSeconds);
-  cachedLiveFeedProvider = { key, provider, dbPath: process.env.VYUHA_DB_PATH ?? "" };
+  live.cached = { key, provider, dbPath: feedDbIdentity() };
+  boundTenantFeeds();
   // The REPLACED instance is disposed (design D8) — after the slot holds the
   // new one, so a caller that races this one never reads a disposed instance.
   if (previous) disposeQuietly(previous.provider);
@@ -634,8 +788,9 @@ export async function peekLiveFeedProvider(): Promise<QuoteProvider> {
   const feed = await resolveLiveFeed();
   const env = process.env.VYUHA_QUOTE_PROVIDER;
   const id = env && env.trim() ? resolveProviderId(env) : feed.effective;
-  const cached = cachedLiveFeedProvider;
-  if (cached && cached.provider.id === id && cached.dbPath === (process.env.VYUHA_DB_PATH ?? "")) {
+  const cached = feedSlot().cached;
+  if (cached && cached.provider.id === id && cached.dbPath === feedDbIdentity()) {
+    touchTenantFeed();
     return cached.provider;
   }
   return getLiveFeedProvider();

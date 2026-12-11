@@ -1,6 +1,7 @@
 import "server-only";
 import { asc, eq } from "drizzle-orm";
 import { db, sqlite } from "@/lib/db";
+import { tenantState } from "@/lib/platform/storage/tenant-memo";
 import { settings } from "@/lib/db/schema";
 import { applyBhavcopyMtm } from "@/lib/import/mtm-bhavcopy";
 import { latestBhavcopyDate, previousTradingDay } from "@/lib/domain/market-calendar";
@@ -25,6 +26,10 @@ import { FETCH_TIMEOUT_MS, fetchBhavcopyForDate, type BhavcopyFetch } from "@/li
  *     sequential. 252 files at 1.5 s is ~6.5 minutes and looks like a person
  *     browsing an archive; a parallel burst looks like a scraper and is how a
  *     free public archive stops being free and public for everyone.
+ *     WEB (v5.0 W2): many books walk in one process, so the walk's own pace is
+ *     per book and the PROCESS pace lives in `fetchBhavcopyForDate`: one
+ *     process-wide queue, one request at a time, 1.5 s apart, and each date's
+ *     validated file is fetched once and shared by every book.
  *  3. NO NEW HOST. The fetch is `fetchBhavcopyForDate` in auto-mtm.ts — the
  *     same host, the same headers, the same fallback. This module makes no
  *     network call of its own, which is also why `tests/egress-guard.test.ts`
@@ -265,18 +270,22 @@ const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(reso
  * both read an idle envelope before either writes `running`; the lock closes
  * that window. It lives HERE, exported, so the two jobs share one key — two
  * different locks would be no lock at all. `globalThis` survives Next's module
- * re-evaluation in dev.
+ * re-evaluation in dev (the tenant-memo table is on `globalThis`).
+ *
+ * v5.0 W2 (C-STATE, §4 row 7c): the lock is PER BOOK — it guards that book's envelope and its
+ * price_history; one tenant's backfill never blocks or releases another's. The equity bhavcopy
+ * download (`fetchBhavcopyForDate`, auto-mtm.ts) is SHARED on web: one paced process-wide queue and
+ * one fetch per date for every book.
  */
-const LOCK_KEY = "__vyuhaBhavcopyJobLock" as const;
-type LockHost = typeof globalThis & { [LOCK_KEY]?: boolean };
+const lockSlot = () => tenantState("bhavcopy.job-lock", (): { held: boolean } => ({ held: false }));
 export function takeBhavcopyJobLock(): boolean {
-  const g = globalThis as LockHost;
-  if (g[LOCK_KEY]) return false;
-  g[LOCK_KEY] = true;
+  const lock = lockSlot();
+  if (lock.held) return false;
+  lock.held = true;
   return true;
 }
 export function releaseBhavcopyJobLock(): void {
-  (globalThis as LockHost)[LOCK_KEY] = false;
+  lockSlot().held = false;
 }
 
 /**

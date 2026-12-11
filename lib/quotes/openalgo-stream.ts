@@ -1,5 +1,7 @@
 import "server-only";
 import { normalizeHost, openAlgoStreamUrl } from "@/lib/import/api/openalgo";
+import { isWebEdition } from "@/lib/platform/edition";
+import { tenantBinder, tenantState } from "@/lib/platform/storage/tenant-memo";
 import { isWithinLiveWindow } from "./mapping";
 import { toPaise, type Paise, type Quote, type QuoteKey } from "./types";
 
@@ -196,7 +198,36 @@ interface SocketRecord {
   /** Close that manager's socket and stop it reconnecting. */
   supersede: () => void;
 }
+/** DESKTOP's slot (one book, one socket per process; tests read `globalThis.__vyuhaOpenAlgoSocket`). */
 const processSlot = globalThis as typeof globalThis & { __vyuhaOpenAlgoSocket?: SocketRecord };
+
+interface SlotRef {
+  get(): SocketRecord | undefined;
+  set(r: SocketRecord | undefined): void;
+}
+/**
+ * v5.0 W2 (C-STATE, §4 row 7d): ONE socket per process per BOOK. On web the slot is the creating
+ * tenant's own (tenant-memo), taken once when the manager is created — so book B opening its stream
+ * never supersedes book A's socket (A's broker key), and a socket event or `dispose()` running out of
+ * any tenant scope still reaches the right slot. Desktop: the process slot, as before.
+ */
+function socketSlot(): SlotRef {
+  if (!isWebEdition()) {
+    return {
+      get: () => processSlot.__vyuhaOpenAlgoSocket,
+      set: (r) => {
+        processSlot.__vyuhaOpenAlgoSocket = r;
+      },
+    };
+  }
+  const cell = tenantState("openalgo-stream.socket", (): { rec: SocketRecord | undefined } => ({ rec: undefined }));
+  return {
+    get: () => cell.rec,
+    set: (r) => {
+      cell.rec = r;
+    },
+  };
+}
 
 /** The routing key a frame is matched back by: EXACTLY the strings we sent (R11 F9). */
 const wireOf = (exchange: string, symbol: string) => `${exchange}\u0000${symbol}`;
@@ -211,6 +242,11 @@ export function createOpenAlgoStream(opts: OpenAlgoStreamOptions): OpenAlgoStrea
   const now = opts.now ?? (() => Date.now());
   const inWindow = opts.isLiveWindow ?? isWithinLiveWindow;
   const webSocketImpl = opts.webSocketImpl;
+  // v5.0 W2: the creator's book, captured ONCE (review R1 revision 7). `bind` runs a timer or socket
+  // callback in the creator's async context (web; identity on desktop). Nothing in this file touches
+  // the database; the bound callbacks reach `onQuote`, the provider's, which may.
+  const slot = socketSlot();
+  const bind = tenantBinder();
 
   const held = new Map<string, { ref: StreamKeyRef; count: number }>();
   const byWire = new Map<string, string>();
@@ -296,7 +332,7 @@ export function createOpenAlgoStream(opts: OpenAlgoStreamOptions): OpenAlgoStrea
     if (!s) return;
     socket = null;
     resetConnectionState();
-    if (processSlot.__vyuhaOpenAlgoSocket?.socket === s) processSlot.__vyuhaOpenAlgoSocket = undefined;
+    if (slot.get()?.socket === s) slot.set(undefined);
     try {
       s.close(1000, reason.slice(0, 100));
     } catch {
@@ -306,10 +342,13 @@ export function createOpenAlgoStream(opts: OpenAlgoStreamOptions): OpenAlgoStrea
 
   function scheduleReconnect(ms: number): void {
     reconnectTimer = clearTimer(reconnectTimer);
-    reconnectTimer = setTimeout(() => {
-      reconnectTimer = null;
-      ensure();
-    }, ms);
+    reconnectTimer = setTimeout(
+      bind(() => {
+        reconnectTimer = null;
+        ensure();
+      }),
+      ms,
+    );
   }
 
   /** A connection ended without us wanting it to: back off, or wait out the limit. */
@@ -382,9 +421,9 @@ export function createOpenAlgoStream(opts: OpenAlgoStreamOptions): OpenAlgoStrea
     if (!identity) identity = { apiKey: t.apiKey, url: streamUrl };
 
     // ONE socket per process (R8): close whatever another manager recorded.
-    const predecessor = processSlot.__vyuhaOpenAlgoSocket;
+    const predecessor = slot.get();
     if (predecessor) {
-      processSlot.__vyuhaOpenAlgoSocket = undefined;
+      slot.set(undefined);
       try {
         predecessor.supersede();
       } catch {
@@ -408,31 +447,40 @@ export function createOpenAlgoStream(opts: OpenAlgoStreamOptions): OpenAlgoStrea
       return;
     }
     socket = s;
-    processSlot.__vyuhaOpenAlgoSocket = { socket: s, supersede: () => supersededBy(s) };
+    slot.set({ socket: s, supersede: () => supersededBy(s) });
     setStatus("connecting", `Connecting to OpenAlgo's stream at ${streamUrl}.`);
     let opened = false;
 
-    authTimer = setTimeout(() => {
-      authTimer = null;
-      if (s !== socket || authed) return;
-      closeSocket("auth timeout");
-      connectEnded(`OpenAlgo's stream at ${streamUrl} did not confirm the API key within ${STREAM_AUTH_TIMEOUT_MS / 1000} s.`);
-    }, STREAM_AUTH_TIMEOUT_MS);
+    authTimer = setTimeout(
+      bind(() => {
+        authTimer = null;
+        if (s !== socket || authed) return;
+        closeSocket("auth timeout");
+        connectEnded(`OpenAlgo's stream at ${streamUrl} did not confirm the API key within ${STREAM_AUTH_TIMEOUT_MS / 1000} s.`);
+      }),
+      STREAM_AUTH_TIMEOUT_MS,
+    );
 
-    s.addEventListener("open", () => {
-      if (s !== socket) return;
-      opened = true;
-      // The key goes ONCE per connection, in this message and no other (D3).
-      send({ action: "authenticate", api_key: t.apiKey });
-    });
-    s.addEventListener("message", (ev) => {
-      if (s !== socket) return;
-      onMessage(ev.data);
-    });
-    s.addEventListener("close", (ev) => {
+    s.addEventListener(
+      "open",
+      bind(() => {
+        if (s !== socket) return;
+        opened = true;
+        // The key goes ONCE per connection, in this message and no other (D3).
+        send({ action: "authenticate", api_key: t.apiKey });
+      }),
+    );
+    s.addEventListener(
+      "message",
+      bind((ev: { data?: unknown }) => {
+        if (s !== socket) return;
+        onMessage(ev.data);
+      }),
+    );
+    s.addEventListener("close", bind((ev: { code?: number; reason?: string }) => {
       if (s !== socket) return; // a close we asked for was handled where we asked
       socket = null;
-      if (processSlot.__vyuhaOpenAlgoSocket?.socket === s) processSlot.__vyuhaOpenAlgoSocket = undefined;
+      if (slot.get()?.socket === s) slot.set(undefined);
       const code = typeof ev.code === "number" ? ev.code : null;
       const why = !opened
         ? `Cannot reach OpenAlgo's stream at ${streamUrl}.`
@@ -440,7 +488,7 @@ export function createOpenAlgoStream(opts: OpenAlgoStreamOptions): OpenAlgoStrea
           ? `OpenAlgo closed the stream at ${streamUrl} (4401 auth timeout).`
           : `OpenAlgo's stream at ${streamUrl} closed${code != null ? ` (code ${code}${ev.reason ? `: ${ev.reason}` : ""})` : ""}.`;
       connectEnded(why);
-    });
+    }));
     // `error` is always followed by `close` (WHATWG), which does the work.
     s.addEventListener("error", () => {});
   }
@@ -619,12 +667,15 @@ export function createOpenAlgoStream(opts: OpenAlgoStreamOptions): OpenAlgoStrea
           setStatus("off", null);
           return;
         }
-        graceTimer = setTimeout(() => {
-          graceTimer = null;
-          if (heldCount() > 0) return;
-          closeSocket("idle");
-          setStatus("off", null);
-        }, STREAM_CLOSE_GRACE_MS);
+        graceTimer = setTimeout(
+          bind(() => {
+            graceTimer = null;
+            if (heldCount() > 0) return;
+            closeSocket("idle");
+            setStatus("off", null);
+          }),
+          STREAM_CLOSE_GRACE_MS,
+        );
       };
     },
 

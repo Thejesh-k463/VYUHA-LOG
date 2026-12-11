@@ -2,7 +2,8 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import { verify, createPublicKey } from "node:crypto";
-import { db, revocationFile } from "@/lib/db";
+import { db } from "@/lib/db";
+import { storagePort } from "@/lib/platform/storage/file-sqlite";
 import { settings } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { LICENSE_PUBLIC_KEY_PEM } from "@/lib/license";
@@ -62,8 +63,11 @@ export function loadRevocationList(): RevocationList | null {
   if (globalForRevocation.__vyuhaRevocationList !== undefined) return globalForRevocation.__vyuhaRevocationList;
 
   let result: RevocationList | null = null;
+  // v5.0 W2 (C-DATA, R1 §4 row 11): the path comes from the port. Web has none (null — web Pro
+  // comes from entitlement, W3a), so no file is read and the one process cache holds "no list".
+  const revocationFile = storagePort().machineFiles().revocation;
   try {
-    if (fs.existsSync(revocationFile)) {
+    if (revocationFile !== null && fs.existsSync(revocationFile)) {
       const parsed = JSON.parse(fs.readFileSync(revocationFile, "utf8")) as SignedRevocationList;
       if (validateRevocationList(parsed).ok && verifySignature(parsed)) {
         const row = db.select({ id: settings.id, seen: settings.revocationListIssuedAt }).from(settings).get();
@@ -95,6 +99,7 @@ export function resetRevocationCache(): void {
 }
 
 /** Where the shell writes the cache; exported for the owner runbook and tests. */
-export function revocationCachePath(): string {
-  return path.resolve(revocationFile);
+export function revocationCachePath(): string | null {
+  const revocationFile = storagePort().machineFiles().revocation;
+  return revocationFile === null ? null : path.resolve(revocationFile);
 }

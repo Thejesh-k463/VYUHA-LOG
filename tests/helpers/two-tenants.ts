@@ -74,9 +74,27 @@ const ENV_KEYS = [
  * `seedDatabase()` inside their own scope, so BOTH have account id 1.
  * Must be the first lib/db import in the file and one call per file.
  */
-export async function openTwoTenants(label: string, opts: { handles?: number } = {}): Promise<TwoTenants> {
+export async function openTwoTenants(
+  label: string,
+  opts: {
+    handles?: number;
+    /**
+     * v5.0 W2 (C-SEAM): a working web vault — sets a random 32-byte VYUHA_SERVER_KEK and
+     * VYUHA_KEK_SOURCE=env-dev-standin (the PLATFORM D99 gate), both RESTORED by `cleanup()`.
+     * Opt-in: tests/tenant-leak-secrets.test.ts sets and re-pins its own KEK, and an unconditional
+     * set here would wrap its DEKs under a different key.
+     */
+    vault?: boolean;
+  } = {},
+): Promise<TwoTenants> {
   const saved = new Map<string, string | undefined>(ENV_KEYS.map((k) => [k, process.env[k]]));
   if (opts.handles !== undefined) saved.set("VYUHA_TENANT_HANDLES", process.env.VYUHA_TENANT_HANDLES);
+  if (opts.vault) {
+    saved.set("VYUHA_SERVER_KEK", process.env.VYUHA_SERVER_KEK);
+    saved.set("VYUHA_KEK_SOURCE", process.env.VYUHA_KEK_SOURCE);
+    process.env.VYUHA_SERVER_KEK = crypto.randomBytes(32).toString("hex");
+    process.env.VYUHA_KEK_SOURCE = "env-dev-standin";
+  }
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `vyuha-2t-${label}-`));
   const template = path.join(root, "seed-template.sqlite");

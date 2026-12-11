@@ -1,13 +1,14 @@
 import "server-only";
 import { desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { tenantStore } from "@/lib/platform/storage/tenant-memo";
 import { foBanDays, foBanHistory, restrictedSecurities, settings as settingsTable } from "@/lib/db/schema";
 import { parseNseSurveillance } from "@/lib/import/nse-surveillance";
 import { replaceRestrictionCategories } from "@/lib/queries/restrictions";
 import { istClock, isTradingDay, minutesOf } from "@/lib/domain/market-calendar";
 import { toDdmmyyyy } from "@/lib/domain/trading-day";
 import { nseDataGate } from "@/lib/domain/nse-data-disclosure";
-import { FO_REQUEST_GAP_MS, getNseArchive, rememberNseDataRun, runFoMarks, sha256Hex, type FetchDeps } from "@/lib/jobs/fo-bhavcopy";
+import { FO_REQUEST_GAP_MS, getNseArchive, refuseNseArchive, rememberNseDataRun, runFoMarks, sha256Hex, type FetchDeps } from "@/lib/jobs/fo-bhavcopy";
 
 // v4.9.0 W2 FE-03 — the opt-in NSE F&O ban-list job and the dated ban HISTORY.
 // OFF by default; runs only with "F&O ban list" switched on in Settings AND the
@@ -130,7 +131,9 @@ export async function runFoBan(deps: FetchDeps & { now?: Date } = {}): Promise<F
   }
 }
 
-let pendingRun: Promise<void> | null = null;
+/** v5.0 W2 (C-STATE, §4 row 7b): the after-enable run is per BOOK — one tenant's save never reports another's run. */
+const pendingByTenant = tenantStore((): { run: Promise<void> | null } => ({ run: null }));
+const pendingSlot = () => pendingByTenant.get();
 
 /**
  * UB-F4: run the job(s) a Settings save has just switched ON, once, right away —
@@ -143,13 +146,13 @@ export function runNseDataAfterEnable(on: { marks: boolean; ban: boolean }, deps
     if (on.marks) await runFoMarks(deps).catch(() => null);
     if (on.ban) await runFoBan(deps).catch(() => null);
   })();
-  pendingRun = run;
+  pendingSlot().run = run;
   return run;
 }
 
-/** The most recent after-enable run (tests await it; null before any). */
+/** The most recent after-enable run in THIS book (tests await it; null before any). */
 export function pendingNseDataRun(): Promise<void> | null {
-  return pendingRun;
+  return pendingSlot().run;
 }
 
 async function runFoBanOnce(deps: FetchDeps & { now?: Date }): Promise<FoBanOutcome> {
@@ -180,6 +183,7 @@ async function runFoBanOnce(deps: FetchDeps & { now?: Date }): Promise<FoBanOutc
     const text = got.bytes.toString("utf8");
     const file = readBanFile(text, `fo_secban_${toDdmmyyyy(day)}.csv`);
     if (!file.ok || file.tradeDate !== day) {
+      refuseNseArchive(got.url, got); // web: never serve a refused body to the next book
       unknown.push(day);
       continue;
     }

@@ -6,8 +6,11 @@ import { Worker } from "node:worker_threads";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
-import { sqlite } from "@/lib/db";
+import { tenantDirs } from "@/lib/db";
 import { dumpFrom, restoreDatabase } from "@/lib/backup";
+import { storagePort } from "@/lib/platform/storage/file-sqlite";
+import { currentTenant } from "@/lib/platform/storage/tenant-context";
+import type { TenantHandle, TenantId } from "@/lib/platform/storage/port";
 import { BACKUP_TABLES } from "@/lib/backup-format";
 import { todayIstIso } from "@/lib/domain/trading-day";
 import pkg from "@/package.json";
@@ -77,6 +80,7 @@ interface VerifyResult {
   sha256?: string;
 }
 
+// Resolves the better-sqlite3 MODULE (code), never data — tenant-neutral (R1 §4 row 9: benign).
 function driverPath(): string {
   try {
     return createRequire(path.join(process.cwd(), "package.json")).resolve("better-sqlite3");
@@ -111,8 +115,9 @@ export function verifySnapshotFile(file: string): Promise<VerifyResult> {
   });
 }
 
+/** `<dir>/snapshots` of the tenant in scope (v5.0 W2, C-DATA, R1 §4 row 10; desktop: beside the journal, as before). */
 export function snapshotsDir(): string {
-  return path.join(path.dirname(sqlite.name), "snapshots");
+  return tenantDirs().snapshots;
 }
 
 export interface SnapshotOptions {
@@ -122,7 +127,7 @@ export interface SnapshotOptions {
   freeBytes?: () => number;
   /** Test seam: runs on the copied `.tmp-*` file BEFORE it is verified. */
   afterCopy?: (tmpFile: string) => void;
-  /** Where the drizzle migrations live (default `<cwd>/drizzle`, as lib/db/migrate.ts). */
+  /** Where the drizzle migrations live (default: the storage port's folder — desktop `./drizzle` = `<cwd>/drizzle`). */
   migrationsFolder?: string;
 }
 
@@ -132,9 +137,9 @@ function rmFile(f: string) {
   for (const x of [f, `${f}-wal`, `${f}-shm`, `${f}-journal`]) fs.rmSync(x, { force: true });
 }
 
-function liveBytes(): number {
+function liveBytes(live: Database.Database): number {
   let n = 0;
-  for (const f of [sqlite.name, `${sqlite.name}-wal`]) {
+  for (const f of [live.name, `${live.name}-wal`]) {
     try {
       n += fs.statSync(f).size;
     } catch {
@@ -160,13 +165,14 @@ function sweepTmp(dir: string) {
  * file and leaves every final-named file exactly as it was.
  */
 async function writeVerified(
+  h: TenantHandle,
   dir: string,
   finalName: string,
   produce: (tmp: string) => Promise<void>,
   opts: SnapshotOptions,
 ): Promise<TakeResult> {
   const free = (opts.freeBytes ?? (() => defaultFreeBytes(dir)))();
-  const need = 2 * liveBytes();
+  const need = 2 * liveBytes(h.sqlite);
   if (free < need) {
     return { ok: false, message: `Not enough free disk space for a snapshot (${Math.round(free / 1048576)} MB free; needs twice the journal, ${Math.round(need / 1048576)} MB). Nothing was changed.` };
   }
@@ -209,18 +215,30 @@ function prune(dir: string): string[] {
   return gone;
 }
 
-async function takeInto(dir: string, finalName: string, opts: SnapshotOptions): Promise<TakeResult> {
-  return writeVerified(dir, finalName, async (tmp) => {
-    await sqlite.backup(tmp);
+async function takeInto(h: TenantHandle, dir: string, finalName: string, opts: SnapshotOptions): Promise<TakeResult> {
+  return writeVerified(h, dir, finalName, async (tmp) => {
+    // The LEASED handle's connection (R1 §4 row 10): pinned across the stepped backup's awaits.
+    await h.sqlite.backup(tmp);
   }, opts);
 }
 
-// One job at a time: two tabs, or Take now during the daily run, would
-// otherwise write the same tmp file.
-let busy: Promise<unknown> = Promise.resolve();
-function exclusive<T>(fn: () => Promise<T>): Promise<T> {
-  const run = busy.then(fn, fn);
-  busy = run.catch(() => undefined);
+// One job at a time PER BOOK: two tabs, or Take now during the daily run, would
+// otherwise write the same tmp file. v5.0 W2 (C-DATA, R1 §4 row 7e): keyed by
+// tenant — one book's slow snapshot never queues another book's. Holds only the
+// chain's tail promise (no rows); an entry is dropped when its chain drains.
+const busyByTenant = new Map<TenantId, Promise<unknown>>();
+function exclusive<T>(fn: (h: TenantHandle) => Promise<T>): Promise<T> {
+  const tenant = currentTenant();
+  const job = () => storagePort().lease(tenant, fn);
+  const run = (busyByTenant.get(tenant) ?? Promise.resolve()).then(job, job);
+  const tail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  busyByTenant.set(tenant, tail);
+  void tail.then(() => {
+    if (busyByTenant.get(tenant) === tail) busyByTenant.delete(tenant);
+  });
   return run;
 }
 
@@ -238,8 +256,8 @@ export interface JobResult {
  * also kept as that month's monthly. Prune only after a successful rename.
  */
 export function runSnapshotJob(opts: SnapshotOptions & { force?: boolean } = {}): Promise<JobResult> {
-  return exclusive(async () => {
-    const dir = snapshotsDir();
+  return exclusive(async (h) => {
+    const dir = h.dirs.snapshots;
     fs.mkdirSync(dir, { recursive: true });
     sweepTmp(dir);
     const today = todayIstIso(opts.now ?? new Date());
@@ -247,12 +265,12 @@ export function runSnapshotJob(opts: SnapshotOptions & { force?: boolean } = {})
     if (!opts.force && fs.existsSync(path.join(dir, daily))) {
       return { ran: false, ok: true, message: "Today's snapshot already exists.", taken: [], pruned: [] };
     }
-    const d = await takeInto(dir, daily, opts);
+    const d = await takeInto(h, dir, daily, opts);
     if (!d.ok) return { ran: true, ok: false, message: d.message, taken: [], pruned: [] };
     const taken = [daily];
     const monthly = monthlyName(today);
     if (!fs.existsSync(path.join(dir, monthly))) {
-      const m = await writeVerified(dir, monthly, (tmp) => fs.promises.copyFile(path.join(dir, daily), tmp), opts);
+      const m = await writeVerified(h, dir, monthly, (tmp) => fs.promises.copyFile(path.join(dir, daily), tmp), opts);
       if (m.ok) taken.push(monthly);
     }
     const pruned = prune(dir);
@@ -261,8 +279,8 @@ export function runSnapshotJob(opts: SnapshotOptions & { force?: boolean } = {})
 }
 
 /** The live database's applied-migration count. */
-function liveMigrations(): number {
-  return Number((sqlite.prepare("SELECT count(*) AS n FROM __drizzle_migrations").get() as { n: number }).n);
+function liveMigrations(live: Database.Database): number {
+  return Number((live.prepare("SELECT count(*) AS n FROM __drizzle_migrations").get() as { n: number }).n);
 }
 
 /**
@@ -281,15 +299,15 @@ function liveMigrations(): number {
  * The envelope carries no attachments, so screenshots on disk stay as they are.
  */
 export function restoreSnapshot(name: string, opts: SnapshotOptions = {}): Promise<{ ok: boolean; message: string; prerestore?: string; restored?: number }> {
-  return exclusive(async () => {
+  return exclusive(async (h) => {
     if (!snapshotKind(name)) return { ok: false, message: "Not a snapshot name." };
-    const dir = snapshotsDir();
+    const dir = h.dirs.snapshots;
     const chosen = path.join(dir, name);
     if (!fs.existsSync(chosen)) return { ok: false, message: "That snapshot no longer exists." };
     fs.mkdirSync(dir, { recursive: true });
     sweepTmp(dir);
 
-    const pre = await takeInto(dir, prerestoreName(opts.now ?? new Date()), opts);
+    const pre = await takeInto(h, dir, prerestoreName(opts.now ?? new Date()), opts);
     if (!pre.ok) return { ok: false, message: `Restore refused: the pre-restore snapshot could not be taken — ${pre.message}` };
 
     const copy = path.join(dir, `.tmp-restore-${Date.now()}.sqlite`);
@@ -306,12 +324,12 @@ export function restoreSnapshot(name: string, opts: SnapshotOptions = {}): Promi
         const sha = createHash("sha256").update(fs.readFileSync(chosen)).digest("hex");
         if (sha !== sidecar.sha256) return { ok: false, message: "Restore refused: the snapshot's bytes no longer match the checksum recorded when it was taken. Your journal is unchanged." };
       }
-      const current = liveMigrations();
+      const current = liveMigrations(h.sqlite);
       if ((v.migrations ?? 0) > current) {
         return { ok: false, message: `Restore refused: that snapshot was taken by a newer version of VYUHA (${v.migrations} migrations; this build has ${current}). Your journal is unchanged.` };
       }
       conn = new Database(copy);
-      if ((v.migrations ?? 0) < current) migrate(drizzle(conn), { migrationsFolder: opts.migrationsFolder ?? path.join(process.cwd(), "drizzle") });
+      if ((v.migrations ?? 0) < current) migrate(drizzle(conn), { migrationsFolder: opts.migrationsFolder ?? path.resolve(storagePort().migrationsFolder) });
       const envelope = dumpFrom(conn, { redactSecrets: false });
       conn.close();
       conn = null;

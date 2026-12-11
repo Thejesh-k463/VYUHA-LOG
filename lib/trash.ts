@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { inArray } from "drizzle-orm";
-import { db, sqlite, trashDir, attachmentsDir } from "@/lib/db";
+import { db, sqlite, tenantDirs } from "@/lib/db";
 import { classifyUnsourcedRisk, repriceCapTrades } from "@/lib/queries/risk-cap";
 import {
   trades,
@@ -72,8 +72,13 @@ import {
 const SNAPSHOT_FILE = "snapshot.json";
 const FILES_SUBDIR = "files";
 
+// v5.0 W2 (C-DATA, R1 §4 row 4): the tenant's own trash / attachments dirs, resolved at CALL
+// time (desktop: the same paths the old lib/db consts held; web: under the tenant's own dir).
+const trashRoot = (): string => tenantDirs().trash;
+const attachmentsRoot = (): string => tenantDirs().attachments;
+
 function snapshotDir(id: string): string {
-  return path.join(trashDir, id);
+  return path.join(trashRoot(), id);
 }
 
 /** The bytes for one attachment inside a snapshot. Basename-only by
@@ -203,6 +208,7 @@ export function stashAttachmentFiles(
   if (storedNames.length === 0) return { stashed, failed };
 
   const filesDir = path.join(snapshotDir(id), FILES_SUBDIR);
+  const attachmentsDir = attachmentsRoot();
   try {
     fs.mkdirSync(filesDir, { recursive: true });
   } catch {
@@ -294,6 +300,7 @@ function dirSize(dir: string): number {
 
 /** Every snapshot on disk, newest first. Unreadable folders are skipped. */
 export function listTrashSnapshots(): TrashSummary[] {
+  const trashDir = trashRoot();
   if (!fs.existsSync(trashDir)) return [];
   const out: TrashSummary[] = [];
   for (const entry of fs.readdirSync(trashDir, { withFileTypes: true })) {
@@ -315,7 +322,9 @@ export function listTrashSnapshots(): TrashSummary[] {
  */
 export function trashedTradeIds(ids: ReadonlySet<number>): Set<number> {
   const out = new Set<number>();
-  if (ids.size === 0 || !fs.existsSync(trashDir)) return out;
+  if (ids.size === 0) return out;
+  const trashDir = trashRoot();
+  if (!fs.existsSync(trashDir)) return out;
   for (const entry of fs.readdirSync(trashDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const env = readEnvelope(entry.name);
@@ -1054,6 +1063,7 @@ export function restoreTrashSnapshot(id: string, source = "ui"): TrashRestoreRes
     // Files only after the commit, and copied rather than moved: if the copy
     // fails the rows are still correct, and the snapshot still holds the only
     // copy of the bytes.
+    const attachmentsDir = attachmentsRoot();
     for (const att of env.attachments as (Record<string, unknown> & { tradeId: number; storedName: string })[]) {
       if (!res.landed.has(att.tradeId)) continue;
       const from = stashedFile(id, att.storedName);

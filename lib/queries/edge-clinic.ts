@@ -38,6 +38,7 @@ import { resolvePerTradeCap } from "@/lib/risk/limits";
 import { getAccounts, getSelectedAccountId } from "./accounts";
 import { getClinicTrades } from "./trades";
 import { sequenceKeyFor } from "@/lib/analytics/behaviour-events";
+import { tenantInflight } from "@/lib/platform/storage/tenant-memo";
 
 /**
  * EDGE CLINIC — the server half (v4.7.0 C2; design D2/D3/D5 + the review's
@@ -370,12 +371,10 @@ export interface ComputeResult {
   computedAt: string;
 }
 
-const INFLIGHT_KEY = "__vyuhaClinicInflight";
-type Inflight = Map<string, Promise<ComputeResult>>;
-function inflight(): Inflight {
-  const g = globalThis as unknown as Record<string, Inflight | undefined>;
-  return (g[INFLIGHT_KEY] ??= new Map());
-}
+// v5.0 W2 (C-STATE, §4 row 2): the in-flight map is PER TENANT — every book has an account 1, so
+// `acct:1` alone let tenant B await tenant A's compute. `scopeKeyOf` (the persisted clinic_cache key,
+// inside each tenant's own file) is unchanged.
+const INFLIGHT_NAME = "edge-clinic.inflight";
 
 /**
  * Recompute the selected scope's report if its digest moved (D3). Returns early
@@ -390,10 +389,7 @@ function inflight(): Inflight {
  */
 export function computeClinic(): Promise<ComputeResult> {
   const inputs = clinicInputs();
-  const map = inflight();
-  const running = map.get(inputs.scopeKey);
-  if (running) return running;
-  const p = (async (): Promise<ComputeResult> => {
+  return tenantInflight(INFLIGHT_NAME, inputs.scopeKey, async (): Promise<ComputeResult> => {
     await Promise.resolve();
     const cached = readCache(inputs.scopeKey);
     if (cached && cached.digest === inputs.digest) {
@@ -425,9 +421,7 @@ export function computeClinic(): Promise<ComputeResult> {
       .run();
     runExperimentChecks(inputs);
     return { status: "computed", scopeKey: inputs.scopeKey, computedAt };
-  })().finally(() => map.delete(inputs.scopeKey));
-  map.set(inputs.scopeKey, p);
-  return p;
+  });
 }
 
 // ── The journal dialog's one line ───────────────────────────────────────────

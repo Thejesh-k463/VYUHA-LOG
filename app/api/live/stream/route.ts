@@ -41,9 +41,10 @@ import { AsyncResource } from "node:async_hooks";
  * stream ends. It is safe only because `new ReadableStream({ start })` runs
  * start() synchronously INSIDE the tenant scope, so its timers and
  * `catchUpDailyMark()` inherit the request's tenant, and every DB access
- * re-resolves through the `db` / `sqlite` proxies. NOT yet tenant-safe: the
- * provider INSTANCE (lib/quotes/registry.ts) is process-wide, so its own poll
- * timers run in whichever request first built it — W2 C-STATE. NEVER capture
+ * re-resolves through the `db` / `sqlite` proxies. The provider INSTANCE
+ * (lib/quotes/registry.ts) is one per tenant since W2 C-STATE, and its poll /
+ * pump timers are bound to the tenant that built it (tenant-memo's
+ * tenantBinder). NEVER capture
  * `currentHandle()` (or any resolved connection) in this file — a held handle
  * is the lease-less, evictable thing the proxies exist to avoid
  * (tests/tenant-route-binding.test.ts fails on the identifier). `cancel()` and

@@ -273,6 +273,24 @@ describe("behaviour — web edition, real wrapped handlers (two books, both acco
     }
   });
 
+  it("web: saving a credentialed live feed answers 403 LIVE_FEED_WEB_OFF (PLATFORM D48, Q61) and stores nothing", async () => {
+    const feed = (await import("@/app/api/live/feed/route")) as unknown as { POST: (req: Request) => Promise<Response> };
+    hdr.value = sign(t.a);
+    try {
+      const res = await feed.POST(
+        new Request("http://localhost/api/live/feed", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "http://localhost", host: "localhost" },
+          body: JSON.stringify({ action: "provider", provider: "openalgo" }),
+        }),
+      );
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ ok: false, code: "LIVE_FEED_WEB_OFF" });
+    } finally {
+      hdr.value = null;
+    }
+  });
+
   it("any OTHER headers() throw is rethrown, even inside a scope — never turned into the scope's tenant", async () => {
     hdr.throwMsg = "Route /x with `dynamic = \"error\"` couldn't be rendered statically because it used `headers`.";
     try {
