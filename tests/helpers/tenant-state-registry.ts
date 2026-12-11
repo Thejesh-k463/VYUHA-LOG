@@ -75,12 +75,11 @@ export const TENANT_STATE_REGISTRY: TenantStateEntry[] = [
   OK("lib/queries/search.ts", "tenant-memo", "perConnection:tradeStmt", "§2 row 1: WeakMap keyed by the REAL connection (liveConnection(): the tenant's resolved handle on web); a statement never crosses books"),
   OK("lib/queries/search.ts", "tenant-memo", "perConnection:ledgerStmt", "§2 row 1: WeakMap keyed by the REAL connection (liveConnection(): the tenant's resolved handle on web); a statement never crosses books"),
   OK("lib/queries/search.ts", "tenant-memo", "perConnection:auditStmt", "§2 row 1: WeakMap keyed by the REAL connection (liveConnection(): the tenant's resolved handle on web); a statement never crosses books"),
-  OK("lib/platform/storage/tenant-memo.ts", "globalThis", "g", "W2 C-STATE: the tenant-keyed tables (TenantId → state) plus the shared PUBLIC NSE files (ban list, F&O bhavcopy) fetched once per process on web; no book data shared"),
+  OK("lib/platform/storage/tenant-memo.ts", "globalThis", "g", "W2 C-STATE: the tenant-keyed tables (TenantId → state) plus the shared PUBLIC NSE files (ban list, F&O bhavcopy) fetched once per process on web; since v5.0 W3a also `stores`, a Set of every tenantStore table (each a Map keyed by TenantId) so forgetTenantMemo(t) can delete t from all of them at a D101 purge; no book data shared"),
   OK("lib/quotes/openalgo-stream.ts", "globalThis", "processSlot", "W2 C-STATE: the desktop-only socket slot (__vyuhaOpenAlgoSocket, read by two tests); web uses a per-tenant tenant-memo slot captured at stream creation"),
   // §2 row 3 / 3b — one DEK per process; the vault sweep runs once per process.
   // FIXED in W2 C-SECRETS (2026-12-11): the DEK cache is a Map<TenantId, DekState> and the sweep flag a Set<TenantId>.
-  OK("lib/vault.ts", "globalThis", "globalForVault", "row 3 fixed in W2: Map<TenantId, DekState> — each tenant's DEK under its own key"),
-  OK("lib/vault.ts", "set", "sweptTenants", "row 3b fixed in W2: the sweep runs once per TENANT per process; holds tenant ids only"),
+  OK("lib/vault.ts", "globalThis", "globalForVault", "row 3 fixed in W2: Map<TenantId, DekState> — each tenant's DEK under its own key; row 3b (W3a fix round moved the module Set here): __vyuhaVaultSwept, a Set<TenantId> — the sweep runs once per TENANT per process, holds tenant ids only, and forgetTenantKek(t) clears t at a D101 purge"),
   // §2 row 5 (lib/db/index.ts globalForDb + the load-time connection) — FIXED in W1 B-PORT (2026-12-11):
   // lib/db now resolves through lib/platform/storage; its new slots are registered BENIGN below.
   // §2 row 7e (snapshots) — FIXED in W2 C-DATA.

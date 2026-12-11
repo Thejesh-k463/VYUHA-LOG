@@ -30,7 +30,12 @@ import { X509Certificate, createHash, createPrivateKey, createSign, generateKeyP
  * `server-only` stub vitest aliases does not exist. Nothing client-side imports this file (it reads node:fs).
  */
 
-export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{
+/**
+ * Every OCI call passes `redirect: "manual"` (W3a fix round, skeptic): a followed 307/308 would re-send the
+ * signed body — a DEK in an Encrypt — to whatever host the Location names. A 3xx is answered as an error
+ * (`IMDS_HTTP_3xx` / `OCI_AUTH_HTTP_3xx` / `KMS_HTTP_3xx`, the numeric status in place of `xx`), never followed.
+ */
+export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal; redirect: "manual" }) => Promise<{
   ok: boolean;
   status: number;
   text(): Promise<string>;
@@ -118,7 +123,7 @@ const pemBody = (pem: string): string =>
   pem.replace(/-----(BEGIN|END) [A-Z ]+-----/g, "").replace(/\s+/g, "");
 
 async function imds(path: string, f: FetchLike, signal?: AbortSignal): Promise<string> {
-  const r = await f(`${IMDS_BASE}${path}`, { method: "GET", headers: IMDS_HEADERS, signal });
+  const r = await f(`${IMDS_BASE}${path}`, { method: "GET", headers: IMDS_HEADERS, signal, redirect: "manual" });
   if (!r.ok) throw new OciSignError(`IMDS_HTTP_${r.status}`, `instance metadata ${path} answered ${r.status}`);
   return r.text();
 }
@@ -157,7 +162,7 @@ export function instancePrincipalCredential(opts: { region: string; now?: () => 
     });
     const url = `https://auth.${opts.region}.oraclecloud.com/v1/x509`;
     const headers = signRequest({ method: "POST", url, body }, { keyId: `${tenancy}/fed-x509-sha256/${fp}`, key: createPrivateKey(keyPem) });
-    const r = await f(url, { method: "POST", headers, body, signal });
+    const r = await f(url, { method: "POST", headers, body, signal, redirect: "manual" });
     if (!r.ok) throw new OciSignError(`OCI_AUTH_HTTP_${r.status}`, `the auth service answered ${r.status}`);
     const token = (JSON.parse(await r.text()) as { token?: unknown }).token;
     if (typeof token !== "string" || !token) throw new OciSignError("OCI_AUTH_NO_TOKEN", "the auth service returned no token");

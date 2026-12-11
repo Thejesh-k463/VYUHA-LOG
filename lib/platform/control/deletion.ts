@@ -7,8 +7,11 @@
  *
  * Purge order (revision 4), every step idempotent so a restart mid-purge simply runs again:
  *   1. replicaPort().dropFromReplication(t)  — the replicator stops copying the book (D-OPS's adapter)
- *   2. forgetTenant(t)                        — REFUSES while a lease (a request, a job, a worker) holds
- *                                              the book: the purge is DEFERRED to the next tick
+ *   2. forgetTenant(t)                        — REFUSES while a LEASE holds the book (runWithTenant: a
+ *                                              route handler via tenantRoute, a server action, a tick
+ *                                              job, a worker): the purge is DEFERRED to the next tick.
+ *                                              A page render bound by bindRequestTenant takes NO lease,
+ *                                              so it does not defer a purge (it re-resolves on its next read)
  *   3. receipt counts (files, bytes) written to the row BEFORE anything is deleted, kept on a rerun
  *   4. delete the tenant directory (journal, attachments, snapshots, pre-migrate backups, vault key)
  *   5. replicaPort().purgeReplicaPrefix(t)    — objects accumulate across reruns
@@ -153,7 +156,19 @@ export async function purgeTenant(t: TenantId, now: Date = new Date()): Promise<
     writeReceipt(t, receipt); // BEFORE deleting: a rerun after a crash keeps these counts
   }
   fs.rmSync(dir, { recursive: true, force: true });
-  const gone = await replicas.purgeReplicaPrefix(t);
+  let gone: { objects: number; bytes: number };
+  try {
+    gone = await replicas.purgeReplicaPrefix(t);
+  } catch (e) {
+    // A run that crashed mid-delete reports what it DID delete on the error (scripts/web-purge-replicas.mjs
+    // purgePrefix → `deletedSoFar`); those objects are gone, so the D101 receipt states them before the retry.
+    const so = (e as { deletedSoFar?: { objects?: unknown; bytes?: unknown } } | null)?.deletedSoFar;
+    const n = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x > 0 ? x : 0);
+    if (so && (n(so.objects) > 0 || n(so.bytes) > 0)) {
+      writeReceipt(t, { ...receipt, replicaObjects: receipt.replicaObjects + n(so.objects), replicaBytes: receipt.replicaBytes + n(so.bytes) });
+    }
+    throw e;
+  }
   receipt = { ...receipt, replicaObjects: receipt.replicaObjects + gone.objects, replicaBytes: receipt.replicaBytes + gone.bytes };
   writeReceipt(t, receipt);
   const final: PurgeReceipt = { ...receipt, purgedAt: iso(now) };
@@ -164,8 +179,9 @@ export async function purgeTenant(t: TenantId, now: Date = new Date()): Promise<
       JSON.stringify(final),
       t,
     );
-    db.prepare("DELETE FROM entitlements WHERE tenant_id = ?").run(t);
-    db.prepare("DELETE FROM checkout_locks WHERE tenant_id = ?").run(t);
+    // The entitlements row is NOT deleted: the store's answer is about the SUB, not the book (sign-in ruling "A store
+    // refund turns web Pro off."), so a revoked document still wins (rule 2) after a re-join with a beta invite. Nothing
+    // in it is book-bound; a purged tenant is never refreshed (store.ts) and a re-join resets its refresh bookkeeping.    db.prepare("DELETE FROM checkout_locks WHERE tenant_id = ?").run(t);
     db.prepare("DELETE FROM ai_trial_ledger WHERE tenant_id = ?").run(t);
     db.prepare("UPDATE sessions SET revoked_at = coalesce(revoked_at, ?) WHERE tenant_id = ?").run(iso(now), t);
     logAccess("purge", { tenant: t, detail: JSON.stringify(final), now });
@@ -173,13 +189,17 @@ export async function purgeTenant(t: TenantId, now: Date = new Date()): Promise<
   return { tenant: t, result: "purged" };
 }
 
-/** Every deletion-pending tenant whose purge_after ≤ now, one at a time; a failure is reported and the next runs. */
-export async function purgeDueTenants(now: Date): Promise<PurgeOutcome[]> {
+/**
+ * Every deletion-pending tenant whose purge_after ≤ now, one at a time; a failure is reported and the next runs.
+ * `shouldStop` (the tick's stop() or its step deadline) is checked before EACH tenant; the rest stay due.
+ */
+export async function purgeDueTenants(now: Date, opts: { shouldStop?: () => boolean } = {}): Promise<PurgeOutcome[]> {
   const due = controlDb()
     .prepare("SELECT tenant_id FROM tenants WHERE status = 'deletion-pending' AND purge_after <= ? ORDER BY tenant_id")
     .all(iso(now)) as { tenant_id: string }[];
   const out: PurgeOutcome[] = [];
   for (const d of due) {
+    if (opts.shouldStop?.()) break;
     const t = asTenantId(d.tenant_id);
     try {
       out.push(await purgeTenant(t, now));

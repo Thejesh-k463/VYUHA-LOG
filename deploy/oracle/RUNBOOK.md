@@ -14,7 +14,7 @@ revisions 4, 6, 7, 10; `01-ORIGIN-LOCK.md`. Rulings served (verbatim):
 **Running a script that needs the env files (SESSION).** Never `source`, `cat` or copy `web.env` / `replica.env`.
 Run the script under systemd, which reads the files as root and hands them only to the child:
 `sudo systemd-run --uid=vyuha --gid=vyuha --pipe --wait --working-directory=/opt/vyuha/app
--p EnvironmentFile=/etc/vyuha/web.env -p EnvironmentFile=/etc/vyuha/replica.env
+-p EnvironmentFile=/etc/vyuha/web.env -p EnvironmentFile=/etc/vyuha/replica.env -p EnvironmentFile=/etc/vyuha/replica-target.env
 -p "Environment=VYUHA_TENANT_ROOT=/var/lib/vyuha/tenants VYUHA_CONTROL_DB=/var/lib/vyuha/control/control.sqlite"
 /usr/bin/node scripts/<script>.mjs <args>` — below, "(env run)" means exactly this. No script prints a secret value.
 
@@ -40,8 +40,8 @@ OCI Console, home region (Mumbai, else Hyderabad):
    The pair is pasted by the OWNER in step 4 below; it is shown once by the Console.
 6. **OWNER** Networking: the VM's NSG AND the subnet's default security list (rules are a UNION — the default list opens
    SSH 22 from 0.0.0.0/0 and ::/0): inbound SSH 22 from the owner's IP only, NOTHING else; egress open.
-7. **OWNER** Give the session ONLY the non-secret values for `/etc/vyuha/web.env`: key OCID, crypto endpoint, region,
-   Object Storage namespace.
+7. **OWNER** Give the session ONLY the non-secret values for `/etc/vyuha/web.env` (key OCID, crypto endpoint, region)
+   and `/etc/vyuha/replica-target.env` (Object Storage namespace, region).
 Cloudflare (owner's account, his sign-in) — see `cloudflared.md`:
 8. **OWNER** Zero Trust → Tunnels → create remotely-managed tunnel `vyuha-web`; public hostname `app.vyuhalens.com` →
    `HTTP 127.0.0.1:3000`. Never set `httpHostHeader` ("HTTP Host Header"). Cache Rule "bypass cache" on hostname
@@ -80,10 +80,14 @@ To `/opt/vyuha/app` (root-owned, read-only to `vyuha`):
 `/etc/vyuha/web.env` (0600 root:root — systemd reads it as root before dropping to `vyuha`):
 - These files carry ONLY the names below. They must NEVER set `HOSTNAME`, `PORT`, `NODE_ENV`, `VYUHA_EDITION`,
   `VYUHA_KEK_SOURCE`, `VYUHA_REPLICAS` or `VYUHA_PUBLIC_HOST`: systemd lets `EnvironmentFile=` override `Environment=`,
-  so a `HOSTNAME=` line here would rebind the app off loopback. Step 7's `ss -ltnp` check catches it.
+  so a `HOSTNAME=` line here would rebind the app off loopback. ENFORCED, not just written: the unit's `ExecStartPre`
+  runs `scripts/web-migrate-all.mjs --require-production`, which refuses — before opening any database, so the server
+  never starts — unless `NODE_ENV=production`, `VYUHA_EDITION=web`, `VYUHA_KEK_SOURCE=oci-vault`,
+  `VYUHA_REPLICAS=litestream-oci` and `HOSTNAME=127.0.0.1` reach it (a `NODE_ENV=development` +
+  `VYUHA_KEK_SOURCE=env-dev-standin` pair would otherwise bring the env stand-in key back). Step 7's `ss -ltnp` check
+  stays as the second look.
 - SESSION writes the non-secret lines: `VYUHA_OCI_KMS_KEY_ID=<key OCID>`, `VYUHA_OCI_KMS_CRYPTO_ENDPOINT=<url>`,
-  `VYUHA_OCI_REGION=<region>`, `VYUHA_REPLICA_S3_ENDPOINT=https://<namespace>.compat.objectstorage.<region>.oraclecloud.com`,
-  `VYUHA_REPLICA_S3_REGION=<region>`, `VYUHA_REPLICA_BUCKET=vyuha-web-replicas`.
+  `VYUHA_OCI_REGION=<region>`.
 - **OWNER** pastes each secret line himself, over his own SSH session (`sudoedit /etc/vyuha/web.env`):
   `VYUHA_TENANT_HEADER_KEY=<pasted by OWNER>`, `VYUHA_SESSION_KEY=<pasted by OWNER>`,
   `VYUHA_OIDC_CLIENT_SECRET=<pasted by OWNER>`, `VYUHA_STORE_SERVICE_TOKEN=<pasted by OWNER>`.
@@ -91,6 +95,11 @@ To `/opt/vyuha/app` (root-owned, read-only to `vyuha`):
 `/etc/vyuha/replica.env` (0600 root): **OWNER** pastes `LITESTREAM_ACCESS_KEY_ID=<pasted by OWNER>` and
 `LITESTREAM_SECRET_ACCESS_KEY=<pasted by OWNER>` (step 0.5's pair). Read by BOTH `litestream.service` and
 `vyuha-web.service` (the D101 prefix delete uses the same bucket-scoped key).
+`/etc/vyuha/replica-target.env` (0600 root; NO secret): SESSION writes
+`VYUHA_REPLICA_S3_ENDPOINT=https://<namespace>.compat.objectstorage.<region>.oraclecloud.com`,
+`VYUHA_REPLICA_S3_REGION=<region>`, `VYUHA_REPLICA_BUCKET=vyuha-web-replicas`. Read by `vyuha-web.service` and, ALONE, by
+`litestream-sync.service` — the config renderer needs only these, so the timer never receives a session, OIDC, store or
+S3 secret.
 
 ## 5. Tunnel (OWNER)
 5a. **OWNER**, on HIS machine, BEFORE the token goes on the VM (R2-REVIEW rev. 10 — the session writes the script, the
@@ -129,7 +138,7 @@ ExecStart=/bin/systemctl restart litestream.service
 Type=oneshot
 User=vyuha
 WorkingDirectory=/opt/vyuha/app
-EnvironmentFile=/etc/vyuha/web.env
+EnvironmentFile=/etc/vyuha/replica-target.env
 Environment=VYUHA_TENANT_ROOT=/var/lib/vyuha/tenants VYUHA_CONTROL_DB=/var/lib/vyuha/control/control.sqlite
 Environment=VYUHA_LITESTREAM_TEMPLATE=/opt/vyuha/app/deploy/oracle/litestream.yml.tmpl
 Environment=VYUHA_LITESTREAM_CONFIG=/var/lib/vyuha/litestream/litestream.yml
@@ -152,7 +161,11 @@ restart, wait (`applied.sha256` equals the rendered config) → `forgetTenant` �
 
 ## 7. Start and health (SESSION)
 Install `deploy/oracle/vyuha-web.service`; `systemctl daemon-reload && systemctl enable --now vyuha-web.service`.
-`ExecStartPre` migrates every tenant first. Health: `curl -s -o /dev/null -w "%{http_code}" -H "Host: app.vyuhalens.com"
+`ExecStartPre` checks the production posture (step 4), migrates the control DB (`VYUHA_CONTROL_DB` from
+`VYUHA_CONTROL_MIGRATIONS_DIR`, i.e. the deployed `drizzle-control/`), then every tenant. Stop: the unit sets
+`NEXT_MANUAL_SIG_HANDLE=1` because Next's standalone `start-server` otherwise exits 143 on SIGTERM at once, cutting off
+the in-process scheduler mid-tick; with it set, the app's own SIGTERM handler awaits the scheduler's stop and exits.
+`TimeoutStopSec=60` bounds that wait (systemd SIGKILLs after it). Health: `curl -s -o /dev/null -w "%{http_code}" -H "Host: app.vyuhalens.com"
 http://127.0.0.1:3000/login` → 200. `ss -ltnp` shows 3000 on 127.0.0.1 ONLY.
 
 ## 8. Leak probe (after EVERY deploy)

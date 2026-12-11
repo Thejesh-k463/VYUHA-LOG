@@ -9,9 +9,9 @@ import type { TenantId } from "@/lib/platform/storage/port";
  * (`./oci-s3.ts`: Litestream config regeneration + the OCI S3-compatible prefix delete). `replicaPort()` picks by env
  * AT CALL TIME (importing this file reads no env and loads no adapter):
  *   VYUHA_REPLICAS=litestream-oci → the OCI adapter (web edition only; desktop never replicates)
- *   VYUHA_REPLICAS=none           → noReplicas, stated explicitly
- *   unset                         → noReplicas, EXCEPT a production web process, which throws REPLICAS_NOT_CONFIGURED:
- *                                   a D101 receipt must never claim "0 replica objects" while replicas exist.
+ *   VYUHA_REPLICAS=none or unset  → noReplicas (desktop, tests, a web dev run), EXCEPT a production web process, which
+ *                                   throws REPLICAS_NOT_CONFIGURED either way: a D101 receipt must never claim
+ *                                   "0 replica objects" while replicas exist.
  */
 export interface ReplicaPort {
   readonly kind: "none" | "litestream-oci";
@@ -52,11 +52,10 @@ export function replicaPort(env: Readonly<Record<string, string | undefined>> = 
     if (!web) throw configError("VYUHA_REPLICAS=litestream-oci on a non-web edition — desktop never replicates.", "REPLICAS_WEB_ONLY");
     return lazyOci;
   }
-  if (sel === "none") return noReplicas;
-  if (sel === undefined || sel === "") {
+  if (sel === "none" || sel === undefined || sel === "") {
     if (web && env.NODE_ENV === "production") {
       throw configError(
-        "VYUHA_REPLICAS is not set on a production web server — refusing to report a purge with 0 replica objects.",
+        `VYUHA_REPLICAS is ${sel ? `"${sel}"` : "not set"} on a production web server — refusing to report a purge with 0 replica objects.`,
         "REPLICAS_NOT_CONFIGURED",
       );
     }

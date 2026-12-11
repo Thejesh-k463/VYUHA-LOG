@@ -11,10 +11,12 @@
  *   desktop  `dpapi.ts` (Windows, CurrentUser) with `machine-scrypt.ts` as the fallback / non-Windows
  *            wrap — byte-for-byte the v4.x code, so an existing vault.key and every existing
  *            ciphertext still open. One DEK for the one book ("default").
- *   web      `server-kek.ts` — a DEK PER TENANT, stored WRAPPED in that tenant's own dir
- *            (`dirs(t).vaultKey`), wrapped by a per-tenant key derived from the server KEK
- *            (PLATFORM D99). Fails CLOSED with no server KEK: never a machine key, never an
- *            unwrapped DEK on disk.
+ *   web      a DEK PER TENANT, stored WRAPPED in that tenant's own dir (`dirs(t).vaultKey`), by
+ *            one of two adapters chosen by VYUHA_KEK_SOURCE (lib/vault.ts `webKekPort`):
+ *            `oci-vault.ts` (production, v5.0 W3a D-KMS: the host KMS wraps the DEK, PLATFORM D99)
+ *            or `server-kek.ts` (dev / test stand-in only, refused under NODE_ENV=production: a
+ *            per-tenant key derived from an env server KEK). Either fails CLOSED: never a machine
+ *            key, never an unwrapped DEK on disk.
  *
  * Pure: types and constants only (no fs, no crypto, no env read) — so the web adapter's import
  * graph, which includes this file, provably never reaches `lib/machine-id.server.ts`

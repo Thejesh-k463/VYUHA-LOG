@@ -58,10 +58,11 @@ export class ServerKekMissingError extends Error {
 export function readServerKek(env: Record<string, string | undefined> = process.env): Buffer {
   // PLATFORM D99 (owner, 2026-10-04, PLATFORM/DECISIONS.md:275-276, verbatim): "Confirm": per-tenant KEK from the host's KMS (OCI Vault first, re-pointed on a host move), DPAPI on Windows desktop, a gate scan blocks secrets in the tree. Rejected: app-level master key.
   // An env-held server key IS an app-level master key, so it is refused unless a dev / test run names
-  // itself the stand-in. The KMS adapter (OCI Vault) is W3a's; until it exists the web vault fails closed.
+  // itself the stand-in. Production web uses the host KMS adapter (OCI Vault, lib/platform/kek/oci-vault.ts,
+  // VYUHA_KEK_SOURCE=oci-vault — built in W3a D-KMS); lib/vault.ts never routes that source here.
   if (env[KEK_SOURCE_ENV] !== KEK_SOURCE_DEV) {
     throw new ServerKekMissingError(
-      `D99: the web vault needs the host KMS (OCI Vault) adapter, not built yet — an env server key is refused unless ${KEK_SOURCE_ENV}=${KEK_SOURCE_DEV} (dev / test only)`,
+      `D99: the web vault needs the host KMS (OCI Vault) adapter (${KEK_SOURCE_ENV}=oci-vault) — an env server key is refused unless ${KEK_SOURCE_ENV}=${KEK_SOURCE_DEV} (dev / test only)`,
     );
   }
   // The stand-in is dev / test ONLY: config alone must not switch it on in production (`next start` and the

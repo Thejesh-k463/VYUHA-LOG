@@ -324,3 +324,96 @@ describe("server tick — production wiring and the day-30 note", () => {
   });
 });
 const withPause = (s: Parameters<typeof import("@/lib/platform/scheduler/jobs").withPauseNote>[0]) => jobs.withPauseNote(s);
+
+// ---------------------------------------------------------------- W3a fix round: control-step deadlines, stop(), SIGTERM
+
+describe("server tick — the control steps are bounded (W3a fix round)", () => {
+  // A fake control step over N due tenants that consults the tick's shouldStop before each, like the real loops
+  // (store.ts refreshDueEntitlements, deletion.ts purgeDueTenants); each tenant costs `costMs` on the fake clock.
+  const loop =
+    (n: number, costMs: number, clk: { ms: number }, did: string[], tag: string) =>
+    async (_now: Date, opts?: { shouldStop?: () => boolean }) => {
+      for (let i = 0; i < n; i++) {
+        if (opts?.shouldStop?.()) break;
+        did.push(`${tag}${i}`);
+        clk.ms += costMs;
+      }
+      return [] as never;
+    };
+
+  it("each step stops starting tenants at its own deadline (purge 120 s, refresh 60 s); the fan-out still runs", async () => {
+    const clk = { ms: 0 };
+    const did: string[] = [];
+    const d = fakeDeps({ clockMs: () => clk.ms, purgeDueTenants: loop(9, 50_000, clk, did, "p"), refreshDueEntitlements: loop(9, 25_000, clk, did, "r") });
+    await tick.runTick(d);
+    expect(tick.CONTROL_STEP_BUDGET_MS).toEqual({ purge: 120_000, refresh: 60_000 });
+    // purge starts at 0, 50, 100 s (< 120 s); refresh at 0, 25, 50 s (< 60 s) — each measured from its own step start.
+    expect(did).toEqual(["p0", "p1", "p2", "r0", "r1", "r2"]);
+    expect(d.ran).toEqual(["a", "b", "c"]);
+    expect(d.logs.filter((l) => /deadline/.test(l))).toHaveLength(2);
+  });
+
+  it("stop() during the purge step starts no further purge (the running one finishes) and no fan-out", async () => {
+    const gate = deferred();
+    const did: string[] = [];
+    const d = fakeDeps({
+      purgeDueTenants: async (_now, opts) => {
+        for (const t of ["x", "y", "z"]) {
+          if (opts?.shouldStop?.()) break;
+          did.push(t);
+          if (t === "x") await gate.promise;
+        }
+        return [];
+      },
+    });
+    const s = tick.createServerTick({ deps: () => d, intervalMs: 60_000 });
+    const running = s.tick();
+    await flush();
+    expect(did).toEqual(["x"]);
+    const stopped = s.stop();
+    gate.resolve();
+    await stopped;
+    await running;
+    expect({ did, ran: d.ran }).toEqual({ did: ["x"], ran: [] });
+  });
+});
+
+describe("SIGTERM / SIGINT on web (NEXT_MANUAL_SIG_HANDLE; Next start-server.js:388-391)", () => {
+  type Sig = "SIGTERM" | "SIGINT";
+  const fakeProc = (env: Record<string, string | undefined>) => {
+    const listeners = new Map<Sig, (s: NodeJS.Signals) => void>();
+    const exits: number[] = [];
+    return { env, exits, listeners, once: (s: Sig, fn: (s: NodeJS.Signals) => void) => void listeners.set(s, fn), exit: (c: number) => void exits.push(c) };
+  };
+
+  it("with NEXT_MANUAL_SIG_HANDLE: SIGTERM awaits stop() and THEN exits 0; SIGINT exits 130; installed once", async () => {
+    const { installShutdownHandlers } = await import("@/lib/platform/scheduler/shutdown");
+    const p = fakeProc({ NEXT_MANUAL_SIG_HANDLE: "1" });
+    const gate = deferred();
+    let stops = 0;
+    const stop = async () => void (stops++, await gate.promise);
+    expect(installShutdownHandlers(p, stop)).toBe(true);
+    expect(installShutdownHandlers(p, stop)).toBe(false);
+    p.listeners.get("SIGTERM")!("SIGTERM");
+    await flush();
+    expect({ stops, exits: [...p.exits] }).toEqual({ stops: 1, exits: [] }); // the running tenant is still finishing
+    gate.resolve();
+    await flush();
+    expect(p.exits).toEqual([0]);
+    const q = fakeProc({ NEXT_MANUAL_SIG_HANDLE: "1" });
+    installShutdownHandlers(q, async () => {});
+    q.listeners.get("SIGINT")!("SIGINT");
+    await flush();
+    expect(q.exits).toEqual([130]);
+  });
+
+  it("without NEXT_MANUAL_SIG_HANDLE: the tick is asked to stop, but the app never exits (Next's own handler does)", async () => {
+    const { installShutdownHandlers } = await import("@/lib/platform/scheduler/shutdown");
+    const p = fakeProc({});
+    let stops = 0;
+    installShutdownHandlers(p, async () => void stops++);
+    p.listeners.get("SIGTERM")!("SIGTERM");
+    await flush();
+    expect({ stops, exits: p.exits }).toEqual({ stops: 1, exits: [] });
+  });
+});

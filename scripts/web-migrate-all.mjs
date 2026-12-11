@@ -2,8 +2,9 @@
 // (review R1 revision 3). The service unit runs this first; the storage port's open hook
 // (lib/platform/storage/file-sqlite.ts, migrateHook) is only the safety net.
 //
-//   node scripts/web-migrate-all.mjs
-//     VYUHA_TENANT_ROOT     required — <root>/t/<id[0..1]>/<id>/vyuha.sqlite per tenant
+//   node scripts/web-migrate-all.mjs [--require-production]
+//     --require-production  the unit's flag: refuse unless the production posture holds (productionEnvProblems)
+//     VYUHA_TENANT_ROOT    required — <root>/t/<id[0..1]>/<id>/vyuha.sqlite per tenant
 //     VYUHA_MIGRATIONS_DIR  the drizzle folder (default ./drizzle, relative to the cwd)
 //
 // The per-file routine is scripts/desktop-server.mjs's own `migrateWithBackup` (the connection's
@@ -121,6 +122,26 @@ export async function migrateControlDb({ file, migrationsDir, log = console.log 
   }
 }
 
+/**
+ * v5.0 W3a FIX-B — the production posture the unit sets, re-checked in the process that inherits it. systemd lets an
+ * EnvironmentFile= line override Environment= (RUNBOOK step 4), so a web.env carrying NODE_ENV=development +
+ * VYUHA_KEK_SOURCE=env-dev-standin would bring the env stand-in key back. With `--require-production` (passed ONLY by
+ * deploy/oracle/vyuha-web.service's ExecStartPre) the script refuses before it opens any database, and the failed
+ * ExecStartPre keeps the server from starting. Dev and test runs omit the flag and are unaffected.
+ */
+export const REQUIRED_PRODUCTION_ENV = Object.freeze({
+  NODE_ENV: "production",
+  VYUHA_EDITION: "web",
+  VYUHA_KEK_SOURCE: "oci-vault",
+  VYUHA_REPLICAS: "litestream-oci",
+  HOSTNAME: "127.0.0.1",
+});
+export function productionEnvProblems(env) {
+  return Object.entries(REQUIRED_PRODUCTION_ENV)
+    .filter(([k, want]) => env[k] !== want)
+    .map(([k, want]) => `${k} must be ${want} (got ${env[k] === undefined ? "unset" : JSON.stringify(env[k])})`);
+}
+
 // Real paths on both sides: Node realpaths the main module, so a symlinked deploy path must not
 // make this script exit 0 having migrated nothing.
 const realOrNull = (p) => {
@@ -132,7 +153,12 @@ const realOrNull = (p) => {
 };
 const invoked =
   !!process.argv[1] && realOrNull(path.resolve(process.argv[1])) === realOrNull(fileURLToPath(import.meta.url));
-if (invoked) {
+const refused = invoked && process.argv.includes("--require-production") ? productionEnvProblems(process.env) : [];
+if (refused.length) {
+  for (const p of refused) console.log(`[vyuha] web migrate REFUSED (--require-production): ${p}`);
+  console.log("[vyuha] web migrate REFUSED: an EnvironmentFile= overrides the unit's production posture; nothing was opened.");
+  process.exitCode = 1;
+} else if (invoked) {
   let controlFailed = false;
   try {
     await migrateControlDb({

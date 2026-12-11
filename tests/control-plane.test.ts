@@ -11,8 +11,9 @@ import { openTwoTenants, type TwoTenants } from "./helpers/two-tenants";
  *   app's, single use, expiry); join / known / deletion-pending / purged reach; D101 request → sessions revoked;
  *   purge order (replication dropped → forget → receipt counted → dir deleted → prefix deleted → purged), refused
  *   while a lease holds the book, re-runnable after a crash WITHOUT reporting 0; purge → the same sub re-joins →
- *   empty memos, the KEK forgetter called, invite required, a NEW book; 180-day access-log prune; IP only in the
- *   sign-in / export / deletion rows (owner R2 Q2).
+ *   empty memos, invite required, a NEW book; 180-day access-log prune; IP only in the sign-in / export / deletion
+ *   rows (owner R2 Q2). W3a fix round: a refund seen before a purge still wins after a beta re-join; a provision that
+ *   fails after the join commits is healed by the next sign-in; both control loops honour shouldStop.
  *
  * The replica adapter (D-OPS) and the KEK forgetter (D-KMS) are recording fakes here — this file pins the ORDER
  * and the contract D-CONTROL calls them under; the real adapters are pinned in their lanes' own tests.
@@ -232,7 +233,8 @@ describe("D101 — purge (revision 4 order), lease refusal, crash rerun, re-join
     expect(receipt.purgedAt).toBe(due.toISOString());
     expect(contract.tenantStatus(id)).toBe("purged");
     const c = db.controlDb();
-    expect(c.prepare("SELECT count(*) AS n FROM entitlements WHERE tenant_id = ?").get(id)).toEqual({ n: 0 });
+    // The store's answer is about the sub (W3a fix round): the entitlements row survives the purge.
+    expect(c.prepare("SELECT count(*) AS n FROM entitlements WHERE tenant_id = ?").get(id)).toEqual({ n: 1 });
     const plog = c.prepare("SELECT ip, detail FROM access_log WHERE tenant_id = ? AND kind = 'purge'").get(id) as { ip: string | null; detail: string };
     expect(plog.ip).toBeNull();
     expect(JSON.parse(plog.detail).files).toBe(receipt.files);
@@ -261,7 +263,10 @@ describe("D101 — purge (revision 4 order), lease refusal, crash rerun, re-join
     expect(fin.replicaObjects).toBe(3);
   });
 
-  it("purge → the same sub re-joins: invite required, empty memos, the KEK forgotten, a NEW empty book, the trial stamp kept (once per sub)", async () => {
+  // The KEK half of "forgotten" is NOT asserted here: @/lib/platform/primers is a recording mock in this file, so only
+  // the call ORDER is pinned (the first purge case). Its BEHAVIOUR (DEK unprimed, the old secret unreadable after a
+  // re-join) is proven by tests/seams-v50-w3a.test.ts S1 and tests/kek-oci-vault.test.ts "forgetTenantKek drops …".
+  it("purge → the same sub re-joins: invite required, empty memos, a NEW empty book, the trial stamp kept (once per sub)", async () => {
     const memo = await import("@/lib/platform/storage/tenant-memo");
     const store = memo.tenantStore(() => ({ marker: "old-book" }));
     const [code, code2] = mint(2);
@@ -281,7 +286,6 @@ describe("D101 — purge (revision 4 order), lease refusal, crash rerun, re-join
     deletion.requestDeletion(id, { now });
     calls.log.length = 0;
     expect((await deletion.purgeTenant(id, new Date(now.getTime() + 31 * DAY))).result).toBe("purged");
-    expect(calls.log).toContain(`forgetTenantKek:${id}`);
     expect(memo.tenantTable("w3a-control-test").has(id)).toBe(false);
     expect(store.table.has(id)).toBe(false);
 
@@ -313,6 +317,67 @@ describe("D101 — purge (revision 4 order), lease refusal, crash rerun, re-join
   it("FORGET_STEPS is the one static list: storage first (the only step that may refuse), then rate cards, memos, KEK", async () => {
     const { FORGET_STEPS } = await import("@/lib/platform/forget");
     expect(FORGET_STEPS.map((s) => s.name.split(" ")[0])).toEqual(["storage", "rate-card", "tenant-memo", "KEK"]);
+  });
+
+  it("a refund seen before the purge still turns Pro off after a re-join with a BETA invite (rule 2 — the store's answer is about the sub)", async () => {
+    const [code, code2] = mint(2, { betaProUntil: "2099-12-31" });
+    const now = new Date();
+    const id = tenants.joinTenant({ iss: ISS, sub: "refund-rejoin", inviteCode: code }).tenant;
+    const revoked = { v: 1, sub: "refund-rejoin", asOf: now.toISOString(), products: [{ product: "vyuha-web", tier: "pro", state: "revoked", expiresAt: null, orderId: "o-1" }] };
+    db.controlDb().prepare("UPDATE entitlements SET doc_json = ?, fetched_at = ? WHERE tenant_id = ?").run(JSON.stringify(revoked), now.toISOString(), id);
+    const { storeSource } = await import("@/lib/platform/entitlement/store");
+    const { runWithTenant } = await import("@/lib/platform/storage/tenant-context");
+    expect((await runWithTenant(id, () => storeSource.current())).pro).toBe(false);
+    deletion.requestDeletion(id, { now });
+    expect((await deletion.purgeTenant(id, new Date(now.getTime() + 31 * DAY))).result).toBe("purged");
+    expect(tenants.joinTenant({ iss: ISS, sub: "refund-rejoin", inviteCode: code2 }).outcome).toBe("rejoined");
+    const after = await runWithTenant(id, () => storeSource.current());
+    expect({ pro: after.pro, state: after.state }).toEqual({ pro: false, state: "expired-key" });
+  });
+
+  it("a provision that fails AFTER the join commits is healed by the next sign-in (the known branch provisions the book)", () => {
+    const [code] = mint(1);
+    const bookOf = (id: string) => fs.existsSync(path.join(t.port.dirs(id as never).dir, "vyuha.sqlite"));
+    const spy = vi.spyOn(t.port, "provision").mockImplementationOnce(() => {
+      throw new Error("disk full (simulated)");
+    });
+    try {
+      expect(() => tenants.joinTenant({ iss: ISS, sub: "heal-1", inviteCode: code })).toThrow(/disk full/);
+    } finally {
+      spy.mockRestore();
+    }
+    const id = tenants.tenantIdFor(ISS, "heal-1");
+    expect({ status: tenants.tenantStatus(id), book: bookOf(id) }).toEqual({ status: "active", book: false });
+    expect(tenants.joinTenant({ iss: ISS, sub: "heal-1" })).toEqual({ outcome: "known", tenant: id });
+    expect(bookOf(id)).toBe(true);
+  });
+
+  it("both control loops check shouldStop before EACH tenant (the tick's stop() / step deadline): the rest stay due", async () => {
+    const [c1, c2] = mint(2);
+    const now = new Date();
+    for (const [sub, code] of [["stop-1", c1], ["stop-2", c2]] as const) {
+      deletion.requestDeletion(tenants.joinTenant({ iss: ISS, sub, inviteCode: code }).tenant, { now });
+    }
+    const due = new Date(now.getTime() + 31 * DAY);
+    const pending = () =>
+      (db.controlDb().prepare("SELECT count(*) AS n FROM tenants WHERE status = 'deletion-pending' AND purge_after <= ?").get(due.toISOString()) as { n: number }).n;
+    const before = pending();
+    expect(before).toBeGreaterThanOrEqual(2);
+    expect(await contract.purgeDueTenants(due, { shouldStop: () => true })).toEqual([]);
+    let checks = 0;
+    expect(await contract.purgeDueTenants(due, { shouldStop: () => checks++ >= 1 })).toHaveLength(1);
+    expect(pending()).toBe(before - 1);
+
+    const saved = process.env.VYUHA_STORE_SERVICE_TOKEN;
+    delete process.env.VYUHA_STORE_SERVICE_TOKEN; // each refresh fails fast, before any fetch
+    try {
+      const far = new Date(now.getTime() + 400 * DAY);
+      expect(await contract.refreshDueEntitlements(far, { shouldStop: () => true })).toBe(0);
+      let n = 0;
+      expect(await contract.refreshDueEntitlements(far, { shouldStop: () => n++ >= 2 })).toBe(2);
+    } finally {
+      if (saved !== undefined) process.env.VYUHA_STORE_SERVICE_TOKEN = saved;
+    }
   });
 });
 

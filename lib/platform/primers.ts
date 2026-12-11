@@ -44,12 +44,15 @@ export async function primeTenant(t: TenantId, opts: { mint?: boolean } = {}): P
   }
 }
 
-// lib/vault.ts's DEK cache slot (`globalForVault.__vyuhaVaultDeks`, keyed by tenant). Reached by slot key, not by
-// import: lib/vault imports lib/db, which imports tenant-context, which imports this file.
-const vaultSlot = globalThis as unknown as { __vyuhaVaultDeks?: Map<TenantId, unknown> };
+// lib/vault.ts's DEK cache slot (`globalForVault.__vyuhaVaultDeks`, keyed by tenant) and its swept-tenants set
+// (`__vyuhaVaultSwept`). Reached by slot key, not by import: lib/vault imports lib/db, which imports
+// tenant-context, which imports this file.
+const vaultSlot = globalThis as unknown as { __vyuhaVaultDeks?: Map<TenantId, unknown>; __vyuhaVaultSwept?: Set<TenantId> };
 
 export function forgetTenantKek(t: TenantId): void {
   forgetPrimed(t);
   // The env stand-in (and the desktop adapter) cache the opened DEK in lib/vault.ts; oci-vault never does.
   vaultSlot.__vyuhaVaultDeks?.delete(t);
+  // A re-joined tenant's NEW book must be swept for plaintext again (W3a fix round).
+  vaultSlot.__vyuhaVaultSwept?.delete(t);
 }

@@ -81,11 +81,13 @@ export function ociKmsClient(opts: { endpoint: string; keyId: string; credential
     const headers = signRequest({ method: "POST", url, body }, cred);
     let r: Awaited<ReturnType<FetchLike>>;
     try {
-      r = await f(url, { method: "POST", headers, body, signal });
+      // Never follow a redirect: a followed 307 would re-POST the plaintext DEK (Encrypt) to the Location host.
+      r = await f(url, { method: "POST", headers, body, signal, redirect: "manual" });
     } catch (e) {
       if (signal?.aborted) throw new KmsError("KMS_TIMEOUT", "the KMS call was aborted at the prime deadline");
       throw new KmsError("KMS_NETWORK", `the KMS ${op} call failed (${(e as Error)?.name ?? "error"})`);
     }
+    // A 3xx (unfollowed) lands here too: KMS_HTTP_301 / 302 / 307 / 308.
     if (!r.ok) throw new KmsError(`KMS_HTTP_${r.status}`, `the KMS ${op} call answered ${r.status}`);
     return JSON.parse(await r.text()) as Record<string, unknown>;
   };
@@ -133,10 +135,19 @@ const g = globalThis as unknown as {
   __vyuhaKmsPrimes?: Map<TenantId, Primed>;
   __vyuhaKmsFailures?: Map<TenantId, Failure>;
   __vyuhaKmsInflight?: Map<TenantId, Promise<PrimeResult>>;
+  __vyuhaKmsGen?: { next: number; byTenant: Map<TenantId, number> };
 };
 const primes = (): Map<TenantId, Primed> => (g.__vyuhaKmsPrimes ??= new Map());
 const failures = (): Map<TenantId, Failure> => (g.__vyuhaKmsFailures ??= new Map());
 const inflight = (): Map<TenantId, Promise<PrimeResult>> => (g.__vyuhaKmsInflight ??= new Map());
+/**
+ * The per-tenant GENERATION (W3a fix round): forgetPrimed(t) moves t to a fresh value from ONE process-wide
+ * counter (values never repeat), and a prime that started under an older generation neither caches its DEK nor
+ * records a failure nor writes a key file — a purge that runs while a prime is in flight (the prime runs before
+ * the lease, tenant-context.ts) cannot be undone by that prime. 0 = never forgotten.
+ */
+const gens = () => (g.__vyuhaKmsGen ??= { next: 0, byTenant: new Map() });
+const generationOf = (t: TenantId): number => gens().byTenant.get(t) ?? 0;
 
 /** LRU set: re-inserting moves the key to the end; the oldest key goes when the bound is passed. */
 function lruSet<V>(m: Map<TenantId, V>, k: TenantId, v: V): void {
@@ -147,6 +158,7 @@ function lruSet<V>(m: Map<TenantId, V>, k: TenantId, v: V): void {
 
 /** Drop every cached key / prime result for `t` (D101 purge, re-wrap eviction). */
 export function forgetPrimed(t: TenantId): void {
+  lruSet(gens().byTenant, t, ++gens().next);
   primes().get(t)?.dek.fill(0);
   primes().delete(t);
   failures().delete(t);
@@ -187,9 +199,14 @@ async function openExisting(keyFile: string, tenant: TenantId, kms: KmsClient, s
 }
 
 /** Wrap a fresh DEK and write it with "wx"; on EEXIST the other writer won — open theirs. */
-async function mint(keyFile: string, tenant: TenantId, kms: KmsClient, signal: AbortSignal): Promise<{ dek: Buffer; keyVersionId: string; minted: boolean }> {
+async function mint(keyFile: string, tenant: TenantId, kms: KmsClient, signal: AbortSignal, stale: () => boolean): Promise<{ dek: Buffer; keyVersionId: string; minted: boolean }> {
   const dek = randomBytes(32);
   const wrapped = await kms.encrypt(dek, associatedDataFor(tenant), signal);
+  // A purge forgot this tenant while the Encrypt was out: writing now would re-create the deleted book dir.
+  if (stale()) {
+    dek.fill(0);
+    throw new KmsError("KMS_PRIME_SUPERSEDED", "the tenant was forgotten while its key was being minted");
+  }
   const file: OciKeyFile = {
     vyuhaTenantVault: true, v: KEY_FILE_VERSION, provider: "oci-vault", tenant,
     keyId: wrapped.keyId, keyVersionId: wrapped.keyVersionId, ciphertext: wrapped.ciphertext, createdAt: new Date().toISOString(),
@@ -244,19 +261,27 @@ export async function primeTenantKek(tenant: TenantId, keyFile: string, opts: { 
     const running = inflight().get(tenant);
     if (running) return running;
   }
+  const gen = generationOf(tenant); // captured synchronously, before the first await
+  const stale = () => generationOf(tenant) !== gen;
   const run = (async (): Promise<PrimeResult> => {
     const timeoutMs = Math.min(deps.timeoutMs ?? KMS_TIMEOUT_MS, KMS_TIMEOUT_MS);
     try {
       const kms = deps.kms ?? kmsClientFromEnv();
       const got = await withDeadline(timeoutMs, async (signal) => {
         if (exists) return { ...(await openExisting(keyFile, tenant, kms, signal)), minted: false };
-        return mint(keyFile, tenant, kms, signal);
+        return mint(keyFile, tenant, kms, signal, stale);
       });
+      if (stale()) {
+        // forgetPrimed(t) ran while this prime was out (a D101 purge, a re-wrap): never re-cache the old book's DEK.
+        got.dek.fill(0);
+        throw new KmsError("KMS_PRIME_SUPERSEDED", "the tenant was forgotten while its key was being primed");
+      }
       lruSet(primes(), tenant, { dek: got.dek, keyVersionId: got.keyVersionId, primedAt: now() });
       failures().delete(tenant);
       return got.minted ? "minted" : "primed";
     } catch (e) {
-      lruSet(failures(), tenant, { at: now(), code: errorCode(e) });
+      // A superseded prime records no failure either: it would shut the re-joined tenant out for 60 s.
+      if (!stale()) lruSet(failures(), tenant, { at: now(), code: errorCode(e) });
       throw e;
     }
   })();

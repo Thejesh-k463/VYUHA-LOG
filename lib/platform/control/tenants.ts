@@ -9,7 +9,7 @@
  * W3b D-AUTH's — they read `tenantStatus` / `tenantReach` from here.
  */
 import { createHash } from "node:crypto";
-import { asTenantId, type TenantId } from "@/lib/platform/storage/port";
+import { asTenantId, TenantNotProvisionedError, type TenantId } from "@/lib/platform/storage/port";
 import { storagePort } from "@/lib/platform/storage/file-sqlite";
 import { forgetTenant } from "@/lib/platform/forget";
 import { controlDb, iso } from "./db";
@@ -105,6 +105,7 @@ export function joinTenant(i: { iss: string; sub: string; inviteCode?: string | 
   const row = db.prepare("SELECT status FROM tenants WHERE tenant_id = ?").get(t) as { status: TenantStatus } | undefined;
   if (row?.status === "active") {
     db.prepare("UPDATE tenants SET last_seen_at = ? WHERE tenant_id = ?").run(iso(now), t);
+    ensureBook(t); // heals a join whose provision failed after its transaction committed
     return { outcome: "known", tenant: t };
   }
   if (row?.status === "deletion-pending") return { outcome: "deletion-pending", tenant: t };
@@ -126,10 +127,11 @@ export function joinTenant(i: { iss: string; sub: string; inviteCode?: string | 
     const inviteId = redeemInviteIn(db, i.inviteCode!, t, now);
     if (inviteId === null) throw Object.assign(new Error("invite"), { code: "INVITE_INVALID" });
     db.prepare("UPDATE tenants SET invite_id = ? WHERE tenant_id = ?").run(inviteId, t);
+    // A re-join keeps the last store document and its fetched_at (the answer is about the sub, not the book): a
+    // refund seen before the purge still turns Pro off (rule 2) until the store says otherwise — due at once.
     db.prepare(
       `INSERT INTO entitlements (tenant_id, next_due_at) VALUES (?, ?)
-         ON CONFLICT(tenant_id) DO UPDATE SET doc_json = NULL, fetched_at = NULL, attempted_at = NULL, last_error = NULL,
-           next_due_at = excluded.next_due_at`,
+         ON CONFLICT(tenant_id) DO UPDATE SET attempted_at = NULL, last_error = NULL, next_due_at = excluded.next_due_at`,
     ).run(t, iso(now));
     return true;
   });
@@ -139,8 +141,27 @@ export function joinTenant(i: { iss: string; sub: string; inviteCode?: string | 
     if ((e as { code?: string }).code === "INVITE_INVALID") return { outcome: "invite-required", tenant: t };
     throw e;
   }
-  storagePort().provision(t);
+  ensureBook(t);
   return { outcome: purged ? "rejoined" : "joined", tenant: t };
+}
+
+/**
+ * Provision `t`'s book when it has none (W3a fix round). The order stays transaction → provision, so an invalid
+ * invite never writes a book to disk; a provision that fails AFTER the commit (no seed template, a full disk)
+ * leaves an active tenant with no book, and the NEXT sign-in (the "known" branch above) provisions it here.
+ * Probed with resolve(), which never creates a book: only TenantNotProvisionedError means "no book". Any other
+ * resolve error (a failed migration, TENANT_MIGRATION_FAILED) means a book EXISTS — not this function's to
+ * report; the request's own resolve answers it (tenantRoute → 503).
+ */
+function ensureBook(t: TenantId): void {
+  const port = storagePort();
+  try {
+    port.resolve(t);
+    return;
+  } catch (e) {
+    if (!(e instanceof TenantNotProvisionedError)) return;
+  }
+  port.provision(t);
 }
 
 /**

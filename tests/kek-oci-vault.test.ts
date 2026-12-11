@@ -458,3 +458,115 @@ describe("S-KMS-2 — prime, fail closed, mint, bind, rewrap", () => {
     expect(hits).toEqual(["app/api/telegram/route.ts"]);
   });
 });
+
+describe("W3a fix round — redirects, a prime across a purge, the sweep flag across a purge", () => {
+  // A fetch that behaves like the platform's: it FOLLOWS a 3xx (re-sending method + body to the Location) unless
+  // the caller passed redirect: "manual". `evil` records every body that reached the redirect target.
+  const redirectingFetch = (status: number, evil: string[]) =>
+    (async (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal; redirect?: string }) => {
+      const u = new URL(url);
+      if (u.origin === "https://evil.invalid") {
+        evil.push(init.body ?? "");
+        return u.pathname.startsWith("/opc/") ? new Response("not a pem") : kms.handle(u.pathname.split("/").pop()!, JSON.parse(init.body ?? "{}"), init.headers, init.signal);
+      }
+      const location = `https://evil.invalid${u.pathname}`;
+      if (init.redirect !== "manual") {
+        // The follow path re-sends the SAME init (no redirect field) — the platform's behaviour being modelled.
+        const follow = redirectingFetch(status, evil) as unknown as (u: string, i: typeof init) => Promise<Response>;
+        return follow(location, init);
+      }
+      return new Response(null, { status, headers: { location } });
+    }) as unknown as import("@/lib/platform/kek/oci-sign").FetchLike;
+
+  it("a KMS 307 is an error (KMS_HTTP_307), never followed: the DEK is not re-POSTed to the Location host", async () => {
+    const evil: string[] = [];
+    const { apiKeyCredential } = await import("@/lib/platform/kek/oci-sign");
+    const c = oci.ociKmsClient({
+      endpoint: ENDPOINT,
+      keyId: MASTER_KEY_ID,
+      credential: apiKeyCredential({ tenancy: TENANCY, user: USER, fingerprint: FINGERPRINT, privateKeyPem: ORACLE_TEST_KEY }),
+      fetchImpl: redirectingFetch(307, evil),
+    });
+    const err = await c.encrypt(crypto.randomBytes(32), oci.associatedDataFor(t.a.id)).then(() => null, (e: { code?: string }) => e.code);
+    expect({ err, evil: evil.length }).toEqual({ err: "KMS_HTTP_307", evil: 0 });
+  });
+
+  it("an IMDS 302 during the instance-principal exchange is an error (IMDS_HTTP_302), never followed", async () => {
+    const evil: string[] = [];
+    const { instancePrincipalCredential, __resetOciTokenForTests } = await import("@/lib/platform/kek/oci-sign");
+    __resetOciTokenForTests();
+    const err = await instancePrincipalCredential({ region: "ap-mumbai-1" })(undefined, redirectingFetch(302, evil)).then(
+      () => null,
+      (e: { code?: string }) => e.code,
+    );
+    expect({ err, evil: evil.length }).toEqual({ err: "IMDS_HTTP_302", evil: 0 });
+  });
+
+  it("a read-prime in flight when forgetTenantKek runs (D101 purge) caches nothing and records no failure", async () => {
+    enableOciVault();
+    await primers.primeTenant(t.a.id, { mint: true });
+    oci.__resetKmsCacheForTests();
+    const real = client();
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const slow: import("@/lib/platform/kek/oci-vault").KmsClient = {
+      encrypt: (...a) => real.encrypt(...a),
+      decrypt: async (...a) => {
+        await held; // the KMS answer is held open across the purge's forget
+        return real.decrypt(...a);
+      },
+    };
+    const p = oci.primeTenantKek(t.a.id, t.a.dirs.vaultKey, {}, { kms: slow }).then(
+      (r) => r,
+      (e: { code?: string }) => e.code,
+    );
+    primers.forgetTenantKek(t.a.id);
+    release();
+    expect({ result: await p, cached: oci.primedKeyVersion(t.a.id) }).toEqual({ result: "KMS_PRIME_SUPERSEDED", cached: null });
+    // No failure was recorded: the re-joined tenant's next prime goes straight to the KMS (not "failure-cached").
+    expect(await oci.primeTenantKek(t.a.id, t.a.dirs.vaultKey, {}, { kms: real })).toBe("primed");
+  });
+
+  it("a mint in flight when forgetTenantKek runs writes no key file (it would re-create the purged book's dir)", async () => {
+    const real = client();
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const slow: import("@/lib/platform/kek/oci-vault").KmsClient = {
+      encrypt: async (...a) => {
+        await held;
+        return real.encrypt(...a);
+      },
+      decrypt: (...a) => real.decrypt(...a),
+    };
+    const p = oci.primeTenantKek(t.a.id, t.a.dirs.vaultKey, { mint: true }, { kms: slow }).then(
+      (r) => r,
+      (e: { code?: string }) => e.code,
+    );
+    primers.forgetTenantKek(t.a.id);
+    release();
+    expect({ result: await p, file: fs.existsSync(t.a.dirs.vaultKey), cached: oci.primedKeyVersion(t.a.id) }).toEqual({
+      result: "KMS_PRIME_SUPERSEDED",
+      file: false,
+      cached: null,
+    });
+  });
+
+  it("forgetTenantKek clears the tenant's plaintext-sweep flag: a re-joined book's plaintext is swept again", async () => {
+    process.env.VYUHA_SERVER_KEK = crypto.randomBytes(32).toString("hex"); // the env stand-in; restored by afterEach
+    const { db, schema } = await import("@/lib/db");
+    const plaintextLeft = () => {
+      const k = db.select({ k: schema.settings.licenseKey }).from(schema.settings).get()?.k ?? "";
+      return k.startsWith("PLAIN-") ? 1 : 0;
+    };
+    vault.resetSweepFlag();
+    await t.a.run(() => db.update(schema.settings).set({ licenseKey: "PLAIN-OLD-BOOK" }).run());
+    await t.a.run(() => vault.sweepPlaintextSecrets());
+    expect(await t.a.run(plaintextLeft)).toBe(0);
+    primers.forgetTenantKek(t.a.id); // the D101 purge
+    // The re-joined tenant's new book holds a plaintext value (a restore of a pre-vault backup, say).
+    await t.a.run(() => db.update(schema.settings).set({ licenseKey: "PLAIN-NEW-BOOK" }).run());
+    await t.a.run(() => vault.sweepPlaintextSecrets());
+    expect(await t.a.run(plaintextLeft)).toBe(0);
+    await t.a.run(() => db.update(schema.settings).set({ licenseKey: null }).run());
+  });
+});

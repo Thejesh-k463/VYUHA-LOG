@@ -131,7 +131,7 @@ const DYNAMIC_URL_CALL_SITES: Record<string, string> = {
   "lib/platform/kek/oci-sign.ts":
     "v5.0 W3a D-KMS (PLATFORM D99) — the instance-principal exchange: IMDS http://169.254.169.254/opc/v2 (literal, WEB_SCOPED_HOSTS) and https://auth.<region>.oraclecloud.com/v1/x509 (region from env — a dynamic host). Web only.",
   "lib/platform/replicas/oci-s3.ts":
-    "v5.0 W3a D-OPS (D101 purge) — the S3-compatible prefix delete at <namespace>.compat.objectstorage.<region>.oraclecloud.com, namespace and region from env (a dynamic host). Web only (replicaPort() kind litestream-oci).",
+    "v5.0 W3a D-OPS (D101 purge) — the S3-compatible prefix delete; the WHOLE host comes from env VYUHA_REPLICA_S3_ENDPOINT (https://<host>, no path — scripts/web-purge-replicas.mjs replicaEnvConfig; on OCI <namespace>.compat.objectstorage.<region>.oraclecloud.com), a dynamic host. Web only (replicaPort() kind litestream-oci).",
 };
 
 /** Files allowed to import node:https / node:http. Their literal `host:`
@@ -546,18 +546,17 @@ describe("egress guard — the zero-telemetry claim is enforced, not asserted", 
     expect(stale, `allowlisted hosts no source references: ${stale.join(", ")}`).toEqual([]);
   }, 20_000);
 
-  it("v5.0 W3a: every web-scoped host is earned by a listed file — or SKIPPED while no listed file exists yet", () => {
-    const pending: string[] = [];
+  it("v5.0 W3a: every web-scoped host is earned by its listed files — and every listed file EXISTS (W3a landed them all)", () => {
+    const missing: string[] = [];
     const stale: string[] = [];
     for (const [host, { files }] of Object.entries(WEB_SCOPED_HOSTS)) {
+      // W3a fix round: the "lane not landed yet → skip with a warning" branch is gone — every lane has landed, so a
+      // missing listed file is a renamed / deleted adapter whose host would otherwise stay allowlisted unearned.
+      for (const f of files) if (!existsSync(path.join(root, f))) missing.push(`${host} → ${f}`);
       const present = files.filter((f) => existsSync(path.join(root, f)));
-      if (present.length === 0) {
-        pending.push(host); // the owning lane has not landed its adapter: nothing to earn yet, nothing to fail
-        continue;
-      }
       if (!present.some((f) => stripComments(readFileSync(path.join(root, f), "utf8")).includes(host))) stale.push(host);
     }
-    if (pending.length) console.warn(`[egress-guard] web-scoped hosts whose files do not exist yet (skipped): ${pending.join(", ")}`);
+    expect(missing, `web-scoped hosts whose listed files do not exist: ${missing.join(", ")}`).toEqual([]);
     expect(stale, `web-scoped hosts their own files no longer name: ${stale.join(", ")}`).toEqual([]);
     // The store host is D-CONTROL's own and always present.
     expect(stripComments(readFileSync(path.join(root, "lib/platform/entitlement/store.ts"), "utf8"))).toContain(

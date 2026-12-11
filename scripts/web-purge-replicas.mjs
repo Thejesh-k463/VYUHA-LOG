@@ -11,7 +11,7 @@
 //
 //   node scripts/web-purge-replicas.mjs --tenant <26-char id> [--dry-run]
 //     env (from /etc/vyuha/replica.env, pasted by the OWNER): LITESTREAM_ACCESS_KEY_ID, LITESTREAM_SECRET_ACCESS_KEY
-//     env (non-secret, /etc/vyuha/web.env): VYUHA_REPLICA_S3_ENDPOINT, VYUHA_REPLICA_S3_REGION, VYUHA_REPLICA_BUCKET
+//     env (non-secret, /etc/vyuha/replica-target.env): VYUHA_REPLICA_S3_ENDPOINT, VYUHA_REPLICA_S3_REGION, VYUHA_REPLICA_BUCKET
 //
 // Idempotent: it lists what is left under t/<id>/ and deletes it; a re-run after a crash deletes the rest and
 // reports what it deleted THIS run. It never deletes a key outside the prefix, even if the server ignores `prefix=`.

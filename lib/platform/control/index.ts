@@ -25,13 +25,14 @@ export function tenantStatus(t: TenantId): TenantStatus | null {
 }
 
 /** Refresh every non-purged tenant whose entitlement next_due_at ≤ now (15-minute cadence); returns how many were attempted. */
-export async function refreshDueEntitlements(now: Date): Promise<number> {
-  return refreshDue(now);
+// W3a fix round: `opts.shouldStop` (optional) is checked before each tenant — the tick passes stop() OR its step deadline.
+export async function refreshDueEntitlements(now: Date, opts: { shouldStop?: () => boolean } = {}): Promise<number> {
+  return refreshDue(now, { shouldStop: opts.shouldStop });
 }
 
 /** Purge every deletion-pending tenant whose purge_after ≤ now, in R2-REVIEW revision 4's order. */
-export async function purgeDueTenants(now: Date): Promise<PurgeOutcome[]> {
-  return purgeDue(now);
+export async function purgeDueTenants(now: Date, opts: { shouldStop?: () => boolean } = {}): Promise<PurgeOutcome[]> {
+  return purgeDue(now, { shouldStop: opts.shouldStop });
 }
 
 /** Delete access_log rows older than 180 days (CERT-In); returns rows removed. */

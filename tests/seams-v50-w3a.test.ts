@@ -509,7 +509,7 @@ describe("W3a seams — web edition, one process, one control plane", () => {
     // SEAM DEFECT (reported): purgePrefix (scripts/web-purge-replicas.mjs:184) reports what a crashed run deleted on the
     // ERROR (`deletedSoFar`), and purgeTenant (lib/platform/control/deletion.ts:156-157) adds only a SUCCESSFUL run's
     // count — observed: the D101 receipt states 2 objects / 6 bytes where 3 / 7 were deleted. Flip to `it` when fixed.
-    it.fails("…and the receipt states EVERY replica object the purge deleted across both runs (3 objects, 7 bytes)", () => {
+    it("…and the receipt states EVERY replica object the purge deleted across both runs (3 objects, 7 bytes)", () => {
       expect({ objects: crashReceipt?.replicaObjects, bytes: crashReceipt?.replicaBytes }).toEqual({ objects: 3, bytes: 7 });
     });
   });

@@ -2,9 +2,14 @@
 # Install: /etc/systemd/system/vyuha-web.service (RUNBOOK.md step 7). systemd honours WHOLE-LINE comments only,
 # so no line below carries a trailing comment (tests/deploy-oracle.test.ts pins that).
 # Binds loopback ONLY: cloudflared reaches it at http://127.0.0.1:3000; no inbound port is open on the VM.
-# Secrets live in the two EnvironmentFile= files (0600, root), each value pasted by the OWNER over his own SSH
+# Secrets live in two EnvironmentFile= files (0600, root), each value pasted by the OWNER over his own SSH
 # session: web.env = tenant header key, session key, OIDC client secret, store service token;
-# replica.env = the Object Storage Customer Secret Key pair (shared with litestream.service). No secret is in this file.
+# replica.env = the Object Storage Customer Secret Key pair (shared with litestream.service).
+# replica-target.env holds NO secret (endpoint, region, bucket); litestream-sync.service reads only it. No secret is in this file.
+# ExecStartPre runs with --require-production: it refuses (and the server never starts) when an EnvironmentFile=
+# overrides NODE_ENV / VYUHA_EDITION / VYUHA_KEK_SOURCE / VYUHA_REPLICAS / HOSTNAME below (RUNBOOK step 4).
+# NEXT_MANUAL_SIG_HANDLE=1: Next's start-server otherwise exits 143 on SIGTERM at once; with it the app's own handler
+# awaits the scheduler's stop and exits (RUNBOOK step 7). TimeoutStopSec=60 bounds that wait.
 [Unit]
 Description=VYUHA web edition (Next standalone server)
 After=network-online.target
@@ -17,13 +22,15 @@ Group=vyuha
 WorkingDirectory=/opt/vyuha/app
 EnvironmentFile=/etc/vyuha/web.env
 EnvironmentFile=/etc/vyuha/replica.env
+EnvironmentFile=/etc/vyuha/replica-target.env
 Environment=NODE_ENV=production HOSTNAME=127.0.0.1 PORT=3000 VYUHA_EDITION=web VYUHA_KEK_SOURCE=oci-vault
+Environment=NEXT_MANUAL_SIG_HANDLE=1
 Environment=VYUHA_TENANT_ROOT=/var/lib/vyuha/tenants VYUHA_CONTROL_DB=/var/lib/vyuha/control/control.sqlite
 Environment=VYUHA_MIGRATIONS_DIR=/opt/vyuha/app/drizzle VYUHA_CONTROL_MIGRATIONS_DIR=/opt/vyuha/app/drizzle-control
 Environment=VYUHA_SEED_TEMPLATE=/opt/vyuha/app/vyuha.seed.sqlite VYUHA_PUBLIC_HOST=app.vyuhalens.com
 Environment=VYUHA_REPLICAS=litestream-oci VYUHA_LITESTREAM_TEMPLATE=/opt/vyuha/app/deploy/oracle/litestream.yml.tmpl
 Environment=VYUHA_LITESTREAM_CONFIG=/var/lib/vyuha/litestream/litestream.yml VYUHA_LITESTREAM_APPLIED=/var/lib/vyuha/litestream/applied.sha256
-ExecStartPre=/usr/bin/node scripts/web-migrate-all.mjs
+ExecStartPre=/usr/bin/node scripts/web-migrate-all.mjs --require-production
 ExecStart=/usr/bin/node server.js
 Restart=on-failure
 RestartSec=5

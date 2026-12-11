@@ -116,14 +116,23 @@ export async function refreshEntitlement(tenant: TenantId, deps: { fetch?: typeo
   return "ok";
 }
 
-/** Every NON-purged tenant whose next_due_at ≤ now (or that has no row yet), one at a time. Returns how many were attempted. */
-export async function refreshDueEntitlements(now: Date, deps: { fetch?: typeof fetch } = {}): Promise<number> {
+/**
+ * Every NON-purged tenant whose next_due_at ≤ now (or that has no row yet), one at a time. Returns how many were
+ * attempted. `shouldStop` (the tick's stop() or its step deadline) is checked before EACH tenant: the rest stay
+ * due and are taken by the next tick (an attempt — ok or failed — moves next_due_at, so the order rotates).
+ */
+export async function refreshDueEntitlements(now: Date, deps: { fetch?: typeof fetch; shouldStop?: () => boolean } = {}): Promise<number> {
   const rows = controlDb()
     .prepare(
       `SELECT t.tenant_id AS id FROM tenants t LEFT JOIN entitlements e ON e.tenant_id = t.tenant_id
         WHERE t.status <> 'purged' AND (e.next_due_at IS NULL OR e.next_due_at <= ?) ORDER BY t.tenant_id`,
     )
     .all(iso(now)) as { id: string }[];
-  for (const r of rows) await refreshEntitlement(asTenantId(r.id), { fetch: deps.fetch, now });
-  return rows.length;
+  let attempted = 0;
+  for (const r of rows) {
+    if (deps.shouldStop?.()) break;
+    await refreshEntitlement(asTenantId(r.id), { fetch: deps.fetch, now });
+    attempted++;
+  }
+  return attempted;
 }

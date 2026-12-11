@@ -62,9 +62,11 @@ import { ociVaultKekPort } from "@/lib/platform/kek/oci-vault";
  *
  * The wrap above is now an adapter behind `lib/platform/kek/port.ts`, chosen by EDITION:
  * desktop = DPAPI / machine-scrypt, byte-identical to v4.x (`desktopKek` below); web = a DEK per
- * TENANT in that tenant's own dir, wrapped by the server KEK (`server-kek.ts`), failing closed with
- * no server KEK. The DEK cache is keyed by tenant and the sweep runs once per tenant per process —
- * one process serves many books on web (design R1 §4 rows 3 / 3b).
+ * TENANT in that tenant's own dir, wrapped by the host KMS in production (`oci-vault.ts`, v5.0 W3a
+ * D-KMS: OCI Vault, primed asynchronously by lib/platform/primers.ts) or by the env stand-in
+ * `server-kek.ts` in dev / test only (refused under NODE_ENV=production) — `webKekPort()` below picks
+ * by VYUHA_KEK_SOURCE and fails closed on anything else. The DEK cache is keyed by tenant and the sweep
+ * runs once per tenant per process — one process serves many books on web (design R1 §4 rows 3 / 3b).
  */
 
 // ---------------------------------------------------------------------------
@@ -77,7 +79,9 @@ type DekState =
 
 // Cached across dev hot-reloads, like the DB connection — and KEYED BY TENANT (R1 §4 row 3): one web
 // process serves many books, each with its own DEK. Desktop has the one tenant "default".
-const globalForVault = globalThis as unknown as { __vyuhaVaultDeks?: Map<TenantId, DekState> };
+// `__vyuhaVaultSwept` (W3a fix round): the tenants whose book this process has swept — on the SAME slot so
+// lib/platform/primers.ts forgetTenantKek(t) can clear t's flag at a D101 purge (a re-joined book is swept again).
+const globalForVault = globalThis as unknown as { __vyuhaVaultDeks?: Map<TenantId, DekState>; __vyuhaVaultSwept?: Set<TenantId> };
 const dekCache = (): Map<TenantId, DekState> => (globalForVault.__vyuhaVaultDeks ??= new Map());
 
 const AAD = Buffer.from(VAULT_AAD_V1);
@@ -238,8 +242,10 @@ export function secretsEqual(a: string, b: string): boolean {
 // ---------------------------------------------------------------------------
 
 // The tenants whose book this process has swept (R1 §4 row 3b): once per TENANT per process —
-// a process-wide flag let A's sweep stand in for B's, leaving B's plaintext unswept.
-const sweptTenants = new Set<TenantId>();
+// a process-wide flag let A's sweep stand in for B's, leaving B's plaintext unswept. A globalThis slot (not a
+// module Set) so forgetTenantKek reaches it: a module-local set outlived a purge, and a re-joined tenant's new
+// book skipped the sweep until the process restarted.
+const sweptTenants = (): Set<TenantId> => (globalForVault.__vyuhaVaultSwept ??= new Set());
 
 /**
  * Upgrade any pre-vault PLAINTEXT secret to ciphertext, in place.
@@ -252,11 +258,11 @@ const sweptTenants = new Set<TenantId>();
  */
 export function sweepPlaintextSecrets(): void {
   const tenant = currentTenant();
-  if (sweptTenants.has(tenant)) return;
+  if (sweptTenants().has(tenant)) return;
   // Desktop: marked before the attempt, once per process, exactly as v4.x. Web: marked only after the
   // sweep RAN to the end, so an unreadable vault or a failed write is retried on the next call.
   const web = edition() === "web";
-  if (!web) sweptTenants.add(tenant);
+  if (!web) sweptTenants().add(tenant);
   if (loadDek().state !== "ok") return;
 
   try {
@@ -276,7 +282,7 @@ export function sweepPlaintextSecrets(): void {
         .where(eq(brokerConnections.id, row.id))
         .run();
     }
-    if (web) sweptTenants.add(tenant);
+    if (web) sweptTenants().add(tenant);
   } catch {
     // Best-effort by design: the values are still readable as plaintext and
     // the next process start retries. Failing a READ over an upgrade write
@@ -286,5 +292,5 @@ export function sweepPlaintextSecrets(): void {
 
 /** Test seam. */
 export function resetSweepFlag(): void {
-  sweptTenants.clear();
+  sweptTenants().clear();
 }

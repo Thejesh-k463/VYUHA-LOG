@@ -2,13 +2,14 @@
  * v5.0 W3a (lane D-OPS) — the Oracle deploy files, the replica adapter, the leak probe and the tunnel-token check
  * (R2 §6.3 as revised by R2-REVIEW revisions 4, 6, 10). Static and in-process only: no network, no systemd, no OCI.
  */
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { ALLOWED_TOP_LEVEL, bundleContentProblems } from "../scripts/bundle-allowlist.mjs";
 import { listPrefix, purgePrefix, signV4, tenantReplicaPrefix } from "../scripts/web-purge-replicas.mjs";
-import { DROP_MARKER, renderLitestreamConfig, replicatedDatabases, sha256Text } from "../scripts/web-litestream-config.mjs";
+import { DROP_MARKER, litestreamEnv, renderLitestreamConfig, replicatedDatabases, sha256Text } from "../scripts/web-litestream-config.mjs";
 import {
   actionIdsFromManifest,
   entryToTarget,
@@ -60,7 +61,7 @@ describe("vyuha-web.service (R2 §6.3)", () => {
     expect(WEB_UNIT).not.toMatch(/0\.0\.0\.0/);
   });
   it("migrates before start, then runs the standalone server", () => {
-    expect(dir.get("ExecStartPre")).toEqual(["/usr/bin/node scripts/web-migrate-all.mjs"]);
+    expect(dir.get("ExecStartPre")).toEqual(["/usr/bin/node scripts/web-migrate-all.mjs --require-production"]);
     expect(dir.get("ExecStart")).toEqual(["/usr/bin/node server.js"]);
   });
   it("is sandboxed and writes only under /var/lib/vyuha", () => {
@@ -73,12 +74,92 @@ describe("vyuha-web.service (R2 §6.3)", () => {
     }
   });
   it("reads secrets only from root-owned env files, and carries no secret literal itself", () => {
-    expect(dir.get("EnvironmentFile")).toEqual(["/etc/vyuha/web.env", "/etc/vyuha/replica.env"]);
+    expect(dir.get("EnvironmentFile")).toEqual(["/etc/vyuha/web.env", "/etc/vyuha/replica.env", "/etc/vyuha/replica-target.env"]);
     for (const k of env.keys()) expect(k, k).not.toMatch(/_(KEY|TOKEN|SECRET)$/);
   });
   it("has no trailing comment (systemd keeps it as part of the value)", () => {
     expect(inlineComments(WEB_UNIT)).toEqual([]);
     expect(inlineComments(LS_UNIT)).toEqual([]);
+  });
+  it("FIX-B 5: NEXT_MANUAL_SIG_HANDLE=1 so SIGTERM reaches the app's handler (Next exits 143 otherwise); stop bounded at 60 s", () => {
+    expect(env.get("NEXT_MANUAL_SIG_HANDLE")).toBe("1");
+    expect(dir.get("TimeoutStopSec")).toEqual(["60"]);
+    // Next's own gate is a truthiness check on this exact name
+    const startServer = fs.readFileSync(path.join(root, "node_modules/next/dist/server/lib/start-server.js"), "utf8");
+    expect(startServer).toMatch(/if \(!process\.env\.NEXT_MANUAL_SIG_HANDLE\)/);
+    expect(RUNBOOK).toMatch(/`NEXT_MANUAL_SIG_HANDLE=1` because Next's standalone `start-server` otherwise exits 143 on SIGTERM/);
+  });
+  it("FIX-B 6: the control plane is configured, deployed and its secret is the OWNER's paste in web.env", () => {
+    expect(env.get("VYUHA_CONTROL_DB")).toBe("/var/lib/vyuha/control/control.sqlite");
+    expect(env.get("VYUHA_CONTROL_MIGRATIONS_DIR")).toBe("/opt/vyuha/app/drizzle-control");
+    expect(fs.existsSync(path.join(root, "drizzle-control/meta/_journal.json"))).toBe(true);
+    expect(RUNBOOK).toMatch(/^- `drizzle\/`, `drizzle-control\/`, `vyuha\.seed\.sqlite`;$/m);
+    expect(RUNBOOK).toContain("`VYUHA_STORE_SERVICE_TOKEN=<pasted by OWNER>`");
+    expect(env.has("VYUHA_STORE_SERVICE_TOKEN")).toBe(false);
+    expect(WEB_UNIT).toMatch(/web\.env = [^\n]*store service token/);
+  });
+});
+
+describe("FIX-B 2: the unit's ExecStartPre refuses an env-file override of the production posture", () => {
+  const script = path.join(root, "scripts/web-migrate-all.mjs");
+  const good = { NODE_ENV: "production", VYUHA_EDITION: "web", VYUHA_KEK_SOURCE: "oci-vault", VYUHA_REPLICAS: "litestream-oci", HOSTNAME: "127.0.0.1" };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vyuha-fixb-"));
+  afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const run = (args: string[], extra: Record<string, string>, sub: string) => {
+    const dir = path.join(tmp, sub);
+    fs.mkdirSync(path.join(dir, "tenants"), { recursive: true });
+    const r = spawnSync(process.execPath, [script, ...args], {
+      cwd: root,
+      encoding: "utf8",
+      env: { PATH: process.env.PATH ?? "", SystemRoot: process.env.SystemRoot ?? "", VYUHA_TENANT_ROOT: path.join(dir, "tenants"), VYUHA_CONTROL_DB: path.join(dir, "control.sqlite"), ...extra } as unknown as NodeJS.ProcessEnv,
+    });
+    return { status: r.status, out: `${r.stdout}${r.stderr}`, controlCreated: fs.existsSync(path.join(dir, "control.sqlite")) };
+  };
+
+  it("the posture check names each overridden variable; the unit's own values pass", async () => {
+    const { productionEnvProblems } = await import("../scripts/web-migrate-all.mjs");
+    expect(productionEnvProblems({ ...Object.fromEntries(parseUnit(WEB_UNIT).env) })).toEqual([]);
+    const p: string[] = productionEnvProblems({ ...good, NODE_ENV: "development", VYUHA_KEK_SOURCE: "env-dev-standin" });
+    expect(p.map((s) => s.split(" ")[0])).toEqual(["NODE_ENV", "VYUHA_KEK_SOURCE"]);
+    expect(productionEnvProblems({ ...good, VYUHA_REPLICAS: "none", HOSTNAME: "0.0.0.0", VYUHA_EDITION: undefined }).length).toBe(3);
+  });
+
+  // Spawned: the refusal must happen in the invoked path, before the control DB is opened. Measured locally 2026-12-11:
+  // ~90 ms for the refused run, ~750 ms for the unflagged run (it loads better-sqlite3 + desktop-server.mjs) — over the
+  // 300 ms per-`it` budget, so each carries a 15 s timeout for the > 15× slower Windows CI runner.
+  it("with --require-production, NODE_ENV=development + env-dev-standin → exit 1, nothing opened", () => {
+    const r = run(["--require-production"], { ...good, NODE_ENV: "development", VYUHA_KEK_SOURCE: "env-dev-standin" }, "bad");
+    expect(r.out).toMatch(/REFUSED \(--require-production\): NODE_ENV must be production/);
+    expect(r.out).toMatch(/VYUHA_KEK_SOURCE must be oci-vault/);
+    expect(r.status).toBe(1);
+    expect(r.controlCreated).toBe(false);
+  }, 15_000);
+
+  it("without the flag (dev / test runs) the same env is not refused", () => {
+    // empty paths make both steps throw on their first line (before better-sqlite3 loads): what matters is that the
+    // script got PAST the gate
+    const r = run([], { ...good, NODE_ENV: "development", VYUHA_KEK_SOURCE: "env-dev-standin", VYUHA_CONTROL_DB: "", VYUHA_TENANT_ROOT: "" }, "dev");
+    expect(r.out).not.toMatch(/REFUSED/);
+    expect(r.out).toMatch(/control plane migrate FAILED: VYUHA_CONTROL_DB is required/);
+  }, 15_000);
+});
+
+describe("FIX-B 4: litestream-sync.service gets only the non-secret replica target", () => {
+  const block = /# \/etc\/systemd\/system\/litestream-sync\.service\n([\s\S]*?)\n\n/.exec(RUNBOOK)?.[1] ?? "";
+  const { dir, env } = parseUnit(block);
+  const targetNames = [...(/`\/etc\/vyuha\/replica-target\.env` \(0600 root; NO secret\): SESSION writes\n([\s\S]*?)Read by/.exec(RUNBOOK)?.[1] ?? "").matchAll(/`([A-Z0-9_]+)=/g)].map((m) => m[1]);
+
+  it("reads replica-target.env ALONE — never web.env or replica.env", () => {
+    expect(block).toMatch(/ExecStart=\/usr\/bin\/node scripts\/web-litestream-config\.mjs/);
+    expect(dir.get("EnvironmentFile")).toEqual(["/etc/vyuha/replica-target.env"]);
+    expect(targetNames.sort()).toEqual(["VYUHA_REPLICA_BUCKET", "VYUHA_REPLICA_S3_ENDPOINT", "VYUHA_REPLICA_S3_REGION"]);
+    for (const n of targetNames) expect(n, n).not.toMatch(/_(KEY|TOKEN|SECRET|PASSWORD)$|ACCESS_KEY_ID/);
+  });
+  it("…and that is everything the renderer needs (litestreamEnv does not throw)", () => {
+    const supplied = { ...Object.fromEntries(env), ...Object.fromEntries(targetNames.map((n) => [n, "https://x.example"])) };
+    expect(() => litestreamEnv(supplied as NodeJS.ProcessEnv)).not.toThrow();
+    // the unit reads the same file, so the app's adapter sees the same target
+    expect(parseUnit(WEB_UNIT).dir.get("EnvironmentFile")).toContain("/etc/vyuha/replica-target.env");
   });
 });
 
@@ -344,10 +425,17 @@ describe("replicaPort() picks the adapter by env at call time", () => {
   it("production web with nothing configured refuses (a receipt must not claim 0 replica objects)", () => {
     expect(() => replicaPort({ VYUHA_EDITION: "web", NODE_ENV: "production" } as Record<string, string>)).toThrow(/REPLICAS|VYUHA_REPLICAS/);
   });
+  it("production web with an explicit VYUHA_REPLICAS=none refuses too (FIX-B: a web.env could set it)", () => {
+    expect(() => replicaPort({ VYUHA_EDITION: "web", NODE_ENV: "production", VYUHA_REPLICAS: "none" } as Record<string, string>)).toThrow(
+      expect.objectContaining({ code: "REPLICAS_NOT_CONFIGURED" }),
+    );
+  });
   it("desktop never replicates; none / dev → noReplicas; litestream-oci on web → the OCI adapter", () => {
     expect(() => replicaPort({ VYUHA_REPLICAS: "litestream-oci" } as Record<string, string>)).toThrow(/desktop never replicates/);
     expect(replicaPort({} as Record<string, string>)).toBe(noReplicas);
-    expect(replicaPort({ VYUHA_EDITION: "web", NODE_ENV: "production", VYUHA_REPLICAS: "none" } as Record<string, string>)).toBe(noReplicas);
+    expect(replicaPort({ VYUHA_EDITION: "web", NODE_ENV: "development", VYUHA_REPLICAS: "none" } as Record<string, string>)).toBe(noReplicas);
+    expect(replicaPort({ VYUHA_EDITION: "web", NODE_ENV: "test", VYUHA_REPLICAS: "none" } as Record<string, string>)).toBe(noReplicas);
+    expect(replicaPort({ NODE_ENV: "production", VYUHA_REPLICAS: "none" } as Record<string, string>)).toBe(noReplicas);
     expect(replicaPort({ VYUHA_EDITION: "web", VYUHA_REPLICAS: "litestream-oci" } as Record<string, string>).kind).toBe("litestream-oci");
     expect(() => replicaPort({ VYUHA_REPLICAS: "s3" } as Record<string, string>)).toThrow(/must be/);
   });
