@@ -23,6 +23,11 @@
  * function `scopeKeyOf` (edge-clinic.ts:61) is a pure function; its state is the `g@inflight` slot below.
  */
 
+// v5.0 W3a (R2-REVIEW revision 11): one fragment per lane, spread at the end of the registry below.
+import { W3A_CONTROL } from "./tenant-state-registry.w3a/control";
+import { W3A_KMS } from "./tenant-state-registry.w3a/kms";
+import { W3A_SCHED } from "./tenant-state-registry.w3a/sched";
+
 export type StateKind =
   | "let" // module-scope `let` / `var`
   | "map" // module-scope `new Map(`
@@ -118,4 +123,8 @@ export const TENANT_STATE_REGISTRY: TenantStateEntry[] = [
   OK("lib/analytics/turnover.ts", "set", "DELIVERY_SEGMENTS", "exported ReadonlySet of segment names, seeded from a literal"),
   OK("lib/telegram/alert-gate.ts", "set", "SETTINGS_REFUSALS", "exported ReadonlySet of refusal codes, seeded from a literal"),
   OK("lib/telegram/alert-gate.ts", "set", "LIVE_FEED_IDS", "exported ReadonlySet of provider ids, seeded from a literal"),
+  // ── v5.0 W3a lane fragments (each lane edits only its own file) ──
+  ...W3A_CONTROL,
+  ...W3A_KMS,
+  ...W3A_SCHED,
 ];
