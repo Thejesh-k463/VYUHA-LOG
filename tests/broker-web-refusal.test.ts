@@ -181,4 +181,21 @@ describe("web edition — broker API refused (PLATFORM D48, BROKER_API_WEB_OFF)"
     expect(out.tradesAfter).toBe(out.tradesBefore);
     expect(out.tradesAfter).toBeGreaterThan(0);
   });
+
+  it("preview = restore on a REDACTED dump (every exported file): neither claims a dropped credential", async () => {
+    const out = await t.b.run(async () => {
+      const backup = await import("@/lib/backup");
+      const { sqlite } = await import("@/lib/db");
+      const dump = backup.dumpFrom(sqlite, { redactSecrets: true });
+      // The previous case's restore left this book with no connection, so plant ONE row in the exporter's redacted
+      // shape (every secret column blanked to "", lib/backup.ts dumpFrom) — the row a real exported file carries.
+      dump.tables.broker_connections = [{ id: 901, broker: "dhan", label: "redacted", apiKey: "", apiSecret: "", accessToken: "" }];
+      dump.counts.broker_connections = 1;
+      const preview = backup.previewBackup(dump) as { brokerConnectionsDropped?: number; message: string };
+      const res = backup.restoreDatabase(dump) as { brokerConnectionsDropped?: number; message: string };
+      return { preview: preview.brokerConnectionsDropped ?? 0, restore: res.brokerConnectionsDropped ?? 0, msg: preview.message.includes("BROKER_API_WEB_OFF") };
+    });
+    // The skeptic's F3: the preview counted redacted rows the restore skips before its web counter.
+    expect(out).toEqual({ preview: 0, restore: 0, msg: false });
+  });
 });

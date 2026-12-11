@@ -240,7 +240,9 @@ export function previewBackup(value: unknown, password = "") {
   // v5.0 W3a-0 — PLATFORM D48: on the web edition restoreDatabase drops every broker_connections row, so the
   // preview states them as dropped rather than counting them as restored. Desktop: the return below, unchanged.
   if (webBrokerApiRefusal() !== null) {
-    const brokerConnectionsDropped = (v.tables?.broker_connections ?? []).length;
+    // Only rows that CARRY a credential: a redacted row (every exported dump — dumpDatabase redacts) is skipped by
+    // restoreDatabase on both editions before the web counter, so counting it here over-stated the drop.
+    const brokerConnectionsDropped = ((v.tables?.broker_connections ?? []) as Array<{ apiKey?: unknown }>).filter((r) => !!r.apiKey).length;
     const counts: Record<string, number> = { ...(d.counts ?? {}) };
     if ("broker_connections" in counts) counts.broker_connections = 0;
     const message =

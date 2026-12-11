@@ -87,7 +87,7 @@ const nameText = (n: ts.Node | undefined, sf: ts.SourceFile): string => (n ? n.g
 
 export function scanModuleState(file: string, text: string): StateFinding[] {
   // A file with none of the tokens every kind needs cannot produce a finding — skip its parse (~40% of files).
-  if (!/\b(?:let|var)\b|globalThis|\.prepare\b|new\s+Database\b|new\s+(?:Weak)?(?:Map|Set)\b|\b(?:tenantStore|tenantState|sharedState|tenantInflight|perConnection)\b/.test(text))
+  if (!/\b(?:let|var)\b|globalThis|\.prepare\b|new\s+Database\b|new\s+(?:Weak)?(?:Map|Set)\b|\b(?:tenantStore|tenantState|sharedState|tenantInflight|perConnection|tenantTable)\b/.test(text))
     return [];
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   if (isClientModule(sf)) return [];
@@ -357,6 +357,9 @@ describe("A-SCAN — the scanner sees every kind it guards (inline fixtures)", (
       "8 tenant-memo sharedState:viaNs",
       "14 tenant-memo tenantTable:table",
     ]);
+    // A file whose ONLY state is a tenantTable call must reach the AST pass (the token pre-filter once missed it).
+    const ONLY_TABLE = [`import { tenantTable } from "@/lib/platform/storage/tenant-memo";`, `const t = tenantTable<number>("x.only");`].join("\n");
+    expect(scanModuleState("table-only.ts", ONLY_TABLE).map((f) => `${f.kind} ${f.name}`)).toEqual(["tenant-memo tenantTable:t"]);
   });
 
   it('skips a "use client" module entirely', () => {
