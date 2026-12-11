@@ -14,8 +14,12 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   fullyParallel: false,
   workers: 1,
-  reporter: "line",
-  use: { baseURL: "http://localhost:3100", trace: "off" },
+  // html as well as line, and a screenshot at the failing moment (2026-12-11): CI
+  // uploads playwright-report/ + test-results/ on failure, and until now the line
+  // reporter left nothing to upload. Tracing stays off: it records EVERY test, an
+  // unmeasured cost on the macOS runner whose timing is the suspected cause.
+  reporter: [["line"], ["html", { open: "never" }]],
+  use: { baseURL: "http://localhost:3100", trace: "off", screenshot: "only-on-failure" },
   webServer: {
     // Clean+migrate+seed the isolated e2e DB, THEN serve — so the first render works.
     command: "npx tsx e2e/prepare-db.ts && npx next dev -p 3100",

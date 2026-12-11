@@ -103,6 +103,9 @@ jobs:
   e2e:
     name: Playwright e2e (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # The macOS leg took 22-30 min green; on 44fce71 it hung 144 min until a
+    # later push cancelled it. 60 min ends a hang with a red instead.
+    timeout-minutes: 60
     strategy:
       # A macOS-only failure must still be visible when Linux is green, and vice
       # versa — that difference is the entire reason for running both.
@@ -141,6 +144,12 @@ jobs:
       - name: Run e2e (spins up its own isolated DB + dev server on :3100)
         run: npm run test:e2e
 
+      # Until 2026-12-11 this uploaded ONLY playwright-report/, which the "line"
+      # reporter never wrote: every macOS red since 2026-11-19 (seven, five of
+      # them hidden by re-runs) left "No files were found" as a mere warning and
+      # no evidence, so each was guessed at (DECISIONS 2026-12-11, the 5-whys).
+      # test-results/ holds each failure's error-context.md (the page's ARIA
+      # snapshot) and its screenshot; finding nothing is now an ERROR.
       - name: Upload Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -148,7 +157,10 @@ jobs:
           # Matrix legs cannot share an artifact name — a collision fails the
           # upload and you lose the report for the leg you actually need.
           name: playwright-report-${{ matrix.os }}
-          path: playwright-report/
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: error
           retention-days: 7
 
   # Proves the desktop bundle assembles on macOS: the Next standalone build, the
