@@ -1,0 +1,20 @@
+# Litestream config TEMPLATE for the VYUHA web edition (v5.0 W3a, lane D-OPS).
+# Rendered by scripts/web-litestream-config.mjs into /var/lib/vyuha/litestream/litestream.yml — never edit the
+# rendered file by hand: the next render (a provision, a purge, the 5-minute sync timer) overwrites it.
+# Written for the Litestream 0.3.x config shape (retention, force-path-style). UNVERIFIED on the VM until W4:
+# the release pinned in RUNBOOK.md step 6 must accept it (`litestream databases -config <file>` lists every DB).
+# Credentials are NOT here: Litestream reads LITESTREAM_ACCESS_KEY_ID / LITESTREAM_SECRET_ACCESS_KEY from
+# /etc/vyuha/replica.env (0600, pasted by the OWNER).
+# Every {{NAME}} is filled by the renderer; the block between BEGIN-DB and END-DB repeats once per database.
+dbs:
+# BEGIN-DB
+  - path: {{DB_PATH}}
+    replicas:
+      - type: s3
+        bucket: {{BUCKET}}
+        path: {{REPLICA_PATH}}
+        endpoint: {{ENDPOINT}}
+        region: {{REGION}}
+        force-path-style: true
+        retention: 168h
+# END-DB

@@ -14,6 +14,7 @@ import { SectionArrangeProvider } from "@/components/layout/section-stack";
 import { RearrangeControls } from "@/components/layout/rearrange-controls";
 import { scanBreachesForSelectedAccount } from "@/lib/jobs/auto-mtm";
 import { getSelectedAccountId } from "@/lib/queries/accounts";
+import { mountsClientRunners } from "@/lib/platform/scheduler/port";
 import { getDashboardTrades, getDashboardAggregate } from "@/lib/queries/trades";
 import { parseDashboardFilters } from "@/lib/analytics/dashboard-aggregate";
 import { getEntitlement } from "@/lib/queries/license";
@@ -67,6 +68,7 @@ async function DashboardFigures({
 
 export default async function DashboardPage({ searchParams }: { searchParams?: Promise<SearchParams> } = {}) {
   await bindRequestTenant();
+  const runners = mountsClientRunners();
   const settings = getSettings();
   const risk = getGlobalRisk();
   // The 13 DashTrade fields are selected in SQL (getDashboardTrades) instead
@@ -144,9 +146,10 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
         }
       />
       <div className="space-y-5 p-6">
-        <AutoMtmRunner />
-        <TelegramRunner />
-        <AutoPullRunner />
+        {/* v5.0 W3a (D-SCHED): desktop only — on web the server tick runs these jobs (auto-pull never: D48). */}
+        {runners && <AutoMtmRunner />}
+        {runners && <TelegramRunner />}
+        {runners && <AutoPullRunner />}
         {/* U-2: the banner is told WHOSE breaches these are — the same
             selection that scoped the scan — so its opt-in desktop notification
             keeps one record per account and an account switch re-announces

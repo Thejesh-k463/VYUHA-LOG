@@ -39,6 +39,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { cache } from "react";
 import { edition } from "@/lib/platform/edition";
 import { storagePort } from "./file-sqlite";
+import { primeTenant } from "@/lib/platform/primers";
 import {
   DEFAULT_TENANT,
   TenantConflictError,
@@ -115,7 +116,7 @@ export function runWithTenant<T>(tenant: TenantId, fn: () => T | Promise<T>): Pr
     if (t !== DEFAULT_TENANT) return Promise.reject(new Error("The desktop edition has exactly one book (tenant \"default\")."));
     return settle(fn);
   }
-  return als.run({ tenant: t }, () => storagePort().lease(t, () => settle(fn)));
+  return primeTenant(t).then(() => als.run({ tenant: t }, () => storagePort().lease(t, () => settle(fn)))); // W3a D-KMS: prime, never throws
 }
 
 const MINUTE = 60_000;
@@ -180,6 +181,7 @@ export async function requestTenant(): Promise<TenantId> {
 export async function bindRequestTenant(): Promise<void> {
   if (edition() === "desktop") return;
   const t = await requestTenant();
+  await primeTenant(t); // W3a D-KMS (R2 §3.2): the KEK primer; never throws
   const cell = rscCell();
   if (cell.tenant && cell.tenant !== t) throw new TenantConflictError("The request cell already holds another tenant.");
   cell.tenant = t;

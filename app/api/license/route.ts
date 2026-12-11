@@ -8,6 +8,7 @@ import { getMachineId } from "@/lib/machine-id.server";
 import { encryptSecret } from "@/lib/vault";
 import { recordAudit } from "@/lib/audit";
 import { tenantRoute } from "@/lib/platform/storage/tenant-context";
+import { isWebEdition } from "@/lib/platform/edition";
 
 export const runtime = "nodejs";
 
@@ -18,6 +19,9 @@ function revalidate() {
 }
 
 export const POST = tenantRoute(async function POST(req: Request) {
+  // v5.0 W3a: the web edition has no licence key — Pro comes from the store purchase (lib/platform/entitlement/store.ts).
+  // A key paste there is refused as if the route did not exist, before the body is read or anything is written.
+  if (isWebEdition()) return NextResponse.json({ ok: false, message: "Not found" }, { status: 404 });
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });
 

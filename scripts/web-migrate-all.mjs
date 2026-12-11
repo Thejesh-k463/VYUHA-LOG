@@ -72,6 +72,36 @@ export async function migrateAllTenants({ root, migrationsDir, log = console.log
   return result;
 }
 
+/**
+ * v5.0 W3a (D-CONTROL, R2 §2.2) — migrate the CONTROL-PLANE file before the service starts (the app's
+ * first `controlDb()` open is the safety net). Pending-only by drizzle's own ledger, so a re-run is a no-op.
+ *   VYUHA_CONTROL_DB                required on web — the control-plane SQLite file (created when absent)
+ *   VYUHA_CONTROL_MIGRATIONS_DIR    default ./drizzle-control, relative to the cwd
+ */
+export async function migrateControlDb({ file, migrationsDir, log = console.log }) {
+  if (!file) throw new Error("VYUHA_CONTROL_DB is required.");
+  fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
+  const { default: Database } = await import("better-sqlite3");
+  const { drizzle } = await import("drizzle-orm/better-sqlite3");
+  const { migrate } = await import("drizzle-orm/better-sqlite3/migrator");
+  const sqlite = new Database(file);
+  try {
+    sqlite.pragma("busy_timeout = 10000");
+    try {
+      sqlite.pragma("journal_mode = WAL");
+    } catch {
+      /* already WAL */
+    }
+    sqlite.pragma("foreign_keys = ON");
+    migrate(drizzle(sqlite), { migrationsFolder: migrationsDir });
+    const n = sqlite.prepare("SELECT count(*) AS n FROM __drizzle_migrations").get().n;
+    log(`[vyuha] control plane: ${n} migration(s) applied`);
+    return { applied: n };
+  } finally {
+    sqlite.close();
+  }
+}
+
 // Real paths on both sides: Node realpaths the main module, so a symlinked deploy path must not
 // make this script exit 0 having migrated nothing.
 const realOrNull = (p) => {
@@ -84,9 +114,19 @@ const realOrNull = (p) => {
 const invoked =
   !!process.argv[1] && realOrNull(path.resolve(process.argv[1])) === realOrNull(fileURLToPath(import.meta.url));
 if (invoked) {
+  let controlFailed = false;
+  try {
+    await migrateControlDb({
+      file: process.env.VYUHA_CONTROL_DB,
+      migrationsDir: process.env.VYUHA_CONTROL_MIGRATIONS_DIR || "./drizzle-control",
+    });
+  } catch (e) {
+    controlFailed = true;
+    console.log(`[vyuha] control plane migrate FAILED: ${e?.message ?? String(e)}`);
+  }
   const r = await migrateAllTenants({
     root: process.env.VYUHA_TENANT_ROOT,
     migrationsDir: process.env.VYUHA_MIGRATIONS_DIR || "./drizzle",
   });
-  process.exitCode = r.failed.length ? 1 : 0;
+  process.exitCode = r.failed.length || controlFailed ? 1 : 0;
 }

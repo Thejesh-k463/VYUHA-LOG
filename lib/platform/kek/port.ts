@@ -23,7 +23,7 @@
 import type { TenantId } from "@/lib/platform/storage/port";
 
 /** Which wrap holds the DEK. "dpapi" / "machine" are the desktop file's providers (lib/vault-format.ts). */
-export type SecretsProvider = "dpapi" | "machine" | "server-kek";
+export type SecretsProvider = "dpapi" | "machine" | "server-kek" | "oci-vault";
 
 /** The additional authenticated data of every v1 secret AND of the desktop machine wrap (unchanged since v2.99.80). */
 export const VAULT_AAD_V1 = "vyuha-vault-v1";
@@ -32,11 +32,13 @@ export const VAULT_AAD_V1 = "vyuha-vault-v1";
 export type OpenedDek = { ok: true; dek: Buffer; provider: SecretsProvider } | { ok: false; reason: string };
 
 export interface KekPort {
-  readonly kind: "desktop" | "server-kek";
+  readonly kind: "desktop" | "server-kek" | "oci-vault";
   /**
    * Open the tenant's DEK from `keyFile`, minting and WRAPPING a fresh one when the file does not
    * exist. Synchronous (the vault's callers are). Never writes an unwrapped DEK. `tenant` binds the
    * wrap on web (a key file copied into another tenant's dir does not open); desktop ignores it.
+   * "oci-vault" (v5.0 W3a) is the exception to "minting": its openDek only RETURNS a DEK primed
+   * earlier by an async step (lib/platform/primers.ts) and throws KEK_NOT_PRIMED otherwise.
    */
   openDek(tenant: TenantId, keyFile: string): OpenedDek;
 }

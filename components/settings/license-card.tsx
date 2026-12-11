@@ -13,6 +13,32 @@ import { BuyDialog } from "@/components/system/buy-dialog";
 import type { LicenseStatus } from "@/lib/queries/license";
 import { SKU_LABELS, trialLine, type Entitlement } from "@/lib/license";
 
+/** Web edition only: the plan as the store reports it; nothing to paste, nothing machine-bound. */
+function WebPlan({ entitlement, licensed }: { entitlement?: Entitlement; licensed: boolean }) {
+  return (
+    <div className="space-y-2 text-sm">
+      {licensed ? (
+        <p>Pro is active through your purchase on your Vyuha account.</p>
+      ) : entitlement?.state === "trial" ? (
+        <p className="flex items-start gap-1.5 rounded-md border border-accent/30 bg-accent/5 p-2 text-xs">
+          <Sparkles className="mt-0.5 size-3.5 shrink-0 text-accent" />
+          <span>
+            {entitlement.trialPending
+              ? `${trialLine(entitlement)} Every Pro screen is unlocked until then.`
+              : `Every Pro screen is unlocked for ${entitlement.trialDaysLeft} more day${entitlement.trialDaysLeft === 1 ? "" : "s"}.`}{" "}
+            Your journal itself is free forever.
+          </span>
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {entitlement?.reason ? `${entitlement.reason} ` : ""}Your journal itself is free forever — only advanced analytics need Pro.
+        </p>
+      )}
+      {!licensed && <PricingTable compact />}
+    </div>
+  );
+}
+
 export function LicenseCard({ status, entitlement }: { status: LicenseStatus; entitlement?: Entitlement }) {
   const router = useRouter();
   const [key, setKey] = React.useState("");
@@ -54,7 +80,11 @@ export function LicenseCard({ status, entitlement }: { status: LicenseStatus; en
         )}
       </CardHeader>
       <CardContent className="space-y-3">
-        {status.licensed && status.payload ? (
+        {status.web ? (
+          // v5.0 W3a: the web edition has no key to paste and no machine id — Pro comes from the purchase on
+          // the store account this app signs in with ("A store refund turns web Pro off.").
+          <WebPlan entitlement={entitlement} licensed={status.licensed} />
+        ) : status.licensed && status.payload ? (
           <div className="text-sm">
             <p>
               Licensed to <span className="font-medium">{status.payload.email}</span>

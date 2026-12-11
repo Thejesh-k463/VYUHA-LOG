@@ -31,6 +31,7 @@ import { HandleCache } from "./handle-cache";
 import {
   DEFAULT_TENANT,
   TenantIdError,
+  TenantLeasedError,
   TenantMigrationFailedError,
   TenantNotProvisionedError,
   blobDirsFor,
@@ -168,6 +169,11 @@ export const rateCardsHook: OpenHook = {
   },
 };
 
+/** v5.0 W3a (D101 purge, R2-REVIEW revision 3): drop `t` from the rate-card "refreshed" set, so a re-joined book is refreshed again. */
+export function forgetRateCardRefresh(t: TenantId): void {
+  rcg.__vyuhaRateCardsRefreshed?.delete(t);
+}
+
 /** The web open order (review revision 3, desktop parity: desktop-server migrates, then refreshes rate cards, then lib/db runs the fixes). */
 export const WEB_OPEN_HOOKS: readonly OpenHook[] = [migrateHook, rateCardsHook, dataFixesHook];
 
@@ -247,6 +253,10 @@ export class SingleFileStorage implements StoragePort {
 
   provision(): TenantHandle {
     throw new Error("The desktop edition has exactly one book; nothing to provision.");
+  }
+
+  forget(): void {
+    throw new Error("The desktop edition has exactly one book; it is never forgotten (D101 is web only).");
   }
 
   closeAll(): void {
@@ -408,6 +418,14 @@ export class FilePerTenantStorage implements StoragePort {
     }
     fs.renameSync(tmp, file);
     return this.resolve(t);
+  }
+
+  /** D101 purge: refuse while leased, else close + drop the handle and the migration-failed entry. */
+  forget(t: TenantId): void {
+    if (this.cache.forget(t) === "leased") {
+      throw new TenantLeasedError("This book is in use (a request or a job holds it); retry on the next tick.");
+    }
+    this.failures.delete(t);
   }
 
   closeAll(): void {

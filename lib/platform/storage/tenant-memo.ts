@@ -20,10 +20,29 @@ import { edition } from "@/lib/platform/edition";
 import type { TenantId } from "./port";
 import { currentTenant } from "./tenant-context";
 
-type Tables = { perTenant: Map<string, Map<TenantId, unknown>>; shared: Map<string, unknown> };
+/**
+ * `stores` (v5.0 W3a, R2-REVIEW revision 3): every `tenantStore` table registers here, so the D101 purge
+ * (`forgetTenantMemo`, called from lib/platform/forget.ts) can drop one tenant from the module-local tables
+ * too. The table itself stays held by its module instance exactly as before; this is only a second reference.
+ */
+type Tables = { perTenant: Map<string, Map<TenantId, unknown>>; shared: Map<string, unknown>; stores?: Set<Map<TenantId, unknown>> };
 const g = globalThis as unknown as { __vyuhaTenantMemo?: Tables };
 function tables(): Tables {
   return (g.__vyuhaTenantMemo ??= { perTenant: new Map(), shared: new Map() });
+}
+function stores(): Set<Map<TenantId, unknown>> {
+  return (tables().stores ??= new Set());
+}
+
+/**
+ * v5.0 W3a (D101 purge): drop tenant `t` from every `tenantTable` / `tenantState` table and every registered
+ * `tenantStore` table. Shared state holds no book data and is untouched. Returns how many entries went.
+ */
+export function forgetTenantMemo(t: TenantId): number {
+  let n = 0;
+  for (const m of tables().perTenant.values()) if (m.delete(t)) n++;
+  for (const m of stores()) if (m.delete(t)) n++;
+  return n;
 }
 
 /** The raw per-tenant table for `name` (for callers that must walk or bound it). */
@@ -47,6 +66,7 @@ export interface TenantStore<V> {
 }
 export function tenantStore<V>(init: () => V): TenantStore<V> {
   const table = new Map<TenantId, V>();
+  stores().add(table as Map<TenantId, unknown>);
   return {
     table,
     get(tenant: TenantId = currentTenant()) {

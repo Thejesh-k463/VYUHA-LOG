@@ -9,7 +9,8 @@ import { sendTelegram, discoverChatId } from "@/lib/telegram/send";
 import { TELEGRAM_TEST_MESSAGE, isTelegramAckCurrent, telegramGate } from "@/lib/domain/telegram-disclosure";
 import { parseSendTime } from "@/lib/telegram/digest-gate";
 import { getEntitlement } from "@/lib/queries/license";
-import { tenantRoute } from "@/lib/platform/storage/tenant-context";
+import { currentTenant, tenantRoute } from "@/lib/platform/storage/tenant-context";
+import { primeTenant } from "@/lib/platform/primers";
 
 export const runtime = "nodejs";
 
@@ -173,6 +174,10 @@ export const POST = tenantRoute(async function POST(req: Request) {
     }
     // Encrypted at rest; a broken vault REFUSES the save rather than storing
     // a live bot token in plaintext (the broker-connections posture).
+    // v5.0 W3a (D-KMS, R2-REVIEW rev. 5): the ONE mint path on web — a tenant's first secret write mints its
+    // DEK in the host KMS here (desktop / env stand-in: a no-op). A failed mint leaves the key unprimed, so
+    // encryptSecret below throws and the save is refused.
+    await primeTenant(currentTenant(), { mint: true });
     let enc: string;
     try {
       enc = encryptSecret(token);

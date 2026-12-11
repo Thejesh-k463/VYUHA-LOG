@@ -92,6 +92,20 @@ export class HandleCache {
     }
   }
 
+  /** v5.0 W3a (D101): drop ONE tenant — "leased" (nothing touched) while a lease holds it, else closed / absent. */
+  forget(t: TenantId): "absent" | "leased" | "closed" {
+    const e = this.entries.get(t);
+    if (!e) return "absent";
+    if (e.leases > 0) return "leased";
+    this.entries.delete(t);
+    try {
+      this.opts.close(e.handle);
+    } catch {
+      /* already closed */
+    }
+    return "closed";
+  }
+
   closeAll(): void {
     for (const e of this.entries.values()) {
       try {

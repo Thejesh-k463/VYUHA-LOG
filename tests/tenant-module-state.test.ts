@@ -85,23 +85,146 @@ const isIife = (n: ts.Node): boolean => {
 
 const nameText = (n: ts.Node | undefined, sf: ts.SourceFile): string => (n ? n.getText(sf) : "<expr>");
 
-export function scanModuleState(file: string, text: string): StateFinding[] {
+/**
+ * v5.0 W3a (D-SCHED, W3a-0 skeptic finding F2) — the import resolution behind the tenant-memo kind, syntactic (no
+ * ts.Program: a whole-tree checker would multiply the scan's cost). Four escapes are closed, each by its own rule:
+ *   F2a a destructured alias of a namespace import   `const { tenantStore: mk } = m; mk(…)`
+ *   F2b a re-export barrel (cross-file)               `export { tenantStore as mk } from "./tenant-memo"` → `import { mk }`
+ *   F2c a `.js` (or .ts / /index) specifier           `from "../storage/tenant-memo.js"`
+ *   F2d element access                                `m["tenantStore"](…)`
+ * Not covered (said plainly): a computed key (`m[name]`), `export * as ns from` barrels, a re-export through
+ * `export const x = tenantStore`, and a package outside lib/ app/ re-exporting the module.
+ */
+/** A module id: the repo-relative path without its extension or a trailing /index. Null for a bare package. */
+export function moduleId(fromFile: string, spec: string): string | null {
+  let p: string;
+  if (spec.startsWith("@/")) p = spec.slice(2);
+  else if (spec.startsWith("./") || spec.startsWith("../")) p = path.posix.join(path.posix.dirname(fromFile), spec);
+  else return null;
+  return p.replace(/\.(?:[cm]?js|jsx|tsx?)$/, "").replace(/\/index$/, ""); // F2c
+}
+const fileModuleId = (file: string) => file.replace(/\.tsx?$/, "").replace(/\/index$/, "");
+const IDENTITY_EXPORTS = new Map<string, string>(TENANT_MEMO_CTORS.map((c) => [c, c]));
+/** module id → (exported name → the tenant-memo constructor it is). Filled by collectMemoBarrels. */
+export type MemoBarrels = ReadonlyMap<string, ReadonlyMap<string, string>>;
+const NO_BARRELS: MemoBarrels = new Map();
+
+function exportsOf(id: string | null, barrels: MemoBarrels): ReadonlyMap<string, string> | undefined {
+  if (id === null) return undefined;
+  if (/(?:^|\/)tenant-memo$/.test(id)) return IDENTITY_EXPORTS;
+  return barrels.get(id);
+}
+
+/** The file's import bindings to a tenant-memo constructor: named (local → ctor) and namespace (local → exports). */
+function memoImports(sf: ts.SourceFile, file: string, barrels: MemoBarrels) {
+  const named = new Map<string, string>();
+  const ns = new Map<string, ReadonlyMap<string, string>>();
+  for (const st of sf.statements) {
+    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier) || st.importClause?.isTypeOnly) continue;
+    const ex = exportsOf(moduleId(file, st.moduleSpecifier.text), barrels);
+    const nb = st.importClause?.namedBindings;
+    if (!ex || !nb) continue;
+    if (ts.isNamespaceImport(nb)) ns.set(nb.name.text, ex);
+    else
+      for (const el of nb.elements) {
+        const ctor = ex.get((el.propertyName ?? el.name).text);
+        if (ctor && !el.isTypeOnly) named.set(el.name.text, ctor);
+      }
+  }
+  return { named, ns };
+}
+
+/** F2b: every lib/ app/ module that re-exports a constructor (directly or through another barrel), to a fixpoint. */
+export function collectMemoBarrels(files: ReadonlyArray<{ file: string; text: string }>): MemoBarrels {
+  const barrels = new Map<string, Map<string, string>>();
+  const candidates = files
+    .filter((f) => /\bexport\s*(?:\*|\{)/.test(f.text))
+    .map((f) => ({ file: f.file, sf: ts.createSourceFile(f.file, f.text, ts.ScriptTarget.Latest, false, f.file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS) }));
+  for (let round = 0, changed = true; changed && round < 8; round++) {
+    changed = false;
+    for (const { file, sf } of candidates) {
+      const out = new Map<string, string>();
+      const { named } = memoImports(sf, file, barrels);
+      for (const st of sf.statements) {
+        if (!ts.isExportDeclaration(st) || st.isTypeOnly) continue;
+        if (st.moduleSpecifier && ts.isStringLiteral(st.moduleSpecifier)) {
+          const src = exportsOf(moduleId(file, st.moduleSpecifier.text), barrels);
+          if (!src) continue;
+          if (!st.exportClause) for (const [k, v] of src) out.set(k, v); // export * from
+          else if (ts.isNamedExports(st.exportClause))
+            for (const el of st.exportClause.elements) {
+              const ctor = src.get((el.propertyName ?? el.name).text);
+              if (ctor) out.set(el.name.text, ctor);
+            }
+        } else if (st.exportClause && ts.isNamedExports(st.exportClause)) {
+          for (const el of st.exportClause.elements) {
+            const ctor = named.get((el.propertyName ?? el.name).text); // import { tenantStore }; export { tenantStore as x }
+            if (ctor) out.set(el.name.text, ctor);
+          }
+        }
+      }
+      const id = fileModuleId(file);
+      if (out.size > 0 && JSON.stringify([...out]) !== JSON.stringify([...(barrels.get(id) ?? [])])) {
+        barrels.set(id, out);
+        changed = true;
+      }
+    }
+  }
+  return barrels;
+}
+
+const prefilterCache = new WeakMap<MemoBarrels, RegExp>();
+function prefilter(barrels: MemoBarrels): RegExp {
+  let re = prefilterCache.get(barrels);
+  if (!re) {
+    // A barrel that RENAMES on re-export leaves no constructor token in its consumer: its export names join the filter.
+    const names = new Set<string>(TENANT_MEMO_CTORS);
+    for (const ex of barrels.values()) for (const k of ex.keys()) names.add(k);
+    re = new RegExp(`\\b(?:let|var)\\b|globalThis|\\.prepare\\b|new\\s+Database\\b|new\\s+(?:Weak)?(?:Map|Set)\\b|\\b(?:${[...names].join("|")})\\b`);
+    prefilterCache.set(barrels, re);
+  }
+  return re;
+}
+
+const keyText = (n: ts.Node | undefined): string | undefined =>
+  n && (ts.isIdentifier(n) || ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) ? n.text : undefined;
+
+export function scanModuleState(file: string, text: string, barrels: MemoBarrels = NO_BARRELS): StateFinding[] {
   // A file with none of the tokens every kind needs cannot produce a finding — skip its parse (~40% of files).
-  if (!/\b(?:let|var)\b|globalThis|\.prepare\b|new\s+Database\b|new\s+(?:Weak)?(?:Map|Set)\b|\b(?:tenantStore|tenantState|sharedState|tenantInflight|perConnection|tenantTable)\b/.test(text))
-    return [];
+  if (!prefilter(barrels).test(text)) return [];
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   if (isClientModule(sf)) return [];
-  // Local names bound to a tenant-memo constructor: the constructor's own name always, plus any
-  // `import { tenantStore as x }` alias from a module whose path ends in tenant-memo.
-  const memoLocal = new Map<string, string>(TENANT_MEMO_CTORS.map((c) => [c, c]));
-  for (const st of sf.statements) {
-    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier) || !/tenant-memo$/.test(st.moduleSpecifier.text)) continue;
-    const nb = st.importClause?.namedBindings;
-    if (nb && ts.isNamedImports(nb))
-      for (const el of nb.elements) {
-        const orig = (el.propertyName ?? el.name).text;
-        if (TENANT_MEMO_CTORS.includes(orig)) memoLocal.set(el.name.text, orig);
+  // Local names bound to a tenant-memo constructor: the constructor's own name always, plus every import alias
+  // resolved through the module id (F2b barrels, F2c `.js`), plus F2a destructured / assigned namespace members.
+  const imports = memoImports(sf, file, barrels);
+  const memoLocal = new Map<string, string>([...IDENTITY_EXPORTS, ...imports.named]);
+  const nsLocal = imports.ns;
+  const nsMember = (obj: ts.Expression, key: string | undefined): string | undefined =>
+    key === undefined || !ts.isIdentifier(obj) ? undefined : nsLocal.get(obj.text)?.get(key);
+  if (nsLocal.size > 0) {
+    const visitAlias = (n: ts.Node): void => {
+      if (ts.isVariableDeclaration(n) && n.initializer) {
+        let init: ts.Expression = n.initializer;
+        while (ts.isParenthesizedExpression(init) || ts.isAsExpression(init) || ts.isNonNullExpression(init)) init = init.expression;
+        // F2a: `const { tenantStore: mk } = m`
+        if (ts.isObjectBindingPattern(n.name) && ts.isIdentifier(init))
+          for (const el of n.name.elements) {
+            const ctor = nsMember(init, keyText(el.propertyName ?? el.name));
+            if (ctor && ts.isIdentifier(el.name)) memoLocal.set(el.name.text, ctor);
+          }
+        // F2a: `const mk = m.tenantStore` / `m["tenantStore"]`
+        if (ts.isIdentifier(n.name)) {
+          const ctor = ts.isPropertyAccessExpression(init)
+            ? nsMember(init.expression, init.name.text)
+            : ts.isElementAccessExpression(init)
+              ? nsMember(init.expression, keyText(init.argumentExpression))
+              : undefined;
+          if (ctor) memoLocal.set(n.name.text, ctor);
+        }
       }
+      ts.forEachChild(n, visitAlias);
+    };
+    visitAlias(sf);
   }
   const out: StateFinding[] = [];
   const add = (node: ts.Node, kind: StateKind, name: string) =>
@@ -194,12 +317,17 @@ export function scanModuleState(file: string, text: string): StateFinding[] {
     }
     // A tenant-memo constructor evaluated at load: `x(` for an imported name, or `ns.x(` through a namespace import.
     if (ts.isCallExpression(n)) {
-      const callee = n.expression;
+      let callee: ts.Expression = n.expression;
+      while (ts.isParenthesizedExpression(callee) || ts.isNonNullExpression(callee)) callee = callee.expression;
+      const memberCtor = (obj: ts.Expression, key: string | undefined) =>
+        key !== undefined && TENANT_MEMO_CTORS.includes(key) ? key : nsMember(obj, key);
       const ctor = ts.isIdentifier(callee)
         ? memoLocal.get(callee.text)
-        : ts.isPropertyAccessExpression(callee) && TENANT_MEMO_CTORS.includes(callee.name.text)
-          ? callee.name.text
-          : undefined;
+        : ts.isPropertyAccessExpression(callee)
+          ? memberCtor(callee.expression, callee.name.text)
+          : ts.isElementAccessExpression(callee)
+            ? memberCtor(callee.expression, keyText(callee.argumentExpression)) // F2d: `m["tenantStore"](…)`
+            : undefined;
       if (ctor) add(n, "tenant-memo", `${ctor}:${ownerName(n)}`);
     }
     ts.forEachChild(n, visitModuleScope);
@@ -362,6 +490,76 @@ describe("A-SCAN — the scanner sees every kind it guards (inline fixtures)", (
     expect(scanModuleState("table-only.ts", ONLY_TABLE).map((f) => `${f.kind} ${f.name}`)).toEqual(["tenant-memo tenantTable:t"]);
   });
 
+  // v5.0 W3a (D-SCHED) — W3a-0 skeptic F2: one fixture per escape, each red when its own rule is reverted.
+  const MEMO_PATH = "@/lib/platform/storage/tenant-memo";
+  const memoOf = (file: string, src: string[], barrels?: MemoBarrels) =>
+    scanModuleState(file, src.join("\n"), barrels).map((f) => `${f.line} ${f.kind} ${f.name}`);
+
+  it("F2a: a destructured (or assigned) alias of a namespace import is the constructor", () => {
+    expect(
+      memoOf("lib/a/f2a.ts", [
+        `import * as m from "${MEMO_PATH}";`,
+        `const { tenantStore: mk, sharedState: sh } = m;`,
+        `const s = mk(() => 0);`,
+        `const t = sh("f2a.shared", () => 0);`,
+        `const pick = m["tenantState"];`,
+        `const u = pick("f2a.u", () => 0);`,
+        `export function later() { const { tenantStore: inner } = m; return inner(() => 1); }`,
+      ]),
+    ).toEqual(["3 tenant-memo tenantStore:s", "4 tenant-memo sharedState:t", "6 tenant-memo tenantState:u"]);
+  });
+
+  it("F2b: a re-export barrel — renamed, `export *`, a local re-export, and a barrel of a barrel — is followed across files", () => {
+    const barrels = collectMemoBarrels([
+      { file: "lib/b/barrel.ts", text: `export { tenantStore as makeStore, sharedState } from "../platform/storage/tenant-memo";\nexport { other } from "./other";` },
+      { file: "lib/b/star/index.ts", text: `export * from "@/lib/platform/storage/tenant-memo";` },
+      { file: "lib/b/local.ts", text: `import { tenantInflight } from "${MEMO_PATH}";\nexport { tenantInflight as once };` },
+      { file: "lib/b/outer.ts", text: `export { makeStore as deepStore } from "./barrel";` },
+    ]);
+    expect(
+      memoOf(
+        "lib/c/f2b.ts",
+        [
+          `import { makeStore } from "@/lib/b/barrel";`,
+          `import * as star from "@/lib/b/star";`,
+          `import { once as o } from "../b/local";`,
+          `import { deepStore } from "@/lib/b/outer";`,
+          `const a = makeStore(() => 0);`,
+          `const b = star.tenantTable<number>("f2b.t");`,
+          `const c = o("f2b.run", "k", async () => 1);`,
+          `const d = deepStore(() => 0);`,
+        ],
+        barrels,
+      ),
+    ).toEqual(["5 tenant-memo tenantStore:a", "6 tenant-memo tenantTable:b", "7 tenant-memo tenantInflight:c", "8 tenant-memo tenantStore:d"]);
+    // A consumer holding ONLY a renamed export carries no constructor token: the token prefilter must know the name.
+    expect(memoOf("lib/c/only.ts", [`import { makeStore } from "@/lib/b/barrel";`, `const only = makeStore(() => 0);`], barrels)).toEqual([
+      "2 tenant-memo tenantStore:only",
+    ]);
+  });
+
+  it("F2c: a `.js` (or /index) specifier resolves to tenant-memo", () => {
+    expect(
+      memoOf("lib/platform/jobs/f2c.ts", [
+        `import { tenantState as st } from "../storage/tenant-memo.js";`,
+        `import { perConnection as pc } from "../storage/tenant-memo/index";`,
+        `const s = st("f2c.s", () => 0);`,
+        `const p = pc(() => 0);`,
+      ]),
+    ).toEqual(["3 tenant-memo tenantState:s", "4 tenant-memo perConnection:p"]);
+  });
+
+  it("F2d: element access on a namespace (or on any object, by the constructor's own name) is a call of it", () => {
+    expect(
+      memoOf("lib/a/f2d.ts", [
+        `import * as m from "${MEMO_PATH}";`,
+        `const s = m["tenantStore"](() => 0);`,
+        "const t = m[`sharedState`](\"f2d.t\", () => 0);",
+        `const key = "tenantStore"; const notStatic = m[key](() => 0);`,
+      ]),
+    ).toEqual(["2 tenant-memo tenantStore:s", "3 tenant-memo sharedState:t"]);
+  });
+
   it('skips a "use client" module entirely', () => {
     expect(scanModuleState("c.tsx", `"use client";\nlet x = 0;\nconst m = new Map();`)).toEqual([]);
   });
@@ -376,9 +574,10 @@ describe("A-SCAN — every module-level mutable state in server code is register
   // slower on file work (AGENTS.md "Testing"), which would put this hook past the 30 s config default there.
   beforeAll(() => {
     const t0 = performance.now();
-    const files = listServerFiles();
+    const files = listServerFiles().map((file) => ({ file, text: fs.readFileSync(path.join(process.cwd(), file), "utf8") }));
     fileCount = files.length;
-    findings = files.flatMap((f) => scanModuleState(f, fs.readFileSync(path.join(process.cwd(), f), "utf8")));
+    const barrels = collectMemoBarrels(files); // F2b: the tree's own re-export barrels (none on 2026-12-11)
+    findings = files.flatMap((f) => scanModuleState(f.file, f.text, barrels));
     console.log(`[A-SCAN] scan ${Math.round(performance.now() - t0)} ms`);
   }, 90_000);
 

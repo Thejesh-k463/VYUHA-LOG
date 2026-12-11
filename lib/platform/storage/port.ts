@@ -53,6 +53,11 @@ export class TenantMigrationFailedError extends Error {
   }
 }
 
+/** `forget(tenant)` refused: a lease (a request, a job, a worker) holds the book. The D101 purge defers to the next tick. */
+export class TenantLeasedError extends Error {
+  readonly code = "TENANT_LEASED" as const;
+}
+
 /** The ONLY constructor of a TenantId — the port never path-joins an unvalidated string (no traversal). */
 export function asTenantId(raw: string): TenantId {
   if (typeof raw !== "string" || !TENANT_ID_RE.test(raw)) {
@@ -122,6 +127,11 @@ export interface StoragePort {
   readonly migrationsFolder: string;
   /** Web only: create a tenant's file from the seed template. Never implicit in resolve(). */
   provision(tenant: TenantId, opts?: { template?: string }): TenantHandle;
+  /**
+   * v5.0 W3a (D101 purge): close and drop ONE tenant's handle and its migration-failed entry. Throws
+   * TenantLeasedError while the handle is leased (never closes a book in use). Desktop: refuses always.
+   */
+  forget(tenant: TenantId): void;
   /** Close everything (tests, shutdown). */
   closeAll(): void;
   stats(): StoragePortStats;

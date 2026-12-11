@@ -18,7 +18,8 @@ import { currentTenant, type TenantId } from "@/lib/platform/storage/tenant-cont
 import { VAULT_AAD_V1, type KekPort, type OpenedDek, type SecretsProvider } from "@/lib/platform/kek/port";
 import { wrapDpapi, unwrapDpapi } from "@/lib/platform/kek/dpapi";
 import { wrapMachine, unwrapMachine } from "@/lib/platform/kek/machine-scrypt";
-import { serverKekPort } from "@/lib/platform/kek/server-kek";
+import { serverKekPort, KEK_SOURCE_ENV, KEK_SOURCE_DEV } from "@/lib/platform/kek/server-kek";
+import { ociVaultKekPort } from "@/lib/platform/kek/oci-vault";
 
 /**
  * SECRETS AT REST — envelope encryption for the credentials this app holds.
@@ -123,8 +124,20 @@ const desktopKek: KekPort = {
   },
 };
 
-/** Web never reaches the desktop adapter — no machine key, no DPAPI, whatever VYUHA_VAULT_PROVIDER says. */
-const kekPort = (): KekPort => (edition() === "web" ? serverKekPort : desktopKek);
+/**
+ * Web never reaches the desktop adapter — no machine key, no DPAPI, whatever VYUHA_VAULT_PROVIDER says.
+ * v5.0 W3a (D-KMS, R2 §3.2): on web VYUHA_KEK_SOURCE picks the adapter — `oci-vault` (production: the DEK
+ * primed from OCI Vault by lib/platform/primers.ts) or `env-dev-standin` (dev / test; server-kek.ts refuses
+ * it under NODE_ENV=production). Anything else throws here, at first use, inside loadDek's try → secrets
+ * unreadable, journal open. Production web therefore has exactly one possible adapter.
+ */
+function webKekPort(): KekPort {
+  const source = process.env[KEK_SOURCE_ENV];
+  if (source === "oci-vault") return ociVaultKekPort;
+  if (source === KEK_SOURCE_DEV) return serverKekPort;
+  throw new Error(`D99: ${KEK_SOURCE_ENV} must be "oci-vault" (or "${KEK_SOURCE_DEV}" in dev / test) on the web edition`);
+}
+const kekPort = (): KekPort => (edition() === "web" ? webKekPort() : desktopKek);
 
 function loadDek(): DekState {
   // Outside the try: no tenant in scope is a programming error (TENANT_MISSING), never a cached "unreadable".
@@ -135,7 +148,11 @@ function loadDek(): DekState {
 
   let state: DekState;
   try {
-    const opened = kekPort().openDek(tenant, tenantDirs().vaultKey);
+    const port = kekPort();
+    const opened = port.openDek(tenant, tenantDirs().vaultKey);
+    // oci-vault: the adapter's own prime cache IS the DEK cache (LRU-bounded, dropped by forgetTenantKek and
+    // the re-wrap) — a second copy here would outlive a purge. It only ever answers ok or throws.
+    if (port.kind === "oci-vault" && opened.ok) return { state: "ok", dek: opened.dek, provider: opened.provider };
     if (!opened.ok) {
       state = { state: "unreadable", reason: opened.reason };
     } else {

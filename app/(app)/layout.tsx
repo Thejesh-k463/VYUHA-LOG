@@ -18,6 +18,7 @@ import { getSettings } from "@/lib/queries/settings";
 import { cn } from "@/lib/utils";
 import { getAccounts, getSelectedAccountId } from "@/lib/queries/accounts";
 import { bindRequestTenant } from "@/lib/platform/storage/tenant-context";
+import { mountsClientRunners } from "@/lib/platform/scheduler/port";
 import { asWorkspace, type Workspace } from "@/lib/domain/workspace";
 import { asSkin, skinClass, type Skin } from "@/lib/domain/skin";
 import {
@@ -56,6 +57,8 @@ export default async function RootLayout({
   // edition; on web it throws TENANT_MISSING without a valid tenant header (B-ENTRY moves pre-auth pages to
   // their own root layout so they render without a book).
   await bindRequestTenant();
+  // v5.0 W3a (D-SCHED): the open window triggers the jobs on desktop only; on web the server tick runs them.
+  const runners = mountsClientRunners();
   let colorblind = false;
   let theme = "dark";
   let density = "compact";
@@ -203,7 +206,7 @@ export default async function RootLayout({
               the strip so a failed send is visible from any route. */}
           <OnboardingWizard {...onboarding} />
           <TelegramFailureNote />
-          <SnapshotRunner />
+          {runners && <SnapshotRunner />}
           {/* v4.7.0 C5. The re-consent strip (TG6): Telegram on, the accepted
               disclosure not the current one — the digest is paused until the
               user re-reads, and this says so on every route. The alert runner
@@ -211,7 +214,7 @@ export default async function RootLayout({
               server's cadence; mounted only when both switches are on, and the
               server gates everything else. */}
           <TelegramReconsentStrip telegramEnabled={telegram.enabled} ackVersion={telegram.ackVersion} />
-          {telegram.enabled && telegram.alertsEnabled && <TelegramAlertRunner key={`telegram-alerts:${telegram.alertsKey}`} />}
+          {runners && <>{telegram.enabled && telegram.alertsEnabled && <TelegramAlertRunner key={`telegram-alerts:${telegram.alertsKey}`} />}</>}
         </TooltipProvider>
         <Toaster />
       </body>

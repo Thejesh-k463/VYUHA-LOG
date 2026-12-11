@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -33,7 +33,8 @@ const root = process.cwd();
 // ---------------------------------------------------------------------------
 
 /** Literal destination hosts that may appear at an egress call site or in the
- *  Tauri layer. host → why it is allowed. */
+ *  Tauri layer. host → why it is allowed. (The web-only hosts are WEB_SCOPED_HOSTS
+ *  below, merged into HOST_ALLOWED for the scan.) */
 const ALLOWED_HOSTS: Record<string, string> = {
   "tauri.localhost":
     "NOT network egress — the Tauri 2 webview's own local origin on Windows (src-tauri/src/lib.rs:358-361 `local_page`, v4.9.0 W1 B-START): the shell navigates to its bundled loading/ pages, which Tauri serves in-process; no DNS lookup or socket leaves the machine.",
@@ -65,6 +66,24 @@ const ALLOWED_HOSTS: Record<string, string> = {
     "The one self-initiated launch call: Tauri updater manifest + licence revocation list (src-tauri/src/lib.rs, tauri.conf.json).",
   "schema.tauri.app":
     "JSON $schema editor hint inside the Tauri config files — tooling metadata, never fetched at runtime.",
+};
+
+/**
+ * v5.0 W3a (lane D-CONTROL is this file's ONE owner for every W3a lane; R2 §3.5) — hosts only the WEB edition
+ * dials, server-to-server, from the files named. Merged into the host check above; the staleness check
+ * treats an entry as earned when a listed file names it, and SKIPS it (with a note) while none of its files
+ * exists yet — a lane that has not landed its adapter must not redden this guard. The desktop case below
+ * pins that none of these hosts is named outside its own files, the Tauri layer or a client component.
+ */
+const WEB_SCOPED_HOSTS: Record<string, { why: string; files: string[] }> = {
+  "vyuhalens.com": {
+    why: "v5.0 W3a D-CONTROL — the store's GET /api/entitlements/<sub> (server-to-server, Bearer VYUHA_STORE_SERVICE_TOKEN, every 15 min from the web tick; sign-in ruling \"A store refund turns web Pro off.\"). W3b's OIDC token + JWKS calls reuse this host (D-AUTH). Web only: refreshEntitlement throws CONTROL_WEB_ONLY on desktop before any fetch.",
+    files: ["lib/platform/entitlement/store.ts"],
+  },
+  "169.254.169.254": {
+    why: "v5.0 W3a D-KMS (PLATFORM D99, R2 §3.3) — the OCI instance metadata service (IMDS v2), link-local to the VM: the instance-principal certificate for signing KMS calls, so no credential file sits on the VM. Web only (VYUHA_KEK_SOURCE=oci-vault).",
+    files: ["lib/platform/kek/oci-sign.ts"],
+  },
 };
 
 /** Loopback is the app talking to itself (sidecar server, local OpenAlgo). */
@@ -104,6 +123,15 @@ const DYNAMIC_URL_CALL_SITES: Record<string, string> = {
     "v4.7.0 C6 — login URLs are built from KOTAK_LOGIN_BASE (mis.kotaksecurities.com; the literal is checked below), and the trade book from the session's baseUrl, which Kotak names at RUNTIME. The guard cannot read a runtime host, so the RUNTIME assert pins it: assertKotakBaseUrl (https only, kotaksecurities.com or a subdomain) runs at login and again inside the trade-book fetch — asserted below and unit-tested in tests/kotakneo-api.test.ts (review R10).",
   "lib/import/api/nuvama.ts":
     "v4.7.0 C6 — prefixes paths with NUVAMA_LOGIN_BASE / NUVAMA_EQ_BASE (nc.nuvamawealth.com) — the literals, and the browser-only login link's host, are checked below.",
+  // v5.0 W3a — WEB-ONLY server-to-server sites (R2 §3.5). A listed file that does not exist yet is simply unused here.
+  "lib/platform/entitlement/store.ts":
+    "v5.0 W3a D-CONTROL — fetches `${STORE_ORIGIN}/api/entitlements/<sub>`; STORE_ORIGIN is the literal https://vyuhalens.com (checked below, WEB_SCOPED_HOSTS). Web only.",
+  "lib/platform/kek/oci-vault.ts":
+    "v5.0 W3a D-KMS (PLATFORM D99) — signed REST to the OCI Vault crypto endpoint, whose host comes from env VYUHA_OCI_KMS_CRYPTO_ENDPOINT (per vault, per region: no fixed host to pin). Web only (VYUHA_KEK_SOURCE=oci-vault).",
+  "lib/platform/kek/oci-sign.ts":
+    "v5.0 W3a D-KMS (PLATFORM D99) — the instance-principal exchange: IMDS http://169.254.169.254/opc/v2 (literal, WEB_SCOPED_HOSTS) and https://auth.<region>.oraclecloud.com/v1/x509 (region from env — a dynamic host). Web only.",
+  "lib/platform/replicas/oci-s3.ts":
+    "v5.0 W3a D-OPS (D101 purge) — the S3-compatible prefix delete at <namespace>.compat.objectstorage.<region>.oraclecloud.com, namespace and region from env (a dynamic host). Web only (replicaPort() kind litestream-oci).",
 };
 
 /** Files allowed to import node:https / node:http. Their literal `host:`
@@ -176,6 +204,11 @@ interface Violation {
   problem: string;
 }
 
+/** A host is allowed in `file` when it is on the general list, or web-scoped to THIS file (v5.0 W3a). */
+function hostAllowed(host: string, file: string): boolean {
+  return host in ALLOWED_HOSTS || (WEB_SCOPED_HOSTS[host]?.files.includes(file) ?? false);
+}
+
 /** Audit one JS/TS source for egress. Exported into the self-test below. */
 function auditJsSource(file: string, raw: string): Violation[] {
   const out: Violation[] = [];
@@ -207,7 +240,7 @@ function auditJsSource(file: string, raw: string): Violation[] {
       // Other non-absolute literals ("api/x", "data:…") are same-origin-ish; ignored.
       continue;
     }
-    if (!LOOPBACK.test(host) && !(host in ALLOWED_HOSTS)) {
+    if (!LOOPBACK.test(host) && !hostAllowed(host, file)) {
       out.push({ file, problem: `fetches unlisted host "${host}"` });
     }
   }
@@ -218,7 +251,7 @@ function auditJsSource(file: string, raw: string): Violation[] {
   if (allowedDynamic) {
     for (const um of src.matchAll(/(?:https?|wss?):\/\/[^"'`\s)]+/gi)) {
       const host = hostOf(um[0]);
-      if (host && host !== "${dynamic}" && !LOOPBACK.test(host) && !(host in ALLOWED_HOSTS)) {
+      if (host && host !== "${dynamic}" && !LOOPBACK.test(host) && !hostAllowed(host, file)) {
         out.push({ file, problem: `URL literal names unlisted host "${host}"` });
       }
     }
@@ -233,7 +266,7 @@ function auditJsSource(file: string, raw: string): Violation[] {
   if (file in NODE_HTTPS_CALL_SITES) {
     for (const hm of src.matchAll(/\bhost(?:name)?\s*:\s*["'`]([^"'`]+)["'`]/g)) {
       const host = hm[1].toLowerCase();
-      if (!LOOPBACK.test(host) && !(host in ALLOWED_HOSTS)) {
+      if (!LOOPBACK.test(host) && !hostAllowed(host, file)) {
         out.push({ file, problem: `node:https host option names unlisted host "${host}"` });
       }
     }
@@ -512,6 +545,65 @@ describe("egress guard — the zero-telemetry claim is enforced, not asserted", 
     const stale = Object.keys(ALLOWED_HOSTS).filter((h) => !allSrc.includes(h));
     expect(stale, `allowlisted hosts no source references: ${stale.join(", ")}`).toEqual([]);
   }, 20_000);
+
+  it("v5.0 W3a: every web-scoped host is earned by a listed file — or SKIPPED while no listed file exists yet", () => {
+    const pending: string[] = [];
+    const stale: string[] = [];
+    for (const [host, { files }] of Object.entries(WEB_SCOPED_HOSTS)) {
+      const present = files.filter((f) => existsSync(path.join(root, f)));
+      if (present.length === 0) {
+        pending.push(host); // the owning lane has not landed its adapter: nothing to earn yet, nothing to fail
+        continue;
+      }
+      if (!present.some((f) => stripComments(readFileSync(path.join(root, f), "utf8")).includes(host))) stale.push(host);
+    }
+    if (pending.length) console.warn(`[egress-guard] web-scoped hosts whose files do not exist yet (skipped): ${pending.join(", ")}`);
+    expect(stale, `web-scoped hosts their own files no longer name: ${stale.join(", ")}`).toEqual([]);
+    // The store host is D-CONTROL's own and always present.
+    expect(stripComments(readFileSync(path.join(root, "lib/platform/entitlement/store.ts"), "utf8"))).toContain(
+      'STORE_ORIGIN = "https://vyuhalens.com"',
+    );
+  });
+
+  it("v5.0 W3a (plan §7 C4): no web-only host is reachable from the desktop edition", () => {
+    // (1) The desktop shell (Tauri layer) names none of them: its scan checks the GENERAL list only.
+    for (const host of [...Object.keys(WEB_SCOPED_HOSTS), "oraclecloud.com"]) {
+      const tauri = [...walk(path.join(root, "src-tauri", "src"), [".rs"]), path.join(root, "src-tauri", "tauri.conf.json")]
+        .map((f) => stripComments(readFileSync(f, "utf8")))
+        .join("\n");
+      expect(tauri, `the Tauri layer names the web-only host ${host}`).not.toMatch(new RegExp(`://[^"'\\s]*${host.replace(/\./g, "\\.")}`));
+    }
+    // (2) No other source file carries a URL to a web-only host — a client component or a desktop module that did
+    //     would be egress the web-only gates never see. (Copy such as "vyuhalens.com/products/vyuha" is not a URL.)
+    const webFiles = new Set(Object.keys(DYNAMIC_URL_CALL_SITES).filter((f) => f.startsWith("lib/platform/")));
+    const files = ["lib", "app", "components"].flatMap((d) => walk(path.join(root, d), [".ts", ".tsx", ".js", ".mjs"]));
+    const offenders: string[] = [];
+    for (const f of files) {
+      const r = rel(f);
+      if (webFiles.has(r)) continue;
+      const src = stripComments(readFileSync(f, "utf8"));
+      for (const um of src.matchAll(/(?:https?|wss?):\/\/[^"'`\s)]+/gi)) {
+        const h = hostOf(um[0]);
+        if (h && (h in WEB_SCOPED_HOSTS || h.endsWith("oraclecloud.com"))) offenders.push(`${r}: ${h}`);
+      }
+      if (/\bfrom\s+["']@\/lib\/platform\/(?:entitlement\/store|kek\/oci-(?:vault|sign)|replicas\/oci-s3)["']/.test(src) && /^\s*["']use client["']/.test(src)) {
+        offenders.push(`${r}: a client component imports a web-only egress module`);
+      }
+    }
+    expect(offenders).toEqual([]);
+    // (3) The store call refuses on desktop BEFORE any fetch: the edition check is the function's first statement
+    //     (behaviour pinned in tests/entitlement-web.test.ts: desktop → CONTROL_WEB_ONLY, fetch never called).
+    const store = stripComments(readFileSync(path.join(root, "lib/platform/entitlement/store.ts"), "utf8"));
+    const body = store.slice(store.indexOf("export async function refreshEntitlement("));
+    expect(body.indexOf('if (edition() !== "web") throw')).toBeGreaterThan(-1);
+    expect(body.indexOf('if (edition() !== "web") throw')).toBeLessThan(body.indexOf("fetch)(url"));
+  });
+
+  it("v5.0 W3a self-test: a web-scoped host named OUTSIDE its own files is flagged", () => {
+    const v = auditJsSource("components/rogue-store.tsx", `await fetch("https://vyuhalens.com/api/entitlements/x");`);
+    expect(v.map((x) => x.problem).join()).toContain('unlisted host "vyuhalens.com"');
+    expect(auditJsSource("lib/platform/entitlement/store.ts", `const STORE_ORIGIN = "https://vyuhalens.com"; await fetch(url);`)).toEqual([]);
+  });
 });
 
 describe("the guard itself catches what it claims to (fixture self-test)", () => {

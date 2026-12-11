@@ -1,0 +1,32 @@
+# Litestream for the VYUHA web edition (v5.0 W3a, lane D-OPS; R2 §6.3, R2-REVIEW revision 4).
+# Litestream is an EXTERNAL Apache-2.0 binary installed from its GitHub release (RUNBOOK.md step 6) — not an npm
+# dependency. Whole-line comments only (systemd keeps a trailing "# ..." as part of the value).
+#
+# The config it reads is RENDERED by scripts/web-litestream-config.mjs into /var/lib/vyuha/litestream/litestream.yml.
+# ExecStartPre copies it to /run/litestream and writes the sha256 of THAT copy to applied.sha256: the app's replica
+# adapter waits for that hash before a D101 prefix delete, so "dropped from replication" is observed, not assumed.
+# Restarted on every config change by litestream-reload.path (unit text in RUNBOOK.md step 6).
+[Unit]
+Description=Litestream replication of the VYUHA web databases
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vyuha
+Group=vyuha
+EnvironmentFile=/etc/vyuha/replica.env
+RuntimeDirectory=litestream
+RuntimeDirectoryMode=0700
+ExecStartPre=/bin/sh -c 'install -m 0600 /var/lib/vyuha/litestream/litestream.yml /run/litestream/litestream.yml && sha256sum /run/litestream/litestream.yml | cut -d" " -f1 > /var/lib/vyuha/litestream/applied.sha256.tmp && mv -f /var/lib/vyuha/litestream/applied.sha256.tmp /var/lib/vyuha/litestream/applied.sha256'
+ExecStart=/usr/local/bin/litestream replicate -config /run/litestream/litestream.yml
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/vyuha
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

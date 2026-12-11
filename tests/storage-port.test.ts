@@ -302,6 +302,32 @@ describe("web edition — one file per tenant, resolver Proxies", () => {
     expect(await ctx.runWithTenant(tB, () => dbmod.tenantDirs().attachments)).toBe(path.join(path.dirname(nB), "attachments"));
   });
 
+  it("v5.0 W3a forget(t): refuses while leased (TENANT_LEASED, handle untouched); idle → closed + dropped, reopened fresh; rate-card set dropped", async () => {
+    const fsq = await import("@/lib/platform/storage/file-sqlite");
+    const before = port.resolve(tA);
+    let refused: unknown = null;
+    await port.lease(tA, async () => {
+      try {
+        port.forget(tA);
+      } catch (e) {
+        refused = e;
+      }
+    });
+    expect((refused as { code?: string } | null)?.code).toBe("TENANT_LEASED");
+    expect(before.sqlite.open).toBe(true);
+    const rc = (globalThis as { __vyuhaRateCardsRefreshed?: Set<string> }).__vyuhaRateCardsRefreshed;
+    expect(rc?.has(tA)).toBe(true);
+    port.forget(tA);
+    fsq.forgetRateCardRefresh(tA);
+    expect(before.sqlite.open).toBe(false);
+    expect(rc?.has(tA)).toBe(false);
+    port.forget(tA); // absent: a no-op, never a throw (a purge rerun)
+    const after = port.resolve(tA);
+    expect(after.sqlite).not.toBe(before.sqlite);
+    expect(after.db.select().from(zz).all().map((r) => r.v)).toEqual(["A"]);
+    expect(rc?.has(tA)).toBe(true); // the reopen refreshed the rate cards again
+  });
+
   it("2b no request: withRequestTenant / tenantRoute inside runWithTenant use that scope; outside every scope they fail closed", async () => {
     // vitest has no Next request, so headers() throws here exactly as in a job or the snapshot worker.
     expect(await ctx.runWithTenant(tA, () => ctx.withRequestTenant(() => ctx.currentTenant()))).toBe(tA);
@@ -666,5 +692,26 @@ describe("open hooks never import @/lib/db (review revision 3)", () => {
     expect(seen.size, "the walk reached the hook modules and their imports").toBeGreaterThan(10);
     expect([...seen.keys()].map((f) => path.relative(repo, f).replace(/\\/g, "/"))).toContain("lib/queries/risk-cap.ts");
     expect(bad).toEqual([]);
+  });
+});
+
+describe("v5.0 W3a — HandleCache.forget and the desktop refusal (D101 purge)", () => {
+  it("absent / leased (nothing touched) / closed; the desktop port never forgets its one book", async () => {
+    const { HandleCache } = await import("@/lib/platform/storage/handle-cache");
+    const closed: string[] = [];
+    const c = new HandleCache({ cap: 8, idleGraceMs: 0, now: () => 0, close: (h) => closed.push(h.tenant) });
+    const t = "c".repeat(26) as import("@/lib/platform/storage/port").TenantId;
+    expect(c.forget(t)).toBe("absent");
+    c.add({ tenant: t } as unknown as import("@/lib/platform/storage/port").TenantHandle);
+    c.acquire(t);
+    expect(c.forget(t)).toBe("leased");
+    expect(closed).toEqual([]);
+    expect(c.get(t)).toBeDefined();
+    c.release(t);
+    expect(c.forget(t)).toBe("closed");
+    expect(closed).toEqual([t]);
+    expect(c.get(t)).toBeUndefined();
+    const { SingleFileStorage } = await import("@/lib/platform/storage/file-sqlite");
+    expect(() => new SingleFileStorage({ dbFile: path.join(os.tmpdir(), "never-opened.sqlite") }).forget()).toThrow(/never forgotten/);
   });
 });
