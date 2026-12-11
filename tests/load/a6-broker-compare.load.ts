@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { compareBrokers, type CompareTrade } from "@/lib/analytics/broker-compare";
 import type { ChargeRates } from "@/lib/engine/types";
 import { addEpoch, type RatesMap } from "@/lib/engine/rates";
-import { report, rng, time } from "./helpers/measure";
+import { report, rng, timeMedian } from "./helpers/measure";
 
 /**
  * A6 — Broker cost comparison.
@@ -125,8 +125,9 @@ describe("A6 · broker cost comparison at the HEAVY tier", () => {
 
     const half = BROKERS.slice(0, 4);
     const all = BROKERS;
-    const a = time(`${half.length} brokers`, 4_000, () => { compareBrokers(trades, ratesMap, half); });
-    const b = time(`${all.length} brokers`, 4_000, () => { compareBrokers(trades, ratesMap, all); });
+    // Median of three (2026-12-11 root cause, docs/DECISIONS.md): a ratio of single samples reads one outlier as growth.
+    const a = timeMedian(`${half.length} brokers`, 4_000, () => { compareBrokers(trades, ratesMap, half); });
+    const b = timeMedian(`${all.length} brokers`, 4_000, () => { compareBrokers(trades, ratesMap, all); });
     const ratio = a.ms > 0 ? b.ms / a.ms : Infinity;
     report(a, { test: "a6-scaling", ratio });
     report(b, { test: "a6-scaling", ratio });

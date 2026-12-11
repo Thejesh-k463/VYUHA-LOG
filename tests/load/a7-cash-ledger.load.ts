@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openTempDb, type TempDb } from "../helpers/temp-db";
-import { report, rng, time } from "./helpers/measure";
+import { report, rng, timeMedian } from "./helpers/measure";
 import {
   LEDGER_PAGE_SIZE,
   LEDGER_TYPES,
@@ -74,16 +74,33 @@ beforeAll(async () => {
 }, 600_000);
 afterAll(() => t?.cleanup());
 
+describe("A7 · the growth-ratio measurement method (2026-12-11 root cause)", () => {
+  it("one fast outlier sample cannot move the timing a ratio divides by (median of three, never one shot)", () => {
+    // Fake clock: three runs of 10 ms (the outlier), 50 ms, 50 ms — the shape of the 53-vs-68–99 ms A7 baseline.
+    const durations = [10, 50, 50];
+    let t = 0;
+    let i = 0;
+    const now = () => t;
+    const fn = () => {
+      t += durations[i++];
+    };
+    const m = timeMedian("outlier", 1, fn, undefined, now);
+    expect(m.samplesMs).toEqual([10, 50, 50]);
+    expect(m.ms, "a single-shot timing would read the 10 ms outlier and inflate a 4× ratio 5×").toBe(50);
+  });
+});
+
 describe("A7 · /cash data assembly at the HEAVY tier", () => {
   it("grows ~linearly from 20k to 80k entries, and never hangs", () => {
     seedEntries(0, N);
     assemble(); // warm-up: JIT + statement cache
     assemble();
-    const small = time(`/cash assembly n=${N.toLocaleString()}`, N, () => assemble());
+    // Median of three per size (2026-12-11 root cause): ONE fast baseline sample once read as 7.8× growth.
+    const small = timeMedian(`/cash assembly n=${N.toLocaleString()}`, N, () => assemble());
 
     seedEntries(N, N4);
     assemble(); // warm the larger shape once too
-    const large = time(`/cash assembly n=${N4.toLocaleString()}`, N4, () => assemble());
+    const large = timeMedian(`/cash assembly n=${N4.toLocaleString()}`, N4, () => assemble());
 
     report(small, { test: "a7-cash", n: N });
     report(large, { test: "a7-cash", n: N4 });

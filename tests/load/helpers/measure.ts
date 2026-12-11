@@ -39,6 +39,32 @@ export function time(label: string, n: number, fn: () => void): Timing {
 }
 
 /**
+ * The MEDIAN of `samples` runs of `fn` (2026-12-11 root cause, docs/DECISIONS.md "the load suite's growth-ratio
+ * guards are single-shot"). Every growth RATIO divides two timings; with one sample each, a single fast baseline
+ * (53 ms against a normal 68–99 ms at A7's n=20k, measured) read as superlinear growth on unchanged code. The
+ * median of three ignores one outlier either way; min-of-k would keep the fast outlier in the divisor. `now` is
+ * injectable so the method itself is unit-tested (tests/load/a7-cash-ledger.load.ts).
+ */
+export function timeMedian(
+  label: string,
+  n: number,
+  fn: () => void,
+  samples = 3,
+  now: () => number = () => performance.now(),
+): Timing & { samplesMs: number[] } {
+  const runs: number[] = [];
+  for (let i = 0; i < samples; i++) {
+    const t0 = now();
+    fn();
+    runs.push(now() - t0);
+  }
+  const sorted = [...runs].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  const ms = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return { label, ms, n, perItemUs: n > 0 ? (ms * 1000) / n : 0, samplesMs: runs };
+}
+
+/**
  * Results go to a JSON artifact, not just stdout.
  *
  * Load numbers are a trend to read over time, not a pass/fail line — and
@@ -88,10 +114,11 @@ export function growthRatio(
   run(warm as never);
 
   const smallInput = makeInput(n);
-  const small = time(`n=${n}`, n, () => run(smallInput as never));
+  // Median of three per size (timeMedian's header): one outlier sample can no longer move the ratio.
+  const small = timeMedian(`n=${n}`, n, () => run(smallInput as never));
 
   const largeInput = makeInput(n * 4);
-  const large = time(`n=${n * 4}`, n * 4, () => run(largeInput as never));
+  const large = timeMedian(`n=${n * 4}`, n * 4, () => run(largeInput as never));
 
   /**
    * A ratio built on an unmeasurably fast baseline is noise wearing a number.
