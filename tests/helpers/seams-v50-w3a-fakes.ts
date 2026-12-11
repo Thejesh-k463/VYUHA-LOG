@@ -123,15 +123,24 @@ export function fakeS3(onList: (prefix: string) => void) {
 }
 
 /**
- * The replica adapter renders absolute POSIX paths only (`SAFE_PATH` in scripts/web-litestream-config.mjs: a Linux
- * VM). On a Windows dev box the temp root is `C:/…`; this view hands the adapter the drive-less form and maps every
- * fs call back onto the drive, so the REAL adapter code runs unchanged on both. Identity on Linux.
- * `onWrite(file)` observes each write (the drop marker, the config, the applied hash).
+ * The replica adapter renders absolute POSIX paths of a SAFE shape only (`SAFE_PATH` in
+ * scripts/web-litestream-config.mjs, `/^\/[A-Za-z0-9._\/-]+$/` — a Linux VM). The test's real root is a temp dir whose
+ * path the OS picks: `C:\…` on Windows, and on the GitHub Windows runner an 8.3 short name `C:\Users\RUNNER~1\…` whose
+ * `~` the renderer refuses (CI 48740543483: no config written, every purge stuck at deletion-pending — reproduced
+ * locally with a temp path holding spaces). So this view hands the adapter a FIXED virtual root, `/seam-root/…`, for
+ * every path under `root`, and maps every fs call back onto the real dir: the REAL adapter code runs unchanged whatever
+ * the temp path's characters. `onWrite(file)` observes each write (the drop marker, the config, the applied hash).
  */
-export function posixView(sampleAbs: string, onWrite: (file: string) => void) {
-  const drive = /^[A-Za-z]:/.test(sampleAbs) ? sampleAbs.slice(0, 2) : "";
-  const toPosix = (p: string) => (drive ? p.replace(/\\/g, "/").slice(2) : p.replace(/\\/g, "/"));
-  const back = (p: unknown) => (typeof p === "string" && p.startsWith("/") ? drive + p : p);
+export function posixView(root: string, onWrite: (file: string) => void) {
+  const VIRTUAL = "/seam-root";
+  const realRoot = root.replace(/\\/g, "/").replace(/\/+$/, "");
+  const toPosix = (p: string) => {
+    const q = p.replace(/\\/g, "/");
+    if (q !== realRoot && !q.startsWith(`${realRoot}/`)) throw new Error(`posixView: ${p} is outside the seam root`);
+    return VIRTUAL + q.slice(realRoot.length);
+  };
+  const back = (p: unknown) =>
+    typeof p === "string" && (p === VIRTUAL || p.startsWith(`${VIRTUAL}/`)) ? realRoot + p.slice(VIRTUAL.length) : p;
   const fsView = new Proxy(nodeFs, {
     get(target, prop: string) {
       const v = (target as unknown as Record<string, unknown>)[prop];
