@@ -1,5 +1,5 @@
 // v5.0 W3a (lane D-KMS) — re-wrap every web tenant's DEK under the CURRENT OCI Vault key version
-// (design R2 §3.4; review R2-REVIEW revision 6; PLATFORM D99 "OCI Vault first, re-pointed on a host move").
+// (design R2 §3.4; review R2-REVIEW revision 6; PLATFORM D99, excerpt — in full at PLATFORM/DECISIONS.md:275-276: "OCI Vault first, re-pointed on a host move").
 //
 //   npx tsx scripts/web-kek-rewrap.mjs [--dry-run] [--to-env <file>]
 //     VYUHA_TENANT_ROOT               required — <root>/t/<id[0..1]>/<id>/vault.key per tenant

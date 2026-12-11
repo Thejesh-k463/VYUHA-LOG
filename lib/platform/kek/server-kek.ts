@@ -23,8 +23,9 @@ import type { KekPort, OpenedDek } from "./port";
  * key (this module does not import `lib/machine-id.server.ts`, and its import graph never reaches it —
  * tests/secrets-port.test.ts walks it).
  *
- * D99 says the per-tenant KEK comes from the host's KMS (OCI Vault first). This env-sourced key is the
- * stand-in until W3a/W4 wires the KMS; `kekId` records which server key wrapped a file so a rotation
+ * D99 says the per-tenant KEK comes from the host's KMS (OCI Vault first). W3a wired the KMS
+ * (lib/platform/kek/oci-vault.ts); this env key is the dev/test stand-in only (VYUHA_KEK_SOURCE=env-dev-standin,
+ * refused under NODE_ENV=production); `kekId` records which server key wrapped a file so a rotation
  * can find the files it must re-wrap.
  */
 

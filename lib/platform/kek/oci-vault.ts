@@ -7,7 +7,7 @@ import { apiKeyCredential, instancePrincipalCredential, signRequest, type Creden
 
 /**
  * v5.0 W3a (lane D-KMS) — the WEB KEK adapter on OCI Vault (design R2 §3, review R2-REVIEW revisions 5 / 6;
- * PLATFORM D99 "per-tenant KEK from the host's KMS (OCI Vault first, re-pointed on a host move)"; owner
+ * PLATFORM D99 (excerpt; in full at PLATFORM/DECISIONS.md:275-276 and lib/platform/kek/server-kek.ts) "per-tenant KEK from the host's KMS (OCI Vault first, re-pointed on a host move)"; owner
  * 2026-12-11 R2 Q1 "One Vault key, one per user (Recommended)").
  *
  * Envelope: each tenant keeps its own random 32-byte DEK; its key file (`dirs(t).vaultKey`) holds that DEK

@@ -3,7 +3,7 @@ import type { TenantId } from "@/lib/platform/storage/port";
 /**
  * v5.0 W3a — the replica port. Contract committed by the main session before the lanes launch (names and signatures
  * below are fixed: lane D-CONTROL's D101 purge calls them in R2-REVIEW revision 4's order — drop the DB from the
- * Litestream config + restart, wait → forgetTenant → delete dir → delete prefix → receipt). Lane D-OPS owns it.
+ * Litestream config + restart, wait → forgetTenant → receipt counted (before any delete) → delete dir → delete prefix → status purged). Lane D-OPS owns it.
  *
  * Adapters: "none" (desktop, tests, a web dev run — no replication configured) and "litestream-oci"
  * (`./oci-s3.ts`: Litestream config regeneration + the OCI S3-compatible prefix delete). `replicaPort()` picks by env

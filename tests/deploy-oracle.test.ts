@@ -193,7 +193,7 @@ describe("RUNBOOK + cloudflared.md carry the binding revisions", () => {
   });
   it("revision 4: versioning OFF, the purge order, re-runnable", () => {
     expect(RUNBOOK).toMatch(/Object Versioning: DISABLED/);
-    expect(RUNBOOK).toMatch(/drop the DB from the Litestream config \+\s*restart, wait[^→]*→ `forgetTenant` → delete the tenant dir → delete the prefix/);
+    expect(RUNBOOK).toMatch(/drop the DB from the Litestream config \+\s*restart, wait[^→]*→ `forgetTenant` → the receipt's counts written \(before any delete\) → delete the tenant dir → delete the prefix/);
     expect(RUNBOOK).toMatch(/web-purge-replicas\.mjs --tenant <id>/);
   });
   it("revision 6: rule before start on a rebuild; the re-wrap on the OLD VM with a named temporary identity", () => {

@@ -5,7 +5,7 @@ app objects may sit in the store's zone when the owner creates them with his sig
 only, and NO credential on the Oracle server can change the store's zone, Worker or DNS.
 Owner on DNS: "That statement (never to touch that zone) is not a rule that is to make payment gateway website sensitive
 data unaffected , do it when it is best point of time and update me i will approve and sign in when you want".
-STANDING: no session touches DNS / Cloudflare for vyuhalens.com; the VM holds only the tunnel-run token, pasted by the owner.
+DNS / Cloudflare for vyuhalens.com: only with the owner's approval and his sign-in, never touching the store's own records (owner, docs/DECISIONS.md :11023 — quoted in full in RUNBOOK.md); the VM holds only the tunnel-run token, pasted by the owner.
 
 ## What exists, and who creates it
 

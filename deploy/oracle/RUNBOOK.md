@@ -9,7 +9,7 @@ revisions 4, 6, 7, 10; `01-ORIGIN-LOCK.md`. Rulings served (verbatim):
 - Owner on DNS: "That statement (never to touch that zone) is not a rule that is to make payment gateway website sensitive
   data unaffected , do it when it is best point of time and update me i will approve and sign in when you want".
 - Owner R2 Q2: "Yes, full IP for 180 days (Recommended)".
-- STANDING: no session touches DNS / Cloudflare for vyuhalens.com; the VM holds only the tunnel-run token, pasted by the owner.
+- DNS / Cloudflare for vyuhalens.com: only with the owner's approval and his sign-in, never touching the store's own records (owner, docs/DECISIONS.md :11023, narrowing the earlier "never touch that zone": "That statement (never to touch that zone) is not a rule that is to make payment gateway website sensitive data unaffected , do it when it is best point of time and update me i will approve and sign in when you want"); the VM holds only the tunnel-run token, pasted by the owner.
 
 **Running a script that needs the env files (SESSION).** Never `source`, `cat` or copy `web.env` / `replica.env`.
 Run the script under systemd, which reads the files as root and hands them only to the child:
@@ -155,7 +155,7 @@ WantedBy=timers.target
 UNVERIFIED until W4: that `PathChanged=` fires on the renderer's tmp + rename (if not, use `PathModified=`), and that a
 restart resumes the generation rather than re-uploading every book.
 D101 order (R2-REVIEW rev. 4, run by the app's purge; re-runnable after a crash): drop the DB from the Litestream config +
-restart, wait (`applied.sha256` equals the rendered config) → `forgetTenant` → delete the tenant dir → delete the prefix
+restart, wait (`applied.sha256` equals the rendered config) → `forgetTenant` → the receipt's counts written (before any delete) → delete the tenant dir → delete the prefix
 `t/<id>/` → receipt. Ops re-run of a half-done prefix delete (env run): `scripts/web-purge-replicas.mjs --tenant <id>`
 (`--dry-run` lists without deleting).
 
@@ -197,7 +197,7 @@ the same way (`/var/lib/vyuha/control/control.sqlite`).
 - **Rebuild on OCI: update the dynamic-group rule BEFORE start.** The rule in step 0.2 pins ONE instance OCID; a rebuilt VM
   has a new OCID and primes no tenant key (secrets unreadable, journal still open) until the **OWNER** edits the rule to the
   new OCID — or uses the `instance.compartment.id` form from step 0.2.
-- **Move to another host / KMS (D99 "re-pointed on a host move")**: the re-wrap (`scripts/web-kek-rewrap.mjs`, lane D-KMS)
+- **Move to another host / KMS (D99, excerpt — in full at the top of this file: "re-pointed on a host move")**: the re-wrap (`scripts/web-kek-rewrap.mjs`, lane D-KMS)
   runs ON THE OLD VM, BEFORE it is shut down, because only the old VM's instance principal can Decrypt under the old key.
   For that run the old VM holds the NEW host's KMS credential TEMPORARILY: the identity is a dedicated IAM user on the new
   host, `vyuha-rewrap`, whose only policy is `use keys` (Encrypt) on the new host's `vyuha-tenant-kek`. The **OWNER** creates
