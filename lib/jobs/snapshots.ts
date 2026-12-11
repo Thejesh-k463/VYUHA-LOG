@@ -298,7 +298,7 @@ function liveMigrations(live: Database.Database): number {
  *   5. `restoreDatabase` — one transaction; any throw rolls the lot back.
  * The envelope carries no attachments, so screenshots on disk stay as they are.
  */
-export function restoreSnapshot(name: string, opts: SnapshotOptions = {}): Promise<{ ok: boolean; message: string; prerestore?: string; restored?: number }> {
+export function restoreSnapshot(name: string, opts: SnapshotOptions = {}): Promise<{ ok: boolean; message: string; prerestore?: string; restored?: number; brokerConnectionsDropped?: number }> {
   return exclusive(async (h) => {
     if (!snapshotKind(name)) return { ok: false, message: "Not a snapshot name." };
     const dir = h.dirs.snapshots;

@@ -100,7 +100,9 @@ describe("scripts/license-backup.mjs", () => {
 
     const bad = run(["--restore", vkb, "--out", path.join(tmp, "x")], { VYUHA_BACKUP_PASSPHRASE: "nope" });
     expect(bad.status).not.toBe(0);
-  });
+    // Spawns the script five times (bundle, refuse, inspect, restore, refuse): measured 1,540 ms alone locally
+    // (2026-12-11, --reporter=verbose); it timed out at the 5 s default twice under the full parallel verify.
+  }, 20_000);
 
   it("no passphrase and no TTY → refuses rather than hangs", () => {
     const r = run([path.join(tmp, "nopass")], { VYUHA_LICENSE_PEM: path.join(tmp, "p.pem"), VYUHA_LICENSE_LEDGER: path.join(tmp, "l.jsonl"), VYUHA_BACKUP_PASSPHRASE: "" });

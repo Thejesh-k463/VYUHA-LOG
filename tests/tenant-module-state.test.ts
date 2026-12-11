@@ -20,6 +20,11 @@ import { TENANT_STATE_REGISTRY, type StateKind, type TenantStateEntry } from "./
  *              process state whichever function writes it)
  *   prepare    a `.prepare(` evaluated at module scope (a top-level initializer, statement or IIFE)
  *   connection `new Database(` evaluated at module scope
+ *   tenant-memo a call of a lib/platform/storage/tenant-memo.ts constructor (tenantStore / tenantState /
+ *              sharedState / tenantInflight / perConnection, or an import alias of one) evaluated at module
+ *              scope; named `<constructor>:<declaration>`. The same call inside a function body is not
+ *              module scope (the `.prepare(` rule) — `sharedState` there still holds process-wide state,
+ *              so read each new caller; this kind sees only the module-scope holders (v5.0 W3a-0).
  *
  * "Module scope" = evaluated when the module loads: everything outside function and method
  * bodies, EXCEPT an immediately-invoked function, whose body runs at load.
@@ -41,6 +46,10 @@ export interface StateFinding {
 }
 
 const COLLECTIONS: Record<string, StateKind> = { Map: "map", Set: "set", WeakMap: "weakmap", WeakSet: "weakset" };
+
+/** lib/platform/storage/tenant-memo.ts's state constructors (v5.0 W3a-0: W2 moved process state behind them). */
+// + tenantTable (exported tenant-memo.ts:30; R2-REVIEW §7: it "joins the scanner five names" — no caller today).
+const TENANT_MEMO_CTORS: readonly string[] = ["tenantStore", "tenantState", "sharedState", "tenantInflight", "perConnection", "tenantTable"];
 
 const unparen = (n: ts.Node): ts.Node => {
   let p = n.parent;
@@ -78,9 +87,22 @@ const nameText = (n: ts.Node | undefined, sf: ts.SourceFile): string => (n ? n.g
 
 export function scanModuleState(file: string, text: string): StateFinding[] {
   // A file with none of the tokens every kind needs cannot produce a finding — skip its parse (~40% of files).
-  if (!/\b(?:let|var)\b|globalThis|\.prepare\b|new\s+Database\b|new\s+(?:Weak)?(?:Map|Set)\b/.test(text)) return [];
+  if (!/\b(?:let|var)\b|globalThis|\.prepare\b|new\s+Database\b|new\s+(?:Weak)?(?:Map|Set)\b|\b(?:tenantStore|tenantState|sharedState|tenantInflight|perConnection)\b/.test(text))
+    return [];
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   if (isClientModule(sf)) return [];
+  // Local names bound to a tenant-memo constructor: the constructor's own name always, plus any
+  // `import { tenantStore as x }` alias from a module whose path ends in tenant-memo.
+  const memoLocal = new Map<string, string>(TENANT_MEMO_CTORS.map((c) => [c, c]));
+  for (const st of sf.statements) {
+    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier) || !/tenant-memo$/.test(st.moduleSpecifier.text)) continue;
+    const nb = st.importClause?.namedBindings;
+    if (nb && ts.isNamedImports(nb))
+      for (const el of nb.elements) {
+        const orig = (el.propertyName ?? el.name).text;
+        if (TENANT_MEMO_CTORS.includes(orig)) memoLocal.set(el.name.text, orig);
+      }
+  }
   const out: StateFinding[] = [];
   const add = (node: ts.Node, kind: StateKind, name: string) =>
     out.push({ file, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, kind, name });
@@ -169,6 +191,16 @@ export function scanModuleState(file: string, text: string): StateFinding[] {
     }
     if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "Database") {
       add(n, "connection", ownerName(n));
+    }
+    // A tenant-memo constructor evaluated at load: `x(` for an imported name, or `ns.x(` through a namespace import.
+    if (ts.isCallExpression(n)) {
+      const callee = n.expression;
+      const ctor = ts.isIdentifier(callee)
+        ? memoLocal.get(callee.text)
+        : ts.isPropertyAccessExpression(callee) && TENANT_MEMO_CTORS.includes(callee.name.text)
+          ? callee.name.text
+          : undefined;
+      if (ctor) add(n, "tenant-memo", `${ctor}:${ownerName(n)}`);
     }
     ts.forEachChild(n, visitModuleScope);
   };
@@ -295,6 +327,35 @@ describe("A-SCAN — the scanner sees every kind it guards (inline fixtures)", (
       // 22 TABLE: a seeded, never-mutated, unexported table is a constant, not state
       "23 set grown",
       "24 map SHARED",
+    ]);
+  });
+
+  it("reports each tenant-memo constructor called at module scope (alias and namespace too), and none function-local", () => {
+    const MEMO = [
+      `import { tenantStore, tenantState, sharedState, tenantInflight, perConnection as perConn } from "@/lib/platform/storage/tenant-memo";`,
+      `import * as memo from "@/lib/platform/storage/tenant-memo";`,
+      `const store = tenantStore(() => ({ n: 0 }));`,
+      `const slot = tenantState("x.slot", () => ({ n: 0 }));`,
+      `const files = sharedState("x.files", () => new Map());`,
+      `const first = tenantInflight("x.run", "k", async () => 1);`,
+      `const stmt = perConn((c: { prepare(s: string): unknown }) => c.prepare("select 1"));`,
+      `const viaNs = memo.sharedState("x.ns", () => ({}));`,
+      `export function later() {`,
+      `  const a = tenantStore(() => 0); const b = tenantState("y", () => 0); const c = sharedState("y", () => 0);`,
+      `  return [a, b, c, tenantInflight("y", "k", async () => 1), perConn(() => 0), memo.tenantState("z", () => 0)];`,
+      `}`,
+      `const lazySlot = () => tenantState("x.lazy", () => ({ held: false }));`,
+      `const table = memo.tenantTable<number>("x.table");`,
+    ].join("\n");
+    const got = scanModuleState("memo-fixture.ts", MEMO).map((f) => `${f.line} ${f.kind} ${f.name}`);
+    expect(got).toEqual([
+      "3 tenant-memo tenantStore:store",
+      "4 tenant-memo tenantState:slot",
+      "5 tenant-memo sharedState:files",
+      "6 tenant-memo tenantInflight:first",
+      "7 tenant-memo perConnection:stmt",
+      "8 tenant-memo sharedState:viaNs",
+      "14 tenant-memo tenantTable:table",
     ]);
   });
 

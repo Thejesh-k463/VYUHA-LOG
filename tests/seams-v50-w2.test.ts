@@ -343,17 +343,39 @@ describe("web edition — cross-lane seams (handles: 1, vault on)", () => {
     const { dumpDatabase } = await import("@/lib/backup");
     const stored = () => (sqlite.prepare("SELECT api_key AS k FROM broker_connections WHERE broker = 'openalgo'").get() as { k: string }).k;
     const ct = await x.run(stored);
+    type ConnRow = { account_id: number; broker: string; api_key: string; auth_json: string | null; access_token: string };
+    const saved = await x.run(
+      () => sqlite.prepare("SELECT account_id, broker, api_key, auth_json, access_token FROM broker_connections WHERE broker = 'openalgo'").get() as ConnRow,
+    );
     const keyBytes = fs.readFileSync(x.dirs.vaultKey);
     const exported = JSON.stringify(await x.run(() => dumpDatabase(false)));
     const taken = await x.run(() => runSnapshotJob({ now: NOW, force: true }));
     await x.run(() => void sqlite.prepare("UPDATE broker_connections SET api_key = 'CLOBBERED' WHERE broker = 'openalgo'").run());
     const r = await x.run(() => restoreSnapshot(taken.taken[0], { now: NOW }));
+    // v5.0 W3a-0 — PLATFORM D48 "the web tier never holds broker credentials": a web restore (a snapshot
+    // included, R2-REVIEW rev. 8 item 8) drops every broker_connections row and says so.
+    const rowsAfterRestore = await x.run(() => (sqlite.prepare("SELECT COUNT(*) AS n FROM broker_connections").get() as { n: number }).n);
+    const keyFileAfterRestore = fs.readFileSync(x.dirs.vaultKey).equals(keyBytes);
+    // Put the saved ciphertext back so the vault reads below (decrypt in X, unreadable from Y), 2c and §5.2
+    // keep testing what they test — the DEK still comes from the tenant's own key file.
+    await x.run(
+      () =>
+        void sqlite
+          .prepare("INSERT INTO broker_connections (account_id, broker, api_key, auth_json, access_token) VALUES (?, ?, ?, ?, ?)")
+          .run(saved.account_id, saved.broker, saved.api_key, saved.auth_json, saved.access_token),
+    );
     resetVaultCache(); // the DEK must come back from the tenant's key file, not a warm cache
     const xRead = await x.run(() => readSecret(stored()));
     const yRead = await other(y, x).run(() => readSecret(ct));
     const yOwn = await other(y, x).run(() => readSecret(stored()));
     return {
       snapshot: taken.ok && r.ok,
+      webRestore: {
+        rowsAfterRestore,
+        dropped: r.brokerConnectionsDropped,
+        namesCode: r.message.includes("BROKER_API_WEB_OFF"),
+        keyFileAfterRestore,
+      },
       xRead: xRead.ok ? xRead.value : null,
       yReadsX: yRead.ok,
       yOwn: yOwn.ok ? yOwn.value : null,
@@ -365,12 +387,15 @@ describe("web edition — cross-lane seams (handles: 1, vault on)", () => {
 
   // A snapshot (two worker verifies) + a pre-restore snapshot + a restore: measured 2.3-2.8 s for the same
   // shape in tests/tenant-leak-data.test.ts (2026-12-11); 30 s covers the Windows runner (AGENTS "Testing").
-  it("2b A→B — A's vault secret survives A's snapshot backup/restore (DEK file untouched) and stays unreadable in B", { timeout: 30_000 }, async () => {
-    expect(await secretSurvives(t.a, t.b)).toEqual({ snapshot: true, xRead: KEY.a, yReadsX: false, yOwn: KEY.b, keyFileUntouched: true, exportCarries: { ciphertext: false, plaintext: false } });
+  // v5.0 W3a-0 (PLATFORM D48): the web restore DROPS the connection row and names BROKER_API_WEB_OFF; the key file
+  // is untouched; the saved ciphertext, put back by hand, still decrypts in X only.
+  const WEB_RESTORE = { rowsAfterRestore: 0, dropped: 1, namesCode: true, keyFileAfterRestore: true };
+  it("2b A→B — A's snapshot restore drops the broker row on web (D48); A's vault secret, put back, decrypts in A (DEK file untouched) and stays unreadable in B", { timeout: 30_000 }, async () => {
+    expect(await secretSurvives(t.a, t.b)).toEqual({ snapshot: true, webRestore: WEB_RESTORE, xRead: KEY.a, yReadsX: false, yOwn: KEY.b, keyFileUntouched: true, exportCarries: { ciphertext: false, plaintext: false } });
   });
 
-  it("2b B→A — B's vault secret survives B's snapshot backup/restore and stays unreadable in A", { timeout: 30_000 }, async () => {
-    expect(await secretSurvives(t.b, t.a)).toEqual({ snapshot: true, xRead: KEY.b, yReadsX: false, yOwn: KEY.a, keyFileUntouched: true, exportCarries: { ciphertext: false, plaintext: false } });
+  it("2b B→A — the same in B: the web restore drops B's broker row (D48); the secret, put back, decrypts in B and stays unreadable in A", { timeout: 30_000 }, async () => {
+    expect(await secretSurvives(t.b, t.a)).toEqual({ snapshot: true, webRestore: WEB_RESTORE, xRead: KEY.b, yReadsX: false, yOwn: KEY.a, keyFileUntouched: true, exportCarries: { ciphertext: false, plaintext: false } });
   });
 
   // ── 2c: a live-feed provider built in X, its pump tick fired inside a Y request (C-STATE × C-SECRETS) ──

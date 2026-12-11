@@ -32,7 +32,8 @@ export type StateKind =
   | "static" // class static property holding a Map/Set/WeakMap/WeakSet
   | "globalThis" // a cast of / write to `globalThis` (anywhere: it is process state wherever it is written)
   | "prepare" // a `.prepare(` call evaluated at module scope (incl. a top-level initializer or IIFE)
-  | "connection"; // `new Database(` evaluated at module scope
+  | "connection" // `new Database(` evaluated at module scope
+  | "tenant-memo"; // a tenant-memo.ts constructor called at module scope; name = `<constructor>:<declaration>`
 
 export type W2Lane = "C-DATA" | "C-STATE" | "C-SECRETS" | "B-PORT";
 
@@ -53,13 +54,22 @@ export const W2 = (file: string, kind: StateKind, name: string, breaker: number,
 });
 const OK = (file: string, kind: StateKind, name: string, reason: string): TenantStateEntry => ({ file, kind, name, status: "BENIGN", reason });
 
-/** Scan at HEAD 459e3d9 (2026-12-10): 39 findings. */
+/** Scan at HEAD 459e3d9 (2026-12-10): 39 findings. v5.0 W3a-0 (2026-12-11, on f794c19): + 6 tenant-memo findings. */
 export const TENANT_STATE_REGISTRY: TenantStateEntry[] = [
   // ── RECORDED-W2: breakers W2 removes — EMPTY since W2 (2026-12-11); each row below is its fixed form ──
   // §2 rows 1, 2, 6, 7a-7d — FIXED in W2 C-STATE (2026-12-11): search statements memoised per real connection,
   // the edge-clinic in-flight map, the live-feed provider, telegram / fo-ban / fo-bhavcopy / the backfill lock all
-  // keyed by tenant through lib/platform/storage/tenant-memo.ts (its tables are invisible to this scanner — the
-  // tenant-memo helper itself is registered below and tests/tenant-leak-state.test.ts pins each row's behaviour).
+  // keyed by tenant through lib/platform/storage/tenant-memo.ts (the helper's own slot is registered below and
+  // tests/tenant-leak-state.test.ts pins each row's behaviour). Since v5.0 W3a-0 the scanner also sees a module-scope
+  // CALL of a tenant-memo constructor (kind "tenant-memo", read 2026-12-11); every holder below is keyed by tenant or
+  // by connection. No module-scope `sharedState(` / `tenantState(` / `tenantInflight(` exists: each sits in a function
+  // body (auto-mtm / fo-bhavcopy public NSE files, the registry's test switch, backfill lock, openalgo socket).
+  OK("lib/jobs/fo-ban.ts", "tenant-memo", "tenantStore:pendingByTenant", "§2 row 7b: keyed by TenantId (pendingSlot() = .get() of the tenant in scope); holds that book's after-enable run promise only"),
+  OK("lib/jobs/telegram-alerts.ts", "tenant-memo", "tenantStore:inFlightByTenant", "§2 row 7a: keyed by TenantId; each tenant's own in-flight run map, read via tenantInflight(inFlightByTenant, …)"),
+  OK("lib/quotes/registry.ts", "tenant-memo", "tenantStore:feeds", "§2 row 6: keyed by TenantId (feedSlot() = .get()); each book's own cached live-feed provider, bounded by MAX_TENANT_FEEDS"),
+  OK("lib/queries/search.ts", "tenant-memo", "perConnection:tradeStmt", "§2 row 1: WeakMap keyed by the REAL connection (liveConnection(): the tenant's resolved handle on web); a statement never crosses books"),
+  OK("lib/queries/search.ts", "tenant-memo", "perConnection:ledgerStmt", "§2 row 1: WeakMap keyed by the REAL connection (liveConnection(): the tenant's resolved handle on web); a statement never crosses books"),
+  OK("lib/queries/search.ts", "tenant-memo", "perConnection:auditStmt", "§2 row 1: WeakMap keyed by the REAL connection (liveConnection(): the tenant's resolved handle on web); a statement never crosses books"),
   OK("lib/platform/storage/tenant-memo.ts", "globalThis", "g", "W2 C-STATE: the tenant-keyed tables (TenantId → state) plus the shared PUBLIC NSE files (ban list, F&O bhavcopy) fetched once per process on web; no book data shared"),
   OK("lib/quotes/openalgo-stream.ts", "globalThis", "processSlot", "W2 C-STATE: the desktop-only socket slot (__vyuhaOpenAlgoSocket, read by two tests); web uses a per-tenant tenant-memo slot captured at stream creation"),
   // §2 row 3 / 3b — one DEK per process; the vault sweep runs once per process.

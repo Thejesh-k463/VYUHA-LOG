@@ -25,6 +25,7 @@ import {
   isEncryptedBackup,
   settingsMachineBlank,
 } from "@/lib/backup-format";
+import { webBrokerApiRefusal } from "@/lib/platform/broker-web-gate";
 
 // P0.4 — backup/restore engine. Operates through the live Drizzle connection so it
 // works without juggling file handles. Restore is transactional (all-or-nothing).
@@ -236,6 +237,18 @@ export function previewBackup(value: unknown, password = "") {
   const v = validateBackup(decoded);
   if (!v.ok) return v;
   const d = decoded as BackupEnvelope;
+  // v5.0 W3a-0 — PLATFORM D48: on the web edition restoreDatabase drops every broker_connections row, so the
+  // preview states them as dropped rather than counting them as restored. Desktop: the return below, unchanged.
+  if (webBrokerApiRefusal() !== null) {
+    const brokerConnectionsDropped = (v.tables?.broker_connections ?? []).length;
+    const counts: Record<string, number> = { ...(d.counts ?? {}) };
+    if ("broker_connections" in counts) counts.broker_connections = 0;
+    const message =
+      brokerConnectionsDropped > 0
+        ? `Backup is valid. ${brokerConnectionsDropped} broker connection${brokerConnectionsDropped === 1 ? "" : "s"} will not be restored — the web edition holds no broker credentials (BROKER_API_WEB_OFF).`
+        : "Backup is valid.";
+    return { ok: true, message, version: d.version, createdAt: d.createdAt, counts, totalRows: Object.values(counts).reduce((s, n) => s + Number(n || 0), 0), attachments: d.attachments?.length ?? 0, brokerConnectionsDropped, dump: d };
+  }
   return { ok: true, message: "Backup is valid.", version: d.version, createdAt: d.createdAt, counts: d.counts, totalRows: Object.values(d.counts ?? {}).reduce((s, n) => s + Number(n || 0), 0), attachments: d.attachments?.length ?? 0, dump: d };
 }
 
@@ -255,7 +268,7 @@ export function previewBackup(value: unknown, password = "") {
  * asymmetry of guessing wrong is total: an orphaned file on disk is invisible
  * and reclaimable, a deleted screenshot is gone. So the files stay.
  */
-export function restoreDatabase(dump: unknown): { ok: boolean; message: string; restored?: number } {
+export function restoreDatabase(dump: unknown): { ok: boolean; message: string; restored?: number; brokerConnectionsDropped?: number } {
   const v = validateBackup(dump);
   if (!v.ok) return { ok: false, message: v.message };
   const tables = v.tables!;
@@ -291,7 +304,13 @@ export function restoreDatabase(dump: unknown): { ok: boolean; message: string; 
   // machine, not to the journal being restored.
   const machineSettings = db.select().from(schema.settings).all()[0] as Record<string, unknown> | undefined;
 
-  let result: { ok: boolean; message: string; restored: number };
+  // v5.0 W3a-0 — PLATFORM D48 "the web tier never holds broker credentials": on the web edition EVERY
+  // broker_connections row is dropped (an older unredacted backup or a local snapshot carries the apiKey),
+  // inside the same transaction — no throw, so invariant 10 is untouched — and the result says so.
+  // Desktop: `webBrokerOff` is false and the restore is byte-identical.
+  const webBrokerOff = webBrokerApiRefusal() !== null;
+  let brokerConnectionsDropped = 0;
+  let result: { ok: boolean; message: string; restored: number; brokerConnectionsDropped?: number };
   try {
     result = db.transaction((tx) => {
       for (const name of [...BACKUP_TABLES].reverse()) {
@@ -318,6 +337,10 @@ export function restoreDatabase(dump: unknown): { ok: boolean; message: string; 
           // restoring it would render a connection that cannot pull and can
           // only confuse. The user re-connects on the Import screen instead.
           if (name === "broker_connections" && !r.apiKey) continue;
+          if (name === "broker_connections" && webBrokerOff) {
+            brokerConnectionsDropped++;
+            continue;
+          }
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           tx.insert(TABLE_MAP[name]).values(r as any).run();
           restored++;
@@ -437,7 +460,15 @@ export function restoreDatabase(dump: unknown): { ok: boolean; message: string; 
       // transaction (`sqlite` is the connection `db` wraps, so the raw
       // statements join it; the fix's own transaction() becomes a savepoint).
       rerunDataFixesAfterRestore(sqlite);
-      return { ok: true, message: `Restored ${restored} rows across ${tablesRestored} table${tablesRestored === 1 ? "" : "s"}.`, restored };
+      const message = `Restored ${restored} rows across ${tablesRestored} table${tablesRestored === 1 ? "" : "s"}.`;
+      if (webBrokerOff) {
+        const dropped =
+          brokerConnectionsDropped > 0
+            ? ` ${brokerConnectionsDropped} broker connection${brokerConnectionsDropped === 1 ? " was" : "s were"} not restored — the web edition holds no broker credentials (BROKER_API_WEB_OFF); import your tradebook files instead.`
+            : "";
+        return { ok: true, message: `${message}${dropped}`, restored, brokerConnectionsDropped };
+      }
+      return { ok: true, message, restored };
     });
   } catch (e) {
     if (replaceAttachments) fs.rmSync(stagingDir, { recursive: true, force: true });
@@ -455,7 +486,7 @@ export function restoreDatabase(dump: unknown): { ok: boolean; message: string; 
     } catch (e) {
       // The journal is already restored and correct; only the screenshots are
       // in doubt. Say so plainly rather than reporting a clean success.
-      return { ok: true, message: `${result.message} Screenshots could not be swapped in (${e instanceof Error ? e.message : "unknown error"}) — see ${path.basename(stagingDir)}.`, restored: result.restored };
+      return { ok: true, message: `${result.message} Screenshots could not be swapped in (${e instanceof Error ? e.message : "unknown error"}) — see ${path.basename(stagingDir)}.`, restored: result.restored, ...(result.brokerConnectionsDropped !== undefined ? { brokerConnectionsDropped: result.brokerConnectionsDropped } : {}) };
     }
   }
 

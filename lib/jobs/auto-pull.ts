@@ -21,6 +21,7 @@ import { keepUnfetched, keepUnfetchedAndStamp } from "@/lib/import/dhan-unfetche
 import { toParsedFile as upstoxToParsedFile, normalizeUpstoxTrades, fetchUpstoxTrades } from "@/lib/import/api/upstox";
 import { fetchKotakTrades, kotakLogin, normalizeKotakTrades, toParsedFile as kotakToParsedFile } from "@/lib/import/api/kotakneo";
 import { pullAckCurrent } from "@/lib/domain/broker-pull-disclosure";
+import { webBrokerApiRefusal } from "@/lib/platform/broker-web-gate";
 
 // Opt-in auto-pull on launch (v3.6, WS3) — the auto-MTM render-guard pattern,
 // NO scheduler subsystem: AutoPullRunner fires the route once per browser
@@ -396,6 +397,13 @@ async function realPullOne(conn: ConnRow, today: string): Promise<AutoPullEntry>
 }
 
 export async function runAutoPull(now = new Date(), pullOne: PullOne = realPullOne): Promise<AutoPullOutcome> {
+  // v5.0 W3a-0 — PLATFORM D48 (+ Q61): the web edition never reads, stores or uses a broker credential, so the
+  // sweep is a no-op there — BEFORE any db touch (a scheduler tick may hold no tenant scope) and never a throw.
+  const webOff = webBrokerApiRefusal();
+  if (webOff) {
+    console.warn(`[auto-pull] ${webOff.code}: ${webOff.message}`);
+    return { ran: false, reason: `${webOff.code}: ${webOff.message}`, date: null, line: null, summary: [] };
+  }
   const s = db.select().from(settingsTable).limit(1).all()[0];
   const none = (reason: string): AutoPullOutcome => ({ ran: false, reason, date: null, line: null, summary: [] });
   if (!s) return none("No settings row.");

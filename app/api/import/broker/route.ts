@@ -78,6 +78,7 @@ import { istWallClockIso, todayIstIso } from "@/lib/domain/trading-day";
 import { listBrokerConnections } from "@/lib/queries/broker-connections";
 import { encryptSecret, readSecret, sweepPlaintextSecrets } from "@/lib/vault";
 import { tenantRoute } from "@/lib/platform/storage/tenant-context";
+import { brokerApiWebOffBody, webBrokerApiRefusal } from "@/lib/platform/broker-web-gate";
 
 export const runtime = "nodejs";
 
@@ -477,6 +478,10 @@ function currentOpenAlgoGate() {
 }
 
 export const GET = tenantRoute(async function GET() {
+  // v5.0 W3a-0 — PLATFORM D48 "the web tier never holds broker credentials" (+ Q61): on the web edition
+  // the listing is refused BEFORE the sweep / decrypt below reads a stored credential. Desktop: null, a no-op.
+  const webOff = webBrokerApiRefusal();
+  if (webOff) return NextResponse.json(brokerApiWebOffBody(webOff), { status: webOff.status });
   sweepPlaintextSecrets(); // upgrade any pre-vault plaintext rows (v2.99.80)
   // Scoping, the legacy openalgo → openalgo:<underlying> rename and account
   // names all live in the query module — the aggregate view lists EVERY
@@ -785,6 +790,10 @@ async function pullKotak(c: PullBrokerCtx): Promise<NextResponse | ParsedFile> {
 }
 
 export const POST = tenantRoute(async function POST(req: Request) {
+  // v5.0 W3a-0 — PLATFORM D48 (+ Q61): every action (save / pull / disconnect / clear-unfetched) is refused on
+  // the web edition before the body — which carries the key — is even parsed. Desktop: null, a no-op.
+  const webOff = webBrokerApiRefusal();
+  if (webOff) return NextResponse.json(brokerApiWebOffBody(webOff), { status: webOff.status });
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") {
     return NextResponse.json({ ok: false, message: "Bad request" }, { status: 400 });

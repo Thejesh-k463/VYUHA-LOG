@@ -210,7 +210,9 @@ describe("B4 heat basis — the Live Desk and /risk agree about one book", () =>
     expect(heat.openRiskP).toBe(100000); // 10 × (1000 − 900) in paise
     expect(e.openRiskLowerBound).toBe(true);
     expect(e.openRiskPct).not.toBe(0);
-  });
+    // Renders the /risk page and the desk: measured 1,409 ms alone locally (2026-12-11, --reporter=verbose); it
+    // timed out at the 5 s default twice under the full parallel verify.
+  }, 20_000);
 
   // DEFECT (seam pass v4.9.0 W0 part 2): lib/analytics/exposure.ts:287-288 — a STAGED position whose open tranche
   // has no stop counts `mtm × qty` as open risk ("unstopped: the whole position is the risk"), so with no stop
