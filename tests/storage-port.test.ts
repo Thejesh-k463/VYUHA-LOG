@@ -481,9 +481,9 @@ describe("web edition — one file per tenant, resolver Proxies", () => {
     expect(rates).toBe(templateRates);
   });
 
-  it("7b web open hooks run in the order migrate → rateCards → dataFixes", async () => {
+  it("7b web open hooks run in the order brokerPurge → migrate → rateCards → dataFixes (F4 B′: the purge precedes the pre-migrate copy)", async () => {
     const { WEB_OPEN_HOOKS } = await import("@/lib/platform/storage/file-sqlite");
-    expect(WEB_OPEN_HOOKS.map((h) => h.name)).toEqual(["migrate", "rateCards", "dataFixes"]);
+    expect(WEB_OPEN_HOOKS.map((h) => h.name)).toEqual(["brokerPurge", "migrate", "rateCards", "dataFixes"]);
   });
 
   it("8 no implicit create: an unprovisioned id throws and leaves no file", () => {

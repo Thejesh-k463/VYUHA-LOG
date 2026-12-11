@@ -508,7 +508,9 @@ describe("web edition — cross-lane seams (handles: 1, vault on)", () => {
     const { sqlite } = await import("@/lib/db");
     const ctx = t.ctx;
     const stored = () => (sqlite.prepare("SELECT api_key AS k FROM broker_connections WHERE broker = 'openalgo'").get() as { k: string }).k;
-    const primed = await x.run(() => ({ hits: searchTradeIds(xWord, 1), handle: ctx.currentHandle() }));
+    // The ciphertext is read BEFORE the eviction: since F4 B′ (2026-12-11) a web re-open purges every
+    // broker_connections row (PLATFORM D48), so the reopened book no longer holds it — the vault read stays the check.
+    const primed = await x.run(() => ({ hits: searchTradeIds(xWord, 1), handle: ctx.currentHandle(), cipher: stored() }));
     // 1. Leased: inside x's scope (runWithTenant holds a lease) y opens past the grace — x must stay open.
     const leasedSurvived = await x.run(async () => {
       clock += 60_000;
@@ -520,7 +522,7 @@ describe("web edition — cross-lane seams (handles: 1, vault on)", () => {
     const yHits = await other(y, x).run(() => searchTradeIds(yWord, 1));
     const evicted = !primed.handle.sqlite.open;
     const after = await x.run(() => {
-      const s = readSecret(stored());
+      const s = readSecret(primed.cipher);
       return { hits: searchTradeIds(xWord, 1), newConn: ctx.currentHandle() !== primed.handle, secret: s.ok ? s.value : null };
     });
     return { primed: primed.hits, leasedSurvived, evicted, yHits, after, expectTrades: [xTrade, yTrade] };

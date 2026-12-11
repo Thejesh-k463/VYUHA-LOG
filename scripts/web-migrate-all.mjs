@@ -9,7 +9,8 @@
 // The per-file routine is scripts/desktop-server.mjs's own `migrateWithBackup` (the connection's
 // async backup() API, pending-only, newest 10 kept), imported in library mode — one routine for
 // both editions. Data fixes and the rate-card refresh are NOT run here: they are TypeScript /
-// per-process steps the open hooks run on the first open of each tenant.
+// per-process steps the open hooks run on the first open of each tenant. The PLATFORM D48 broker-row purge
+// (F4 B′) IS run here, first, because the backup copy would otherwise carry the rows.
 //
 // Exit code: 0 when every tenant is current, 1 when any tenant failed (each failure is listed;
 // the others are still migrated). A tenant that failed here answers 503 TENANT_MIGRATION_FAILED
@@ -38,6 +39,21 @@ export function tenantFiles(root) {
   return out;
 }
 
+/**
+ * v5.0 F4 (B′) — the SAME three statements as lib/platform/storage/broker-purge.ts (this script cannot import
+ * TypeScript): delete EVERY broker_connections row; only when rows went, VACUUM (a deleted cell's bytes stay in
+ * the freed page otherwise) and truncate the WAL. tests/broker-rows-web.test.ts case c pins this copy.
+ */
+export function purgeBrokerConnections(sqlite) {
+  const table = sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'broker_connections'").get();
+  if (!table) return 0;
+  const deleted = sqlite.prepare("DELETE FROM broker_connections").run().changes;
+  if (deleted === 0) return 0;
+  sqlite.exec("VACUUM");
+  sqlite.pragma("wal_checkpoint(TRUNCATE)");
+  return deleted;
+}
+
 export async function migrateAllTenants({ root, migrationsDir, log = console.log }) {
   if (!root) throw new Error("VYUHA_TENANT_ROOT is required.");
   // Fail closed: a typo'd or unmounted root must not read as "0 tenants, all current".
@@ -53,6 +69,9 @@ export async function migrateAllTenants({ root, migrationsDir, log = console.log
     try {
       sqlite = new Database(file, { fileMustExist: true });
       sqlite.pragma("busy_timeout = 10000");
+      // F4 B′ — PLATFORM D48: this script bypasses the port's open hooks, so it purges broker rows itself,
+      // BEFORE migrateWithBackup's backup() copy, on every tenant (pending or not).
+      purgeBrokerConnections(sqlite);
       const { pending } = await migrateWithBackup(sqlite, {
         migrationsDir,
         backupsDir: path.join(path.dirname(file), "backups"),

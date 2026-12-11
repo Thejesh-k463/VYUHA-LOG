@@ -688,6 +688,9 @@ describe("account-scoped table registry", () => {
     // row's own account, and the aggregate view must not hide another book's
     // eligible broker. Documented at the call site.
     "lib/jobs/auto-pull.ts": "daily auto-pull sweeps every account's connections by design",
+    // v5.0 F4 B′: on the WEB edition a book never holds broker rows (PLATFORM D48) — the open hook,
+    // provision and web-migrate-all delete every row of the book. Desktop never runs it.
+    "lib/platform/storage/broker-purge.ts": "PLATFORM D48 web purge (F4 B′) deletes every row of the book by design",
     // The rival check spans every account by definition: an account filter
     // would hide the very row that makes a second connection a duplicate.
     "lib/import/broker-identity.ts": "the rival check spans every account by definition",

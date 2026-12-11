@@ -6,8 +6,9 @@
  *                        Hooks = [dataFixes] only — scripts/desktop-server.mjs migrates and refreshes
  *                        the rate cards at boot, `npm run db:migrate` in dev.
  *   FilePerTenantStorage web: one file per tenant under VYUHA_TENANT_ROOT, a handle LRU
- *                        (./handle-cache.ts). Hooks in order migrate → rateCards → dataFixes (desktop
- *                        parity). `scripts/web-migrate-all.mjs` migrates every tenant BEFORE the web
+ *                        (./handle-cache.ts). Hooks in order brokerPurge → migrate → rateCards →
+ *                        dataFixes (F4 B′ puts the PLATFORM D48 purge first, before the pre-migrate
+ *                        copy; the rest is desktop parity). `scripts/web-migrate-all.mjs` migrates every tenant BEFORE the web
  *                        service starts; the migrate hook is the safety net: a failure closes the
  *                        connection and is cached per tenant for 10 minutes (503
  *                        TENANT_MIGRATION_FAILED, no retry loop).
@@ -27,6 +28,7 @@ import { todayIstIso } from "@/lib/domain/trading-day";
 import { edition } from "@/lib/platform/edition";
 // Static on purpose (review revision 4): the standalone tracer must see it.
 import { refreshRateCards } from "../../../scripts/rate-card-refresh.mjs";
+import { purgeBrokerConnections } from "./broker-purge";
 import { HandleCache } from "./handle-cache";
 import {
   DEFAULT_TENANT,
@@ -174,8 +176,24 @@ export function forgetRateCardRefresh(t: TenantId): void {
   rcg.__vyuhaRateCardsRefreshed?.delete(t);
 }
 
-/** The web open order (review revision 3, desktop parity: desktop-server migrates, then refreshes rate cards, then lib/db runs the fixes). */
-export const WEB_OPEN_HOOKS: readonly OpenHook[] = [migrateHook, rateCardsHook, dataFixesHook];
+/**
+ * v5.0 F4 (B′) — PLATFORM D48 "the web tier never holds broker credentials": delete every broker_connections row
+ * (./broker-purge.ts) before anything copies the file. FIRST, because the migrate hook's VACUUM INTO would
+ * otherwise carry the rows into backups/pre-migrate-*. A throw fails the open closed (503 cache).
+ */
+export const brokerPurgeHook: OpenHook = {
+  name: "brokerPurge",
+  run(conn) {
+    const { deleted } = purgeBrokerConnections(conn);
+    if (deleted > 0) console.warn(`[vyuha] broker purge: ${deleted} broker connection row(s) removed — the web edition holds no broker credentials (PLATFORM D48).`);
+  },
+};
+
+/**
+ * The web open order: brokerPurge FIRST (F4 B′ — deviates from review R1 revision 3, which had migrate first),
+ * then desktop parity (desktop-server migrates, then refreshes rate cards, then lib/db runs the fixes).
+ */
+export const WEB_OPEN_HOOKS: readonly OpenHook[] = [brokerPurgeHook, migrateHook, rateCardsHook, dataFixesHook];
 
 function runHooks(conn: Database.Database, hooks: readonly OpenHook[], ctx: OpenHookContext): void {
   for (const h of hooks) h.run(conn, ctx);
@@ -294,6 +312,8 @@ export interface FilePerTenantOptions {
 }
 
 const FAILED_RETRY_MS = 10 * 60_000;
+/** Any open hook can fail the open: the broker-credential purge (F4), the schema upgrade, or the rate cards. */
+const OPEN_FAILED_MESSAGE = "This book could not be opened (broker-credential purge, schema upgrade or rate cards); retry later.";
 
 export class FilePerTenantStorage implements StoragePort {
   readonly kind = "file-per-tenant" as const;
@@ -342,7 +362,7 @@ export class FilePerTenantStorage implements StoragePort {
     const failed = this.failures.get(t);
     if (failed) {
       if (this.now() - failed.at < this.failedRetryMs) {
-        throw new TenantMigrationFailedError("This book could not be opened (schema upgrade or rate cards); retry later.", failed.at, failed.err);
+        throw new TenantMigrationFailedError(OPEN_FAILED_MESSAGE, failed.at, failed.err);
       }
       this.failures.delete(t);
     }
@@ -362,7 +382,7 @@ export class FilePerTenantStorage implements StoragePort {
       const err = e instanceof Error ? e.message : String(e);
       this.failures.set(t, { at, err });
       console.error("[vyuha] tenant open failed in an open hook; answering 503 for 10 minutes:", err);
-      throw new TenantMigrationFailedError("This book could not be opened (schema upgrade or rate cards); retry later.", at, err);
+      throw new TenantMigrationFailedError(OPEN_FAILED_MESSAGE, at, err);
     }
     const handle: TenantHandle = { tenant: t, dbFile: file, sqlite: conn, db: drizzle(conn, { schema }), dirs };
     this.cache.add(handle);
@@ -415,6 +435,14 @@ export class FilePerTenantStorage implements StoragePort {
       /* a template without settings rows: nothing to stamp */
     } finally {
       s.close();
+    }
+    // F4 B′ — PLATFORM D48: a mis-set template must not land broker rows in a new book. Outside the stamp's
+    // try/catch on purpose: a throwing purge fails the provision (the tmp is never renamed), never open.
+    const p = new Database(tmp);
+    try {
+      purgeBrokerConnections(p);
+    } finally {
+      p.close();
     }
     fs.renameSync(tmp, file);
     return this.resolve(t);

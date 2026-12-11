@@ -198,4 +198,24 @@ describe("web edition — broker API refused (PLATFORM D48, BROKER_API_WEB_OFF)"
     // The skeptic's F3: the preview counted redacted rows the restore skips before its web counter.
     expect(out).toEqual({ preview: 0, restore: 0, msg: false });
   });
+
+  it("F4: a row carrying ONLY access_token or ONLY auth_json counts as a credential — preview = restore = 2, 0 land", async () => {
+    const out = await t.b.run(async () => {
+      const backup = await import("@/lib/backup");
+      const { db, sqlite, schema } = await import("@/lib/db");
+      const dump = backup.dumpFrom(sqlite, { redactSecrets: true });
+      // Dhan keeps its client id in api_key and the token in access_token (dhan.ts:923 / :1071): an api_key-keyed
+      // predicate missed both rows below and reported "0 dropped" for a file that carried two credentials.
+      dump.tables.broker_connections = [
+        { id: 902, accountId: 1, broker: "dhan", apiKey: "", accessToken: "token-only-f4", authJson: null },
+        { id: 903, accountId: 1, broker: "angelone", apiKey: "", accessToken: "", authJson: '{"pin":"f4"}' },
+        { id: 904, accountId: 1, broker: "zerodha", apiKey: "", accessToken: "", authJson: null },
+      ];
+      dump.counts.broker_connections = 3;
+      const preview = backup.previewBackup(dump) as { brokerConnectionsDropped?: number };
+      const res = backup.restoreDatabase(dump) as { ok: boolean; brokerConnectionsDropped?: number };
+      return { ok: res.ok, preview: preview.brokerConnectionsDropped ?? 0, restore: res.brokerConnectionsDropped ?? 0, conns: db.select().from(schema.brokerConnections).all().length };
+    });
+    expect(out).toEqual({ ok: true, preview: 2, restore: 2, conns: 0 });
+  });
 });

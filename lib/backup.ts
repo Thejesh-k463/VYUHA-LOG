@@ -231,6 +231,15 @@ export function decryptBackup(value: unknown, password: string): unknown {
   }
 }
 
+/**
+ * v5.0 F4 — a broker row "holds a credential" when ANY secret column (apiKey / accessToken / authJson) is non-empty:
+ * api_key is not always the secret (Dhan keeps its client id there and the token in access_token, dhan.ts:923 /
+ * :1071). Web counting only; the desktop restore keeps its `!r.apiKey` skip unchanged.
+ */
+function carriesBrokerCredential(r: Record<string, unknown>): boolean {
+  return BROKER_SECRET_COLUMNS.some((c) => !!r[c]);
+}
+
 export function previewBackup(value: unknown, password = "") {
   let decoded: unknown;
   try { decoded = decryptBackup(value, password); } catch (e) { return { ok: false, message: e instanceof Error ? e.message : "Could not decrypt backup." }; }
@@ -242,7 +251,7 @@ export function previewBackup(value: unknown, password = "") {
   if (webBrokerApiRefusal() !== null) {
     // Only rows that CARRY a credential: a redacted row (every exported dump — dumpDatabase redacts) is skipped by
     // restoreDatabase on both editions before the web counter, so counting it here over-stated the drop.
-    const brokerConnectionsDropped = ((v.tables?.broker_connections ?? []) as Array<{ apiKey?: unknown }>).filter((r) => !!r.apiKey).length;
+    const brokerConnectionsDropped = ((v.tables?.broker_connections ?? []) as Record<string, unknown>[]).filter(carriesBrokerCredential).length;
     const counts: Record<string, number> = { ...(d.counts ?? {}) };
     if ("broker_connections" in counts) counts.broker_connections = 0;
     const message =
@@ -338,11 +347,12 @@ export function restoreDatabase(dump: unknown): { ok: boolean; message: string; 
           // A redacted broker connection is a name without a credential —
           // restoring it would render a connection that cannot pull and can
           // only confuse. The user re-connects on the Import screen instead.
-          if (name === "broker_connections" && !r.apiKey) continue;
+          // Web first (F4): EVERY row is dropped, and one is counted when it carries ANY credential column.
           if (name === "broker_connections" && webBrokerOff) {
-            brokerConnectionsDropped++;
+            if (carriesBrokerCredential(r)) brokerConnectionsDropped++;
             continue;
           }
+          if (name === "broker_connections" && !r.apiKey) continue;
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           tx.insert(TABLE_MAP[name]).values(r as any).run();
           restored++;

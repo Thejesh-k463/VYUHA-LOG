@@ -985,9 +985,9 @@ describe("S7 — every reader of broker_connections resolves the selected accoun
       const src = codeOnly(readDoc(rel));
       return !/getSelectedAccountId\(\)/.test(src) && !/getWriteAccountId\(/.test(src);
     });
-    // Three whole-database sweeps — the daily auto-pull, the plaintext-secret
-    // re-encryption, and the backup dump, which is every row in every account
-    // by definition — plus lib/queries/account-delete.ts, which scopes on an
+    // Four whole-database sweeps — the daily auto-pull, the plaintext-secret
+    // re-encryption, the backup dump, which is every row in every account
+    // by definition, and (v5.0 F4 B′) the web-only broker-row purge — plus lib/queries/account-delete.ts, which scopes on an
     // explicit validated account id because the account being deleted is
     // almost never the account being viewed. Each is named in the guard with
     // its reason; anything else appearing here is an unscoped reader.
@@ -995,6 +995,7 @@ describe("S7 — every reader of broker_connections resolves the selected accoun
       "lib/backup.ts",
       "lib/import/broker-identity.ts",
       "lib/jobs/auto-pull.ts",
+      "lib/platform/storage/broker-purge.ts",
       "lib/queries/account-delete.ts",
       "lib/vault.ts",
     ]);
